@@ -5,6 +5,7 @@ import { parseAthleteTab, type AthleteTabId } from "@/lib/athletes/athlete-tabs"
 import { athleteSetupChecklist } from "@/lib/athletes/setup-checklist"
 import { getAccessStatus } from "@/lib/auth/access-status"
 import { athleteAccessEligibility } from "@/lib/auth/athlete-access"
+import { paidMonths } from "@/lib/fees/already-paid-months"
 import { getCertRequestSummaries } from "@/lib/medical-certificates/request-status"
 import { prisma } from "@/lib/prisma"
 import { DAY_OF_WEEK_LABELS } from "@/lib/schemas/course-schedule"
@@ -231,6 +232,11 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
         enrolledCourseIds: athlete.enrollments
           .filter((e) => e.academicYearId === currentAcademicYear?.id)
           .map((e) => e.courseId),
+        paidMonths: paidMonths(
+          athlete.enrollments.filter(
+            (e) => e.academicYearId === currentAcademicYear?.id,
+          ),
+        ),
       }}
     />
   )

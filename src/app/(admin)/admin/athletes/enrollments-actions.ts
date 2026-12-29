@@ -26,6 +26,12 @@ import {
   AssociationFeeNotSetError,
   ensureAssociationFeeSchedule,
 } from "@/lib/fees/association-fee"
+import {
+  alreadyPaidMonths,
+  alreadyPaidWaiverReason,
+  monthOfDueDate,
+  paidMonths,
+} from "@/lib/fees/already-paid-months"
 import { toDateOnly } from "@/lib/utils/date-only"
 import { formatEuro } from "@/lib/utils/format"
 import type { FirstMonthChoice } from "@/lib/fees/first-month"
@@ -49,6 +55,76 @@ function mapPrismaError(error: unknown): string {
   }
   logError("[enrollments action] unexpected error", error)
   return GENERIC_ERROR_MESSAGE
+}
+
+// Cambio di corso: le rate appena create per mesi già pagati su un altro
+// corso diventano non dovute, con il motivo e una riga di audit ciascuna.
+// I mesi si rileggono dal database: quello che ha visto il browser non fa fede
+async function waiveAlreadyPaidMonths(
+  tx: Prisma.TransactionClient,
+  params: {
+    athleteId: string
+    academicYearId: string
+    enrollmentId: string
+    courseName: string
+    userId: string
+  },
+): Promise<void> {
+  const created = await tx.paymentSchedule.findMany({
+    where: { courseEnrollmentId: params.enrollmentId, feeType: "MONTHLY" },
+    orderBy: { dueDate: "asc" },
+    select: { id: true, dueDate: true, amountCents: true, status: true },
+  })
+  if (created.length === 0) return
+
+  const others = await tx.courseEnrollment.findMany({
+    where: {
+      athleteId: params.athleteId,
+      academicYearId: params.academicYearId,
+      deletedAt: null,
+      id: { not: params.enrollmentId },
+    },
+    select: {
+      withdrawalDate: true,
+      course: { select: { name: true } },
+      paymentSchedules: {
+        where: { deletedAt: null },
+        select: { feeType: true, status: true, dueDate: true, amountCents: true },
+      },
+    },
+  })
+
+  const already = alreadyPaidMonths({
+    paid: paidMonths(others),
+    firstDueDate: created[0].dueDate,
+    lastDueDate: created[created.length - 1].dueDate,
+  })
+  for (const paid of already) {
+    const schedule = created.find(
+      (s) => monthOfDueDate(s.dueDate) === paid.month && s.status === "DUE",
+    )
+    if (!schedule) continue
+    const waiverReason = alreadyPaidWaiverReason(paid)
+    await tx.paymentSchedule.update({
+      where: { id: schedule.id },
+      data: { status: "WAIVED", waiverReason },
+    })
+    await tx.auditLog.create({
+      data: {
+        userId: params.userId,
+        action: AuditAction.UPDATE,
+        entityType: "PaymentSchedule",
+        entityId: schedule.id,
+        changes: {
+          change: "WAIVE_ALREADY_PAID_MONTH",
+          course: params.courseName,
+          dueDate: schedule.dueDate.toISOString().slice(0, 10),
+          amountCents: schedule.amountCents,
+          waiverReason,
+        },
+      },
+    })
+  }
 }
 
 export async function createEnrollment(
@@ -219,6 +295,16 @@ export async function createEnrollment(
             },
           })
         }
+      }
+
+      if (parsed.data.waivePaidMonths) {
+        await waiveAlreadyPaidMonths(tx, {
+          athleteId: athleteIdParsed.data,
+          academicYearId: currentAY.id,
+          enrollmentId: enrollment.id,
+          courseName: course.name,
+          userId: adminUserId,
+        })
       }
 
       // Una quota associativa per allieva per anno: al secondo corso non si

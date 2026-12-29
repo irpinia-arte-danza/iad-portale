@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/card"
 import { athleteTabHref } from "@/lib/athletes/athlete-tabs"
 import type { SetupStep, SetupStepId } from "@/lib/athletes/setup-checklist"
+import type { PaidMonth } from "@/lib/fees/already-paid-months"
 import { statusTone, TONE_SURFACE, TONE_TEXT } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
 
@@ -55,6 +56,7 @@ type Props = {
     currentAcademicYear: EnrollmentAcademicYear | null
     hasAssociationFee: boolean
     enrolledCourseIds: string[]
+    paidMonths: PaidMonth[]
   }
 }
 
@@ -134,6 +136,7 @@ export function SetupChecklistCard({
           currentAcademicYear={course.currentAcademicYear}
           hasAssociationFee={course.hasAssociationFee}
           enrolledCourseIds={course.enrolledCourseIds}
+          paidMonths={course.paidMonths}
           trigger={
             <Button size="sm" className="min-h-11 shrink-0">
               {label}

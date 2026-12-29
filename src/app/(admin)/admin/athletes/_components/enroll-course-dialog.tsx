@@ -48,6 +48,12 @@ import {
   type FirstMonthChoiceKind,
 } from "@/lib/fees/first-month"
 import {
+  alreadyPaidMonths,
+  alreadyPaidWaiverReason,
+  monthOfDueDate,
+  type PaidMonth,
+} from "@/lib/fees/already-paid-months"
+import {
   enrollmentCreateSchema,
   type EnrollmentCreateValues,
 } from "@/lib/schemas/enrollment"
@@ -79,6 +85,8 @@ interface EnrollCourseDialogProps {
   // L'allieva ha già la quota associativa dell'anno corrente
   hasAssociationFee: boolean
   enrolledCourseIds: string[]
+  // Rate mensili dell'anno già pagate sugli altri corsi dell'allieva
+  paidMonths: PaidMonth[]
   // Bottone di apertura alternativo: il blocco "Da completare" apre questo
   // stesso dialog invece di averne uno suo
   trigger?: React.ReactNode
@@ -103,12 +111,18 @@ function monthName(date: Date): string {
   return formatMeseIt(date).toLowerCase()
 }
 
+// "2026-11" → 1 novembre 2026 (mezzanotte UTC)
+function monthDate(month: string): Date {
+  return new Date(`${month}-01T00:00:00Z`)
+}
+
 export function EnrollCourseDialog({
   athleteId,
   activeCourses,
   currentAcademicYear,
   hasAssociationFee,
   enrolledCourseIds,
+  paidMonths,
   trigger,
 }: EnrollCourseDialogProps) {
   const [open, setOpen] = useState(false)
@@ -133,8 +147,13 @@ export function EnrollCourseDialog({
     control: form.control,
     name: "firstMonthAmountCents",
   })
+  const watchedWaivePaid = useWatch({
+    control: form.control,
+    name: "waivePaidMonths",
+  })
 
-  function onSubmit(values: EnrollmentCreateValues) {
+  function onSubmit(formValues: EnrollmentCreateValues) {
+    const values = { ...formValues, waivePaidMonths }
     // La scelta del primo mese parte solo se il dialog l'ha mostrata
     const payload: EnrollmentCreateValues = showFirstMonthChoice
       ? {
@@ -195,11 +214,23 @@ export function EnrollCourseDialog({
           hasAssociationFee,
         })
       : null
+  // Mesi già pagati su un altro corso (src/lib/fees/already-paid-months.ts):
+  // al cambio di corso la rata nuova è proposta come non dovuta
+  const alreadyPaid = preview?.monthly
+    ? alreadyPaidMonths({ paid: paidMonths, ...preview.monthly })
+    : []
+  const waivePaidMonths =
+    alreadyPaid.length > 0 && (watchedWaivePaid ?? alreadyPaid[0].withdrawn)
+  const firstMonthAlreadyPaid =
+    waivePaidMonths &&
+    preview?.monthly != null &&
+    alreadyPaid[0].month === monthOfDueDate(preview.monthly.firstDueDate)
   // Iscrizione dopo il 15: cosa fare della rata di quel mese
   // (src/lib/fees/first-month.ts)
   const showFirstMonthChoice = Boolean(
     preview?.monthly &&
       validDate &&
+      !firstMonthAlreadyPaid &&
       needsFirstMonthChoice(validDate, preview.monthly.firstDueDate),
   )
   const firstMonthKind: FirstMonthChoiceKind = showFirstMonthChoice
@@ -356,6 +387,51 @@ export function EnrollCourseDialog({
                 )}
               />
 
+              {alreadyPaid.length > 0 ? (
+                <div
+                  role="status"
+                  className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+                >
+                  <ul className="space-y-1">
+                    {alreadyPaid.map((p) => (
+                      <li key={p.month}>
+                        {formatMeseIt(monthDate(p.month))} è già pagato su «
+                        {p.courseName}» (
+                        <span className="font-mono tabular-nums">
+                          {formatEuro(p.amountCents)}
+                        </span>
+                        ).
+                      </li>
+                    ))}
+                  </ul>
+                  {alreadyPaid[0].withdrawn ? null : (
+                    <p className="text-xs text-muted-foreground">
+                      Spunta la casella solo se cambia corso. Se li frequenta
+                      tutti e due, il contributo è dovuto anche qui.
+                    </p>
+                  )}
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={waivePaidMonths}
+                      onChange={(e) => {
+                        form.setValue("waivePaidMonths", e.target.checked)
+                        // La scelta sul primo mese può sparire dal form: non
+                        // deve restare un «ridotto» senza importo
+                        form.setValue("firstMonth", "FULL")
+                        form.setValue("firstMonthAmountCents", undefined)
+                      }}
+                      className="size-4 accent-primary"
+                    />
+                    <span>
+                      {alreadyPaid.length === 1
+                        ? "Non chiedere di nuovo questo mese"
+                        : "Non chiedere di nuovo questi mesi"}
+                    </span>
+                  </label>
+                </div>
+              ) : null}
+
               {showFirstMonthChoice && selectedCourse && validDate ? (
                 <FormField
                   control={form.control}
@@ -465,13 +541,22 @@ export function EnrollCourseDialog({
                         Prima scadenza{" "}
                         {formatDateShort(preview.monthly.firstDueDate)}
                         {preview.monthly.firstDueDate.getTime() < today.getTime() &&
-                        firstMonthKind !== "WAIVED"
+                        firstMonthKind !== "WAIVED" &&
+                        !firstMonthAlreadyPaid
                           ? " — già in ritardo"
                           : ""}
-                        {firstMonthKind === "FULL"
+                        {firstMonthKind === "FULL" && !firstMonthAlreadyPaid
                           ? ". L'importo ridotto si registra all'incasso."
                           : null}
                       </span>
+                      {waivePaidMonths
+                        ? alreadyPaid.map((p) => (
+                            <span key={p.month} className="block text-xs">
+                              Rata di {monthName(monthDate(p.month))}: non dovuta
+                              («{alreadyPaidWaiverReason(p)}»).
+                            </span>
+                          ))
+                        : null}
                       {firstMonthKind === "WAIVED" && validDate ? (
                         <span className="block text-xs">
                           Rata di {monthName(preview.monthly.firstDueDate)}: non
