@@ -222,7 +222,15 @@ export function RicevuteTab({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Anno nel numero</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select
+                    value={field.value}
+                    onValueChange={(value) => {
+                      field.onChange(value)
+                      // Le due scelte si controllano insieme: l'errore
+                      // compare, e sparisce, cambiando l'una o l'altra
+                      void form.trigger("receiptResetMode")
+                    }}
+                  >
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue />
@@ -250,7 +258,15 @@ export function RicevuteTab({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Riparte da 1</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select
+                    value={field.value}
+                    onValueChange={(value) => {
+                      field.onChange(value)
+                      // Le due scelte si controllano insieme: l'errore
+                      // compare, e sparisce, cambiando l'una o l'altra
+                      void form.trigger("receiptResetMode")
+                    }}
+                  >
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue />

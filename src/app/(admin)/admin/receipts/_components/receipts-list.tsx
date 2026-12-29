@@ -24,9 +24,11 @@ import { ReceiptRow } from "./receipt-row"
 type Props = {
   items: ReceiptListRow[]
   quota: { sentToday: number; remaining: number; limit: number }
+  // Elenco che attraversa gli anni: ogni riga dice di che anno è
+  showYear: boolean
 }
 
-export function ReceiptsList({ items, quota }: Props) {
+export function ReceiptsList({ items, quota, showYear }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [deliverTarget, setDeliverTarget] = useState<ReceiptListRow | null>(null)
   const [cancelTarget, setCancelTarget] = useState<ReceiptListRow | null>(null)
@@ -85,6 +87,7 @@ export function ReceiptsList({ items, quota }: Props) {
           <ReceiptRow
             key={r.id}
             receipt={r}
+            showYear={showYear}
             selected={selected.has(r.id)}
             onSelectedChange={(checked) =>
               setSelected((prev) => {

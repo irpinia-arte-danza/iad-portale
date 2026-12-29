@@ -104,6 +104,24 @@ export type BrandValues = z.infer<typeof brandSchema>
 // ============================================================================
 // Tab Ricevute
 // ============================================================================
+// L'anno scritto nel numero e quello che fa ripartire il progressivo devono
+// essere lo stesso: altrimenti il progressivo torna a 1 mentre l'anno nel
+// numero non è cambiato, si arriva a un numero già usato e l'emissione si
+// blocca mesi dopo aver salvato.
+export function receiptNumberingConflict(values: {
+  receiptYearMode: "NONE" | "CALENDAR" | "ACADEMIC"
+  receiptResetMode: "NEVER" | "CALENDAR" | "ACADEMIC"
+}): string | null {
+  const { receiptYearMode: year, receiptResetMode: reset } = values
+  if (year === "ACADEMIC" && reset === "CALENDAR") {
+    return "Non va insieme all'anno accademico nel numero: a gennaio si ripartirebbe da 1 con lo stesso anno, e i numeri si ripeterebbero. Scegli «Ogni anno accademico» o «Mai», oppure metti l'anno solare nel numero."
+  }
+  if (year === "CALENDAR" && reset === "ACADEMIC") {
+    return "Non va insieme all'anno solare nel numero: a settembre si ripartirebbe da 1 con lo stesso anno, e i numeri si ripeterebbero. Scegli «Ogni anno solare» o «Mai», oppure metti l'anno accademico nel numero."
+  }
+  return null
+}
+
 export const ricevuteSchema = z.object({
   receiptPrefix: z
     .string()
@@ -133,6 +151,12 @@ export const ricevuteSchema = z.object({
     .max(500, { message: "Footer max 500 caratteri" })
     .optional()
     .or(z.literal("")),
+}).superRefine((values, ctx) => {
+  const message = receiptNumberingConflict(values)
+  // Sotto "Riparte da 1": è la scelta che di solito si tocca per ultima
+  if (message) {
+    ctx.addIssue({ code: "custom", path: ["receiptResetMode"], message })
+  }
 })
 
 export type RicevuteValues = z.infer<typeof ricevuteSchema>

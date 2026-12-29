@@ -89,30 +89,21 @@ export async function getDeliveryState(
 }
 
 /**
- * Quante ricevute aspettano di arrivare alla famiglia.
+ * Le ricevute che aspettano di arrivare alla famiglia, di qualunque anno: il
+ * 1° gennaio quelle di dicembre non consegnate restano da consegnare.
  *
- * Tre query che leggono solo identificatori e date, non le ricevute intere:
- * costa come gli altri contatori. Lo usano il chip dell'elenco, il riquadro
- * della dashboard e (quando arriverà) il contatore del menu.
+ * È l'unico predicato di "Da consegnare": l'elenco mostra questi id, e chip,
+ * riquadro della dashboard e contatore del menu ne contano la lunghezza.
+ * Tre query che leggono solo identificatori, non le ricevute intere.
  */
-export async function countReceiptsToDeliver(year?: number): Promise<number> {
-  const where = {
-    status: { not: ReceiptStatus.CANCELLED },
-    ...(year !== undefined
-      ? {
-          issueDate: {
-            gte: new Date(Date.UTC(year, 0, 1)),
-            lt: new Date(Date.UTC(year + 1, 0, 1)),
-          },
-        }
-      : {}),
-  }
+export async function receiptIdsToDeliver(): Promise<string[]> {
+  const where = { status: { not: ReceiptStatus.CANCELLED } }
 
   const receipts = await prisma.receipt.findMany({
     where,
     select: { id: true },
   })
-  if (receipts.length === 0) return 0
+  if (receipts.length === 0) return []
 
   const ids = receipts.map((r) => r.id)
   const [emailed, audited] = await Promise.all([
@@ -140,7 +131,11 @@ export async function countReceiptsToDeliver(year?: number): Promise<number> {
   for (const row of emailed) if (row.receiptId) delivered.add(row.receiptId)
   for (const row of audited) if (row.entityId) delivered.add(row.entityId)
 
-  return ids.filter((id) => !delivered.has(id)).length
+  return ids.filter((id) => !delivered.has(id))
+}
+
+export async function countReceiptsToDeliver(): Promise<number> {
+  return (await receiptIdsToDeliver()).length
 }
 
 // Comodo per i test e per chi ha già gli stati in mano

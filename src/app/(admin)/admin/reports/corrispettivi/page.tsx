@@ -1,10 +1,7 @@
 import { FeeType, PaymentMethod } from "@prisma/client"
 
-import {
-  endOfMonth,
-  startOfMonth,
-  toDateInputValue,
-} from "@/lib/utils/format"
+import { bilancioPresetRange } from "@/lib/bilancio/periods"
+import { todayDateOnly } from "@/lib/utils/date-only"
 
 import { ResourceContent } from "../../_components/resource-content"
 import { ResourceHeader } from "../../_components/resource-header"
@@ -45,7 +42,7 @@ const METHODS: PaymentMethod[] = [
 
 function parseDateBoundary(
   iso: string | undefined,
-  fallback: Date,
+  fallbackIso: string,
   endOfDay: boolean,
 ): { iso: string; date: Date } {
   if (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
@@ -56,10 +53,7 @@ function parseDateBoundary(
       return { iso, date }
     }
   }
-  const d = new Date(fallback)
-  if (endOfDay) d.setHours(23, 59, 59, 999)
-  else d.setHours(0, 0, 0, 0)
-  return { iso: toDateInputValue(fallback), date: d }
+  return parseDateBoundary(fallbackIso, fallbackIso, endOfDay)
 }
 
 function parseFeeType(value: string | undefined): FeeType | undefined {
@@ -79,15 +73,20 @@ function parseMethod(value: string | undefined): PaymentMethod | undefined {
 export default async function CorrispettiviPage({ searchParams }: PageProps) {
   const resolved = await searchParams
 
-  const now = new Date()
+  // Si apre sul mese in corso a Roma. Il server gira in UTC: la fine del mese
+  // calcolata lì, letta a Roma, sarebbe il primo del mese dopo.
+  const month = bilancioPresetRange(
+    "mese-corrente",
+    todayDateOnly().toISOString().slice(0, 10),
+  )
   const { iso: fromIso, date: from } = parseDateBoundary(
     resolved.from,
-    startOfMonth(now),
+    month.from,
     false,
   )
   const { iso: toIso, date: to } = parseDateBoundary(
     resolved.to,
-    endOfMonth(now),
+    month.to,
     true,
   )
 

@@ -36,6 +36,8 @@ export type ReceiptData = {
   athleteName: string
   athleteFiscalCode: string | null
   athleteAddress: string | null
+  // Non si stampa: con la data del pagamento decide la dicitura in calce
+  athleteDateOfBirth: Date
   feeType: FeeType
   description: string | null
   // Righe della causale (pagamento che chiude più scadenze), null = singola
@@ -235,7 +237,11 @@ export function ReceiptPdf({
   // dell'SVG lancia "Cannot read properties of undefined (reading 'xAdvance')".
   const logoForPdf = brand.logoUrl ?? null
 
-  const paymentNotice = receiptPaymentNotice(receipt.paymentMethods)
+  const paymentNotice = receiptPaymentNotice({
+    methods: receipt.paymentMethods,
+    dateOfBirth: receipt.athleteDateOfBirth,
+    paymentDate: receipt.paymentDate,
+  })
 
   // Allieva maggiorenne che paga per sé: un riquadro solo, invece della
   // stessa persona ripetuta due volte. Si deduce dai dati congelati, quindi
@@ -394,8 +400,8 @@ export function ReceiptPdf({
           </View>
         </View>
 
-        {/* Dicitura TUIR solo con pagamenti tracciabili, altrimenti riga neutra
-            sul metodo; poi il testo libero in calce */}
+        {/* Dicitura TUIR solo se età e metodo di pagamento lo permettono,
+            altrimenti riga neutra sul metodo; poi il testo libero in calce */}
         <View style={styles.noticeBox}>
           <Text style={styles.noticeText}>
             {paymentNotice.kind === "TAX_DEDUCTION"

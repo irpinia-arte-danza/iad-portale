@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   formatDateLong,
@@ -68,4 +68,48 @@ describe("data lunga", () => {
     // 23:30 UTC del 30 settembre è già il primo ottobre a Roma
     expect(formatDateLong(new Date("2026-09-30T23:30:00Z"))).toBe("giovedì 1 ottobre 2026")
   })
+})
+
+describe("tutte le date sul giorno di Roma, qualunque sia il fuso del server", () => {
+  const fuso = process.env.TZ
+  afterEach(() => {
+    process.env.TZ = fuso
+    if (fuso === undefined) delete process.env.TZ
+  })
+
+  // Vercel gira in UTC; l'ultimo caso è un fuso a ovest, dove si vedrebbe
+  // il giorno prima anche per le date di calendario
+  for (const tz of ["UTC", "Europe/Rome", "America/New_York"]) {
+    it(`server in ${tz}`, async () => {
+      process.env.TZ = tz
+      // I formattatori leggono il fuso quando nascono: si ricarica il modulo,
+      // altrimenti la prova varrebbe solo per il fuso di chi lancia i test
+      vi.resetModules()
+      const {
+        dayKey,
+        formatDateShort,
+        formatMeseIt,
+        monthKey,
+        monthLabel,
+        toDateInputValue,
+      } = await import("./format")
+
+      // 23:30 UTC del 31 dicembre: a Roma è già il 1° gennaio
+      const notte = new Date("2026-12-31T23:30:00Z")
+      expect(formatDateShort(notte)).toBe("01/01/2027")
+      expect(toDateInputValue(notte)).toBe("2027-01-01")
+      expect(dayKey(notte)).toBe("2027-01-01")
+      expect(monthKey(notte)).toBe("2027-01")
+      expect(monthLabel(notte)).toBe("gen 27")
+      expect(formatMeseIt(notte)).toBe("Gennaio 2027")
+
+      // D'estate la finestra è di due ore
+      expect(formatDateShort(new Date("2026-07-31T22:30:00Z"))).toBe("01/08/2026")
+
+      // Una data di calendario (mezzanotte UTC) resta il suo giorno
+      const calendario = new Date("2026-12-31T00:00:00Z")
+      expect(formatDateShort(calendario)).toBe("31/12/2026")
+      expect(monthKey(calendario)).toBe("2026-12")
+    })
+  }
 })

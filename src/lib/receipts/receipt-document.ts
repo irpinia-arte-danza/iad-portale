@@ -72,6 +72,8 @@ export async function loadReceiptForPdf(receiptId: string) {
               firstName: true,
               lastName: true,
               fiscalCode: true,
+              // Decide la dicitura di detraibilità, non si stampa
+              dateOfBirth: true,
               deletedAt: true,
             },
           },
@@ -195,6 +197,7 @@ export async function renderReceiptPdf(receipt: LoadedReceipt): Promise<Buffer> 
       // Solo dal congelato: su una ricevuta emessa prima di questo campo
       // resta vuoto, e il documento non inventa dati che non aveva
       athleteAddress: receipt.athleteAddress,
+      athleteDateOfBirth: payment.athlete.dateOfBirth,
       feeType: payment.feeType,
       description: receipt.description,
       lines: parseReceiptLines(receipt.lines),

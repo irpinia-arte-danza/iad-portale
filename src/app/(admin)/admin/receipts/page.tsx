@@ -34,6 +34,9 @@ export default async function ReceiptsPage({ searchParams }: PageProps) {
   const year = parseYear(resolved.year, currentYear)
   const stato = parseReceiptDeliveryFilter(resolved.stato)
   const search = resolved.search ?? ""
+  // Le ricevute da consegnare sono di qualunque anno: il selettore non
+  // avrebbe effetto, quindi compare solo con gli altri filtri
+  const allYears = stato === "da-consegnare"
 
   const [{ items, counts, summary }, years, quota] = await Promise.all([
     listReceipts({ year, stato, search }),
@@ -57,22 +60,26 @@ export default async function ReceiptsPage({ searchParams }: PageProps) {
         title="Ricevute"
         description="Registro delle ricevute emesse, in ordine di numero. Le ricevute annullate restano nell'elenco con il loro numero."
         titleAddon={
-          <YearSelector
-            kind="fiscal"
-            value={String(year)}
-            options={yearOptions}
-            apply={{ mode: "param", name: "year" }}
-            currentValue={String(currentYear)}
-          />
+          allYears ? null : (
+            <YearSelector
+              kind="fiscal"
+              value={String(year)}
+              options={yearOptions}
+              apply={{ mode: "param", name: "year" }}
+              currentValue={String(currentYear)}
+            />
+          )
         }
         notice={
-          <YearNotice
-            selected={String(year)}
-            current={String(currentYear)}
-            backHref={
-              backQuery ? `/admin/receipts?${backQuery}` : "/admin/receipts"
-            }
-          />
+          allYears ? null : (
+            <YearNotice
+              selected={String(year)}
+              current={String(currentYear)}
+              backHref={
+                backQuery ? `/admin/receipts?${backQuery}` : "/admin/receipts"
+              }
+            />
+          )
         }
       />
       <ResourceContent>
@@ -82,21 +89,27 @@ export default async function ReceiptsPage({ searchParams }: PageProps) {
             counts={counts}
           />
 
-          <p className="text-sm text-muted-foreground">
-            {year}: <strong className="text-foreground">{summary.validCount}</strong>{" "}
-            {summary.validCount === 1 ? "ricevuta valida" : "ricevute valide"} per{" "}
-            <strong className="font-mono text-foreground">
-              {formatEuro(summary.validAmountCents)}
-            </strong>
-            {summary.cancelledCount > 0
-              ? ` · ${summary.cancelledCount} ${summary.cancelledCount === 1 ? "annullata" : "annullate"}`
-              : ""}
-            {summary.toDeliverCount > 0
-              ? ` · ${summary.toDeliverCount} da consegnare`
-              : ""}
-          </p>
+          {allYears ? (
+            <p className="text-sm text-muted-foreground">
+              Ricevute non ancora consegnate, di qualunque anno. Gli altri
+              filtri mostrano solo il {year}: l&apos;anno si cambia da lì.
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {year}:{" "}
+              <strong className="text-foreground">{summary.validCount}</strong>{" "}
+              {summary.validCount === 1 ? "ricevuta valida" : "ricevute valide"}{" "}
+              per{" "}
+              <strong className="font-mono text-foreground">
+                {formatEuro(summary.validAmountCents)}
+              </strong>
+              {summary.cancelledCount > 0
+                ? ` · ${summary.cancelledCount} ${summary.cancelledCount === 1 ? "annullata" : "annullate"}`
+                : ""}
+            </p>
+          )}
 
-          <ReceiptsList items={items} quota={quota} />
+          <ReceiptsList items={items} quota={quota} showYear={allYears} />
         </div>
       </ResourceContent>
     </>

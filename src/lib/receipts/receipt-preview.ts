@@ -61,6 +61,7 @@ export async function renderReceiptPreviewPdf(
       athleteName: snapshot.athleteName,
       athleteFiscalCode: snapshot.athleteFiscalCode,
       athleteAddress: snapshot.athleteAddress,
+      athleteDateOfBirth: payment.athlete.dateOfBirth,
       feeType: payment.feeType,
       description: snapshot.description,
       lines: snapshot.lines,

@@ -4,7 +4,6 @@ import { bilancioPresetRange } from "@/lib/bilancio/periods"
 import { prisma } from "@/lib/prisma"
 import { fiscalYearOfRange } from "@/lib/years/year-context"
 import { todayDateOnly } from "@/lib/utils/date-only"
-import { toDateInputValue } from "@/lib/utils/format"
 
 import { ResourceContent } from "../../_components/resource-content"
 import { ResourceHeader } from "../../_components/resource-header"
@@ -25,7 +24,7 @@ interface PageProps {
 
 function parseDateBoundary(
   iso: string | undefined,
-  fallback: Date,
+  fallbackIso: string,
   endOfDay: boolean,
 ): { iso: string; date: Date } {
   if (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
@@ -36,18 +35,11 @@ function parseDateBoundary(
       return { iso, date }
     }
   }
-  const d = new Date(fallback)
-  if (endOfDay) d.setHours(23, 59, 59, 999)
-  else d.setHours(0, 0, 0, 0)
-  return { iso: toDateInputValue(fallback), date: d }
+  return parseDateBoundary(fallbackIso, fallbackIso, endOfDay)
 }
 
 export default async function BilancioPage({ searchParams }: PageProps) {
   const resolved = await searchParams
-
-  const now = new Date()
-  const fiscalStart = new Date(now.getFullYear(), 0, 1)
-  const fiscalEnd = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999)
 
   // Senza periodo nell'URL si apre sull'anno fiscale, calcolato sul giorno
   // di Roma con la stessa funzione dei chip: così il chip "Anno fiscale"
@@ -57,13 +49,13 @@ export default async function BilancioPage({ searchParams }: PageProps) {
   const fiscalYear = bilancioPresetRange("anno-fiscale", todayIso)
 
   const { iso: fromIso, date: from } = parseDateBoundary(
-    resolved.from ?? fiscalYear.from,
-    fiscalStart,
+    resolved.from,
+    fiscalYear.from,
     false,
   )
   const { iso: toIso, date: to } = parseDateBoundary(
-    resolved.to ?? fiscalYear.to,
-    fiscalEnd,
+    resolved.to,
+    fiscalYear.to,
     true,
   )
 

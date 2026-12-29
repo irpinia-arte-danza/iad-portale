@@ -1,5 +1,7 @@
 import type { FeeType, PaymentMethod, ReceiptStatus } from "@prisma/client"
 
+import type { DeductionOutcome } from "@/lib/payments/traceability"
+
 // Tipi condivisi client/server per emissione e consultazione ricevute.
 
 export type ReceiptPayerSource =
@@ -36,6 +38,8 @@ export type ReceiptIssuePreview = {
   feeType: FeeType
   paymentDate: Date
   paymentMethod: PaymentMethod
+  // Se la ricevuta porterà la dicitura di detraibilità, e se no perché
+  deduction: DeductionOutcome
   existing: IssuedReceiptInfo | null
   payer: {
     name: string

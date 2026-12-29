@@ -5,10 +5,12 @@ import { todayInRome } from "@/lib/receipts/numbering"
 import {
   deliveryLabel,
   type DeliveryTone,
-  isToDeliver,
   type DeliveryState,
 } from "@/lib/receipts/delivery"
-import { getDeliveryStates } from "@/lib/receipts/delivery-status"
+import {
+  getDeliveryStates,
+  receiptIdsToDeliver,
+} from "@/lib/receipts/delivery-status"
 import {
   receiptEmailBlocker,
   type ReceiptEmailState,
@@ -40,6 +42,8 @@ export function parseReceiptDeliveryFilter(
 }
 
 export type ReceiptListFilters = {
+  // Vale per consegnate, annullate, tutte e per i totali. "Da consegnare" lo
+  // ignora: una ricevuta non consegnata resta da fare anche l'anno dopo.
   year: number
   stato?: ReceiptDeliveryFilter
   search?: string
@@ -92,20 +96,9 @@ export type ReceiptListRow = ReceiptListItem & {
   deliveryLabel: { text: string; tone: DeliveryTone }
 }
 
-function matchesDeliveryFilter(
-  row: { delivery: DeliveryState },
-  stato: ReceiptDeliveryFilter,
-): boolean {
-  if (stato === "tutte") return true
-  if (stato === "annullate") return row.delivery.cancelled
-  if (stato === "consegnate") {
-    return !row.delivery.cancelled && row.delivery.delivered
-  }
-  return isToDeliver(row.delivery)
-}
-
 // Registro ricevute di un anno solare (data di emissione), in ordine di
-// numero: la vista che chiede il commercialista.
+// numero: la vista che chiede il commercialista. "Da consegnare" invece
+// attraversa gli anni.
 export async function listReceipts(filters: ReceiptListFilters) {
   await requireAdmin()
 
@@ -117,8 +110,10 @@ export async function listReceipts(filters: ReceiptListFilters) {
     issueDate: { gte: from, lt: to },
   }
 
+  const toDeliver = new Set(await receiptIdsToDeliver())
+
   const where: Prisma.ReceiptWhereInput = {
-    ...yearWhere,
+    AND: [{ OR: [yearWhere, { id: { in: [...toDeliver] } }] }],
     ...(search
       ? {
           OR: [
@@ -191,29 +186,29 @@ export async function listReceipts(filters: ReceiptListFilters) {
   // Lo stato di consegna non è una colonna: si ricava da EmailLog e
   // AuditLog, quindi il filtro si applica qui. Le ricevute di un anno sono
   // poche centinaia.
-  const stato = filters.stato ?? "da-consegnare"
-  const filtered = rows.filter((row) => matchesDeliveryFilter(row, stato))
-
-  const counts: Record<ReceiptDeliveryFilter, number> = {
-    "da-consegnare": 0,
-    consegnate: 0,
-    annullate: 0,
-    tutte: rows.length,
+  const inYear = rows.filter((r) => r.issueDate >= from && r.issueDate < to)
+  const byFilter: Record<ReceiptDeliveryFilter, ReceiptListRow[]> = {
+    "da-consegnare": rows.filter((r) => toDeliver.has(r.id)),
+    consegnate: inYear.filter(
+      (r) => !r.delivery.cancelled && r.delivery.delivered,
+    ),
+    annullate: inYear.filter((r) => r.delivery.cancelled),
+    tutte: inYear,
   }
-  for (const row of rows) {
-    if (row.delivery.cancelled) counts.annullate += 1
-    else if (row.delivery.delivered) counts.consegnate += 1
-    else counts["da-consegnare"] += 1
+  const counts: Record<ReceiptDeliveryFilter, number> = {
+    "da-consegnare": byFilter["da-consegnare"].length,
+    consegnate: byFilter.consegnate.length,
+    annullate: byFilter.annullate.length,
+    tutte: byFilter.tutte.length,
   }
 
   return {
-    items: filtered,
+    items: byFilter[filters.stato ?? "da-consegnare"],
     counts,
     summary: {
       validCount: validTotals._count._all,
       validAmountCents: validTotals._sum.amountCents ?? 0,
       cancelledCount,
-      toDeliverCount: counts["da-consegnare"],
     },
   }
 }
