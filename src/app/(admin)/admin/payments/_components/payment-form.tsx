@@ -1,9 +1,9 @@
 "use client"
 
-import { useMemo, useTransition } from "react"
+import { useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { AlertTriangle, Loader2 } from "lucide-react"
+import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -44,6 +44,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  callAction,
+  isConnectionFailure,
+} from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { registerPayment } from "../actions"
 import type { AthleteWithFormRelations, OpenScheduleOption } from "../queries"
@@ -101,7 +106,14 @@ export function PaymentForm({
   defaultValues,
   onSuccess,
 }: PaymentFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
+  // L'esito resta scritto nel modulo, accanto al tasto. Con la connessione
+  // caduta il pagamento può essere già registrato: si controlla prima di
+  // riprovare
+  const [failure, setFailure] = useState<{
+    message: string
+    checkPayments: boolean
+  } | null>(null)
 
   const form = useForm<PaymentCreateValues>({
     resolver: zodResolver(paymentCreateSchema),
@@ -246,8 +258,9 @@ export function PaymentForm({
         ),
       ),
     }
+    setFailure(null)
     startTransition(async () => {
-      const result = await registerPayment(payload)
+      const result = await callAction(() => registerPayment(payload))
       if (result.ok) {
         toast.success("Pagamento registrato")
         for (const warning of result.data?.warnings ?? []) {
@@ -256,7 +269,10 @@ export function PaymentForm({
         form.reset()
         if (result.data) onSuccess?.(result.data.id)
       } else {
-        toast.error(result.error)
+        setFailure({
+          message: result.error,
+          checkPayments: isConnectionFailure(result),
+        })
       }
     })
   }
@@ -703,6 +719,27 @@ export function PaymentForm({
               Controlla che sia il mese giusto. Per rimetterla a posto dopo
               serve &laquo;Modifica importo&raquo; sulla scadenza.
             </p>
+          </div>
+        ) : null}
+
+        {failure ? (
+          <div
+            role="alert"
+            className="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            <p>{failure.message}</p>
+            {/* In un'altra scheda: qui i dati scritti restano */}
+            {failure.checkPayments ? (
+              <a
+                href="/admin/payments"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-1.5 font-medium underline underline-offset-4"
+              >
+                Apri Pagamenti
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            ) : null}
           </div>
         ) : null}
 

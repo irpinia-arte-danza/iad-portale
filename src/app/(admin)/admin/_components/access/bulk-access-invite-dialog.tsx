@@ -1,6 +1,6 @@
 "use client"
 
-import { unstable_rethrow, useRouter } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { AlertTriangle, CheckCircle2, Loader2, Send } from "lucide-react"
 
@@ -19,7 +19,7 @@ import {
   skippedSummary,
   type InvitePlan,
 } from "@/lib/auth/access-invite-plan"
-import type { AccessInviteResult } from "@/lib/auth/access-status-types"
+import { callAction } from "@/lib/actions/call-action"
 
 import { sendAccessInvite } from "../../parents/actions"
 
@@ -77,19 +77,9 @@ export function BulkAccessInviteDialog({
       const target = targets[i]
       const startedAt = Date.now()
 
-      let result: AccessInviteResult
-      try {
-        result = await sendAccessInvite(target.id, { skipRevalidate: true })
-      } catch (error) {
-        // Redirect di requireAdmin (sessione scaduta): interrompe il ciclo
-        // e lascia navigare, non va contato come invio fallito.
-        unstable_rethrow(error)
-        result = {
-          ok: false,
-          code: "SEND_FAILED",
-          error: "Errore di connessione durante l'invio",
-        }
-      }
+      const result = await callAction(() =>
+        sendAccessInvite(target.id, { skipRevalidate: true }),
+      )
 
       if (result.ok) sent += 1
       else failed.push({ name: target.name, error: result.error })
@@ -98,7 +88,7 @@ export function BulkAccessInviteDialog({
       setSentCount(sent)
       setFailures([...failed])
 
-      if (!result.ok && result.code === "RATE_LIMIT") {
+      if (!result.ok && "code" in result && result.code === "RATE_LIMIT") {
         setStopped({ message: result.error, notAttempted: targets.length - i - 1 })
         break
       }

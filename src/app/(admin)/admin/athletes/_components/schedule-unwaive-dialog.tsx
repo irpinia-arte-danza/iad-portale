@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -14,6 +13,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { unwaiveSchedule } from "../schedules-actions"
 
@@ -42,11 +43,11 @@ export function ScheduleUnwaiveDialog({
   schedule,
   onSuccess,
 }: ScheduleUnwaiveDialogProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   function handleConfirm() {
     startTransition(async () => {
-      const result = await unwaiveSchedule(schedule.id)
+      const result = await callAction(() => unwaiveSchedule(schedule.id))
       if (result.ok) {
         toast.success("Scadenza di nuovo dovuta")
         onOpenChange(false)

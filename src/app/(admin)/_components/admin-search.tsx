@@ -31,6 +31,7 @@ import {
 } from "@/lib/search/person-search"
 import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/actions/call-action"
 
 import { searchPeople } from "./search-actions"
 
@@ -52,6 +53,7 @@ export function AdminSearch() {
   const router = useRouter()
   const [query, setQuery] = useState("")
   const [hits, setHits] = useState<PersonHit[]>([])
+  const [failure, setFailure] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -69,10 +71,14 @@ export function AdminSearch() {
     if (!isSearchable(query)) return
     let cancelled = false
     const timer = setTimeout(async () => {
-      const results = await searchPeople(query)
+      const results = await callAction(async () => ({
+        ok: true as const,
+        hits: await searchPeople(query),
+      }))
       // Una risposta vecchia non deve sovrascrivere una ricerca più recente
       if (cancelled) return
-      setHits(results)
+      setHits(results.ok ? results.hits : [])
+      setFailure(results.ok ? null : results.error)
       setLoading(false)
     }, DEBOUNCE_MS)
     return () => {
@@ -97,6 +103,7 @@ export function AdminSearch() {
       onQueryChange={changeQuery}
       hits={hits}
       loading={loading}
+      failure={failure}
       onGo={go}
     />
   )
@@ -151,12 +158,15 @@ function SearchPanel({
   onQueryChange,
   hits,
   loading,
+  failure,
   onGo,
 }: {
   query: string
   onQueryChange: (value: string) => void
   hits: PersonHit[]
   loading: boolean
+  // La ricerca non è riuscita: dire «nessuna allieva» sarebbe falso
+  failure: string | null
   onGo: (href: string) => void
 }) {
   // shouldFilter false: filtra il server, qui si mostra quello che arriva
@@ -176,6 +186,10 @@ function SearchPanel({
         ) : loading ? (
           <p className="px-3 py-6 text-center text-sm text-muted-foreground">
             Cerco…
+          </p>
+        ) : failure ? (
+          <p role="alert" className="px-3 py-6 text-center text-sm text-destructive">
+            {failure}
           </p>
         ) : hits.length === 0 ? (
           <p className="px-3 py-6 text-center text-sm text-muted-foreground">

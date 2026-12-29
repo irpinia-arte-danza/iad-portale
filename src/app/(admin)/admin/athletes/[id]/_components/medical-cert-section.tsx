@@ -52,7 +52,7 @@ import {
   softDeleteMedicalCertificate,
 } from "../medical-cert-actions"
 import { MedicalCertFormDialog } from "./medical-cert-form-dialog"
-import { logError } from "@/lib/logging/log-error"
+import { callAction } from "@/lib/actions/call-action"
 
 type CertItem = {
   id: string
@@ -110,16 +110,13 @@ export function MedicalCertSection({
   async function onDownload(certId: string) {
     setDownloadingId(certId)
     try {
-      const result = await refreshMedicalCertSignedUrl(certId)
+      const result = await callAction(() => refreshMedicalCertSignedUrl(certId))
       const target = result.ok ? result.data?.signedUrl : null
       if (!target) {
         toast.error(result.ok ? "URL non disponibile" : result.error)
         return
       }
       window.open(target, "_blank", "noopener,noreferrer")
-    } catch (error) {
-      logError("[medical-cert] download error", error)
-      toast.error("Errore download certificato")
     } finally {
       setDownloadingId(null)
     }
@@ -128,7 +125,7 @@ export function MedicalCertSection({
   async function onConfirmDelete() {
     if (!deletingId) return
     setBusy(true)
-    const result = await softDeleteMedicalCertificate(deletingId)
+    const result = await callAction(() => softDeleteMedicalCertificate(deletingId))
     if (result.ok) {
       toast.success("Certificato spostato nel cestino")
       setDeletingId(null)

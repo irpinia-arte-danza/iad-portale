@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -31,6 +30,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { registerExpense, updateExpense } from "../actions"
 
@@ -70,7 +71,7 @@ export function ExpenseForm({
   submitLabel,
   onSuccess,
 }: ExpenseFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<ExpenseCreateValues>({
     resolver: zodResolver(expenseCreateSchema),
@@ -98,8 +99,8 @@ export function ExpenseForm({
     startTransition(async () => {
       const result =
         mode === "edit" && expenseId
-          ? await updateExpense(expenseId, values)
-          : await registerExpense(values)
+          ? await callAction(() => updateExpense(expenseId, values))
+          : await callAction(() => registerExpense(values))
 
       if (result.ok) {
         toast.success(

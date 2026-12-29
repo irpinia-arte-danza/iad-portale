@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { LogOut, MoreHorizontal, Pencil, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -12,6 +12,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import {
   getCancelEnrollmentPreview,
@@ -35,7 +37,7 @@ export function EnrollmentRowActions({ enrollment }: EnrollmentRowActionsProps) 
   const [editOpen, setEditOpen] = useState(false)
   const [withdrawOpen, setWithdrawOpen] = useState(false)
   const [preview, setPreview] = useState<CancelEnrollmentPreview | null>(null)
-  const [loadingPreview, startPreview] = useTransition()
+  const [loadingPreview, startPreview] = useActionPending()
 
   // Ritira solo su un'iscrizione attiva; Annulla sempre, anche su una già
   // ritirata: è il modo per correggere un errore "chiuso" con Ritira.
@@ -43,7 +45,7 @@ export function EnrollmentRowActions({ enrollment }: EnrollmentRowActionsProps) 
 
   function openCancel() {
     startPreview(async () => {
-      const result = await getCancelEnrollmentPreview(enrollment.id)
+      const result = await callAction(() => getCancelEnrollmentPreview(enrollment.id))
       if (result.ok && result.data) setPreview(result.data)
       else if (!result.ok) toast.error(result.error)
     })

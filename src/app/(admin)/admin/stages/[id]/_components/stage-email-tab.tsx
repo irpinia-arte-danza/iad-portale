@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2, Mail } from "lucide-react"
 import { toast } from "sonner"
@@ -16,6 +16,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { sendStageInvites } from "../../actions"
 
@@ -44,7 +46,7 @@ type Props = {
 
 export function StageEmailTab({ stageId, stageTitle, logs }: Props) {
   const router = useRouter()
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const [resultMsg, setResultMsg] = useState<string | null>(null)
 
   function onSend() {
@@ -56,7 +58,7 @@ export function StageEmailTab({ stageId, stageTitle, logs }: Props) {
       return
 
     startTransition(async () => {
-      const res = await sendStageInvites(stageId)
+      const res = await callAction(() => sendStageInvites(stageId))
       if (!res.ok) {
         toast.error(res.error)
         return

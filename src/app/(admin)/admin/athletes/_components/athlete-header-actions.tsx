@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { MoreHorizontal, Pencil, Trash2, Wallet } from "lucide-react"
 import { toast } from "sonner"
 import type { FeeType, PaymentMethod } from "@prisma/client"
@@ -28,6 +28,8 @@ import type {
   AthleteForPDF,
   BrandForPDF,
 } from "@/app/(admin)/admin/athletes/queries"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 import { AthletePDFButton } from "../[id]/_components/athlete-pdf-button"
 
 import { softDeleteAthlete } from "../actions"
@@ -73,16 +75,17 @@ export function AthleteHeaderActions({
   const openSettle = useOpenScheduleSettle()
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const single = openSchedules.length === 1 ? openSchedules[0] : null
 
   function handleDelete() {
     startTransition(async () => {
-      const result = await softDeleteAthlete(athlete.id)
+      const result = await callAction(() => softDeleteAthlete(athlete.id))
       if (result.ok) {
         toast.success("Allieva spostata nel cestino")
         router.push("/admin/athletes")
+        return "leaving"
       } else {
         toast.error(result.error)
       }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 
 import {
@@ -9,6 +9,8 @@ import {
   type ReminderChannel,
 } from "@/components/reminders/two-channel-dialog"
 import { planCertRequests } from "@/lib/medical-certificates/request-plan"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import {
   previewCertRequest,
@@ -47,8 +49,8 @@ export function CertRequestDialog({
   const router = useRouter()
   const [preview, setPreview] = useState<CertRequestPreview | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
-  const [isLoadingPreview, startLoadingPreview] = useTransition()
-  const [isSending, startSending] = useTransition()
+  const [isLoadingPreview, startLoadingPreview] = useActionPending()
+  const [isSending, startSending] = useActionPending()
   const [channel, setChannel] = useState<ReminderChannel>("WHATSAPP")
   const [whatsappText, setWhatsappText] = useState("")
 
@@ -99,10 +101,10 @@ export function CertRequestDialog({
   useEffect(() => {
     if (!open || !previewTargetId) return
     startLoadingPreview(async () => {
-      const result = await previewCertRequest(
+      const result = await callAction(() => previewCertRequest(
         previewTargetId,
         previewGroupKey ? previewGroupKey.split(",") : [],
-      )
+      ))
       if (!result.ok) {
         setPreview(null)
         setPreviewError(result.error)
@@ -114,33 +116,33 @@ export function CertRequestDialog({
       // WhatsApp se c'è il numero: è il canale che Giuseppina usa già
       setChannel(result.preview.recipientPhone ? "WHATSAPP" : "EMAIL")
     })
-  }, [open, previewTargetId, previewGroupKey])
+  }, [open, previewTargetId, previewGroupKey, startLoadingPreview])
 
   function handleSend() {
     const ids = (isBulk ? sendable : targets).map((t) => t.athleteId)
     if (ids.length === 0) return
     startSending(async () => {
-      try {
-        const response = await sendCertRequests(ids)
-        const { sent, failed, skipped: skippedCount } = response.summary
-        if (response.transportError && sent === 0) {
-          toast.error(`Invio fallito: ${response.transportError}`)
-          return
-        }
-        const parts: string[] = []
-        if (sent > 0) parts.push(`${sent} inviate`)
-        if (failed > 0) parts.push(`${failed} fallite`)
-        if (skippedCount > 0) parts.push(`${skippedCount} saltate`)
-        const summary = parts.join(" · ") || "Nessuna email inviata"
-        if (sent > 0 && failed === 0 && skippedCount === 0) toast.success(summary)
-        else if (sent > 0) toast.warning(summary)
-        else toast.error(summary)
-
-        onSent?.()
-        onOpenChange(false)
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Errore durante l'invio")
+      const response = await callAction(() => sendCertRequests(ids))
+      if ("failure" in response) {
+        toast.error(response.error)
+        return
       }
+      const { sent, failed, skipped: skippedCount } = response.summary
+      if (response.transportError && sent === 0) {
+        toast.error(`Invio fallito: ${response.transportError}`)
+        return
+      }
+      const parts: string[] = []
+      if (sent > 0) parts.push(`${sent} inviate`)
+      if (failed > 0) parts.push(`${failed} fallite`)
+      if (skippedCount > 0) parts.push(`${skippedCount} saltate`)
+      const summary = parts.join(" · ") || "Nessuna email inviata"
+      if (sent > 0 && failed === 0 && skippedCount === 0) toast.success(summary)
+      else if (sent > 0) toast.warning(summary)
+      else toast.error(summary)
+
+      onSent?.()
+      onOpenChange(false)
     })
   }
 
@@ -149,7 +151,7 @@ export function CertRequestDialog({
     if (!athleteId) return
     // La traccia parte e non aspetta: il link si apre comunque, e la riga si
     // aggiorna quando il server ha registrato
-    void recordCertWhatsappRequest(athleteId).then((result) => {
+    void callAction(() => recordCertWhatsappRequest(athleteId)).then((result) => {
       if (result.ok) router.refresh()
     })
     onSent?.()

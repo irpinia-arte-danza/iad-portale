@@ -2,14 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { EmailTemplate } from "@prisma/client"
 import { ArrowLeft } from "lucide-react"
 import { toast } from "sonner"
@@ -37,6 +30,8 @@ import {
   substituteVariablesHtml,
 } from "@/lib/resend/template-vars"
 import { EmailHtmlPreview } from "@/components/email-html-preview"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { StickySaveBar } from "../../../settings/_components/sticky-save-bar"
 import { updateEmailTemplate } from "../../actions"
@@ -70,7 +65,7 @@ interface TemplateEditorProps {
 
 export function TemplateEditor({ template }: TemplateEditorProps) {
   const router = useRouter()
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const initial = useMemo(
     () => ({
@@ -159,12 +154,12 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
 
   function handleSave() {
     startTransition(async () => {
-      const result = await updateEmailTemplate(template.slug, {
+      const result = await callAction(() => updateEmailTemplate(template.slug, {
         subject,
         bodyHtml,
         bodyText: bodyText.length > 0 ? bodyText : null,
         isActive,
-      })
+      }))
       if (result.ok) {
         toast.success("Template aggiornato")
         router.refresh()

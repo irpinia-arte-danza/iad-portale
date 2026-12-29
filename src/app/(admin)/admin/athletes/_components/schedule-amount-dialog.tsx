@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2, RotateCcw } from "lucide-react"
@@ -32,6 +31,8 @@ import {
   type ScheduleAmountValues,
 } from "@/lib/schemas/payment-schedule"
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { updateScheduleAmount } from "../schedules-actions"
 
@@ -58,7 +59,7 @@ export function ScheduleAmountDialog({
   reference,
   onSuccess,
 }: Props) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<ScheduleAmountValues>({
     resolver: zodResolver(scheduleAmountSchema),
@@ -87,7 +88,7 @@ export function ScheduleAmountDialog({
 
   function onSubmit(values: ScheduleAmountValues) {
     startTransition(async () => {
-      const result = await updateScheduleAmount(schedule.id, values)
+      const result = await callAction(() => updateScheduleAmount(schedule.id, values))
       if (result.ok) {
         toast.success(
           `Importo aggiornato a ${formatEuro(result.data?.amountCents ?? 0)}`,

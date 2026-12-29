@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { unstable_rethrow } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -22,6 +21,7 @@ import {
   setOwnPasswordSchema,
   type SetOwnPasswordValues,
 } from "@/lib/schemas/admin-settings"
+import { callAction } from "@/lib/actions/call-action"
 
 import { setOwnPassword } from "../actions"
 
@@ -49,23 +49,13 @@ export function SetPasswordForm({ requireCurrentPassword }: Props) {
 
   async function onSubmit(values: SetOwnPasswordValues) {
     setBusy(true)
-    try {
-      const result = await setOwnPassword(values)
-      if (result && !result.ok) {
-        toast.error(result.error)
-        sending.current = false
-        setBusy(false)
-      }
-      // on success: server action redirects, component unmounts
-    } catch (error) {
-      // Dopo il salvataggio la action fa redirect(): lato client la chiamata
-      // viene rifiutata con l'errore NEXT_REDIRECT mentre Next naviga. Va
-      // rilanciato, altrimenti compare un falso "salvataggio non riuscito".
-      unstable_rethrow(error)
-      toast.error("Salvataggio non riuscito: controlla la connessione e riprova")
+    const result = await callAction(() => setOwnPassword(values))
+    if (result && !result.ok) {
+      toast.error(result.error)
       sending.current = false
       setBusy(false)
     }
+    // on success: server action redirects, component unmounts
   }
 
   return (

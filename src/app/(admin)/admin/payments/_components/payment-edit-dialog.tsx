@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -28,6 +27,8 @@ import {
   paymentUpdateSchema,
   type PaymentUpdateValues,
 } from "@/lib/schemas/payment"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { updatePayment } from "../actions"
 
@@ -48,7 +49,7 @@ export function PaymentEditDialog({
   payment,
   onSuccess,
 }: PaymentEditDialogProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<PaymentUpdateValues>({
     resolver: zodResolver(paymentUpdateSchema),
@@ -57,7 +58,7 @@ export function PaymentEditDialog({
 
   function onSubmit(values: PaymentUpdateValues) {
     startTransition(async () => {
-      const result = await updatePayment(payment.id, values)
+      const result = await callAction(() => updatePayment(payment.id, values))
       if (result.ok) {
         toast.success("Note aggiornate")
         onOpenChange(false)

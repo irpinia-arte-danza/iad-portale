@@ -7,10 +7,10 @@ import { toast } from "sonner"
 import { CardStatusBadge } from "@/components/affiliations/card-status-badge"
 import { Button } from "@/components/ui/button"
 import { classifyCard } from "@/lib/affiliations/card-status"
-import { logError } from "@/lib/logging/log-error"
 import { statusTone, TONE_SURFACE, TONE_TEXT } from "@/lib/status/tone"
 import { formatDateShort } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/actions/call-action"
 
 import { getPortalCardUrl } from "../../_actions/card-actions"
 
@@ -39,15 +39,12 @@ export function AthleteCardBlock({ card }: Props) {
     if (!card) return
     setLoading(true)
     try {
-      const result = await getPortalCardUrl(card.id)
+      const result = await callAction(() => getPortalCardUrl(card.id))
       if (!result.ok || !result.data) {
         toast.error(result.ok ? "Link non disponibile" : result.error)
         return
       }
       window.open(result.data.signedUrl, "_blank", "noopener,noreferrer")
-    } catch (error) {
-      logError("[portale] download tessera", error)
-      toast.error("Errore durante il download")
     } finally {
       setLoading(false)
     }

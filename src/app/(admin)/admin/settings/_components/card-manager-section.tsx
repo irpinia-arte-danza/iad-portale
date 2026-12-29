@@ -35,12 +35,13 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import type { CardManagerRow } from "@/lib/cards/card-managers"
-import { logError } from "@/lib/logging/log-error"
 import {
   cardManagerInviteSchema,
   type CardManagerInviteValues,
 } from "@/lib/schemas/admin-settings"
 import { formatDateShort } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { inviteCardManager, resendCardManagerInvite, revokeCardManager } from "../actions"
 
@@ -57,7 +58,7 @@ function fullName(r: CardManagerRow): string {
 export function CardManagerSection({ managers }: { managers: CardManagerRow[] }) {
   const [busyId, setBusyId] = React.useState<string | null>(null)
   const [revokeTarget, setRevokeTarget] = React.useState<CardManagerRow | null>(null)
-  const [isPending, startTransition] = React.useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<CardManagerInviteValues>({
     resolver: zodResolver(cardManagerInviteSchema),
@@ -66,7 +67,7 @@ export function CardManagerSection({ managers }: { managers: CardManagerRow[] })
 
   function onSubmit(values: CardManagerInviteValues) {
     startTransition(async () => {
-      const res = await inviteCardManager(values)
+      const res = await callAction(() => inviteCardManager(values))
       if (res.ok) {
         toast.success(`Accesso inviato a ${res.data?.email}`)
         form.reset({ email: "", firstName: "", lastName: "" })
@@ -79,12 +80,9 @@ export function CardManagerSection({ managers }: { managers: CardManagerRow[] })
   async function resend(r: CardManagerRow) {
     setBusyId(r.id)
     try {
-      const res = await resendCardManagerInvite(r.id)
+      const res = await callAction(() => resendCardManagerInvite(r.id))
       if (res.ok) toast.success(`Accesso reinviato a ${r.email}`)
       else toast.error(res.error)
-    } catch (error) {
-      logError("[settings] resend card manager", error)
-      toast.error("Non è stato possibile reinviare l'accesso, riprova")
     } finally {
       setBusyId(null)
     }
@@ -94,16 +92,13 @@ export function CardManagerSection({ managers }: { managers: CardManagerRow[] })
     if (!revokeTarget) return
     setBusyId(revokeTarget.id)
     try {
-      const res = await revokeCardManager(revokeTarget.id)
+      const res = await callAction(() => revokeCardManager(revokeTarget.id))
       if (res.ok) {
         toast.success(`Accesso di ${fullName(revokeTarget)} revocato`)
         setRevokeTarget(null)
       } else {
         toast.error(res.error)
       }
-    } catch (error) {
-      logError("[settings] revoke card manager", error)
-      toast.error("Non è stato possibile revocare l'accesso, riprova")
     } finally {
       setBusyId(null)
     }

@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -34,6 +33,8 @@ import {
 import { waiveSchedule } from "../schedules-actions"
 
 import { formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 interface ScheduleWaiveDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -60,7 +61,7 @@ export function ScheduleWaiveDialog({
   schedule,
   onSuccess,
 }: ScheduleWaiveDialogProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<WaiveScheduleValues>({
     resolver: zodResolver(waiveScheduleSchema),
@@ -69,7 +70,7 @@ export function ScheduleWaiveDialog({
 
   function onSubmit(values: WaiveScheduleValues) {
     startTransition(async () => {
-      const result = await waiveSchedule(schedule.id, values)
+      const result = await callAction(() => waiveSchedule(schedule.id, values))
       if (result.ok) {
         toast.success("Scadenza segnata come non dovuta")
         onOpenChange(false)

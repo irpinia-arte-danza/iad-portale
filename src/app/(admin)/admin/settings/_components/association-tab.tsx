@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ChevronDown } from "lucide-react"
@@ -30,6 +30,8 @@ import {
   associationSchema,
   type AssociationValues,
 } from "@/lib/schemas/admin-settings"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { updateAssociation } from "../actions"
 import { StickySaveBar } from "./sticky-save-bar"
@@ -44,7 +46,7 @@ function RequiredMark() {
 }
 
 export function AssociationTab({ initial, onDirtyChange }: AssociationTabProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<AssociationValues>({
     resolver: zodResolver(associationSchema),
@@ -80,7 +82,7 @@ export function AssociationTab({ initial, onDirtyChange }: AssociationTabProps) 
 
   function onSubmit(values: AssociationValues) {
     startTransition(async () => {
-      const res = await updateAssociation(values)
+      const res = await callAction(() => updateAssociation(values))
       if (res.ok) {
         toast.success("Dati associazione aggiornati")
         form.reset(values)

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -39,6 +39,8 @@ import {
   type ChangePasswordValues,
   type ProfileValues,
 } from "@/lib/schemas/admin-settings"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { changePassword, updateProfile } from "../actions"
 import { StickySaveBar } from "./sticky-save-bar"
@@ -49,8 +51,8 @@ interface AccountTabProps {
 }
 
 export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
-  const [isPending, startTransition] = useTransition()
-  const [pwPending, pwStartTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
+  const [pwPending, pwStartTransition] = useActionPending()
   const [showPasswordCard, setShowPasswordCard] = useState(false)
 
   const form = useForm<ProfileValues>({
@@ -72,7 +74,7 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
 
   function onSubmit(values: ProfileValues) {
     startTransition(async () => {
-      const res = await updateProfile(values)
+      const res = await callAction(() => updateProfile(values))
       if (res.ok) {
         toast.success("Profilo aggiornato")
         form.reset(values)
@@ -88,7 +90,7 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
 
   function onSubmitPassword(values: ChangePasswordValues) {
     pwStartTransition(async () => {
-      const res = await changePassword(values)
+      const res = await callAction(() => changePassword(values))
       if (res.ok) {
         toast.success("Password aggiornata")
         pwForm.reset({ newPassword: "", confirmPassword: "" })

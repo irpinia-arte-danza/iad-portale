@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Loader2, Plus, Trash2 } from "lucide-react"
@@ -33,6 +33,8 @@ import { enrollAthletesBulk, unenrollAthlete } from "../../actions"
 import type { StageWithDetails } from "../../queries"
 
 import { formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
   day: "2-digit",
   month: "2-digit",
@@ -56,7 +58,7 @@ export function StageRosterTab({
   enrollmentBlockReason,
 }: Props) {
   const router = useRouter()
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const [unenrollingId, setUnenrollingId] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -83,10 +85,10 @@ export function StageRosterTab({
       return
     }
     startTransition(async () => {
-      const res = await enrollAthletesBulk({
+      const res = await callAction(() => enrollAthletesBulk({
         stageId: stage.id,
         athleteIds: Array.from(selected),
-      })
+      }))
       if (!res.ok) {
         toast.error(res.error)
         return
@@ -106,7 +108,7 @@ export function StageRosterTab({
     if (!confirm("Rimuovere l'iscrizione?")) return
     setUnenrollingId(enrollmentId)
     startTransition(async () => {
-      const res = await unenrollAthlete(enrollmentId)
+      const res = await callAction(() => unenrollAthlete(enrollmentId))
       setUnenrollingId(null)
       if (!res.ok) {
         toast.error(res.error)

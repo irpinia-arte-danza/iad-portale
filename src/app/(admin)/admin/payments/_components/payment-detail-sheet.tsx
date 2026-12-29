@@ -23,6 +23,7 @@ import {
 } from "@/lib/payments/schedule-lines"
 import { PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
 
 import { ReceiptEmailActions } from "../../receipts/_components/receipt-email-actions"
 import { ReceiptIssueDialog } from "../../receipts/_components/receipt-issue-dialog"
@@ -80,7 +81,7 @@ export function PaymentDetailSheet({
     setIsLoading(true)
     setPayment(null)
 
-    getPaymentDetail(paymentId)
+    callAction(() => getPaymentDetail(paymentId))
       .then((result) => {
         if (cancelled) return
         if (result.ok && result.data) {

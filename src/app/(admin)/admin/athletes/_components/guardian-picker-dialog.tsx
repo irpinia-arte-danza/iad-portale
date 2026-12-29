@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { FormProvider, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AlertTriangle, Loader2, Plus, Search, UserPlus } from "lucide-react"
@@ -32,6 +32,8 @@ import {
   guardianRelationSchema,
   type GuardianRelationValues,
 } from "@/lib/schemas/guardian"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 import {
   linkExistingGuardian,
   linkNewGuardian,
@@ -208,7 +210,7 @@ function ExistingParentForm({
   lockedPrimaryPayerName: string | null
   onSuccess: () => void
 }) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const [search, setSearch] = useState("")
   const [results, setResults] = useState<ParentSearchResult[]>([])
   const [isSearching, setIsSearching] = useState(false)
@@ -229,8 +231,12 @@ function ExistingParentForm({
     }
     setIsSearching(true)
     const timer = setTimeout(async () => {
-      const data = await searchParentsForLinking(athleteId, trimmed)
-      setResults(data)
+      const found = await callAction(async () => ({
+        ok: true as const,
+        parents: await searchParentsForLinking(athleteId, trimmed),
+      }))
+      setResults(found.ok ? found.parents : [])
+      if (!found.ok) toast.error(found.error)
       setIsSearching(false)
     }, 300)
     return () => clearTimeout(timer)
@@ -239,7 +245,7 @@ function ExistingParentForm({
   function onSubmit(values: LinkExistingValues) {
     const { parentId, ...relation } = values
     startTransition(async () => {
-      const result = await linkExistingGuardian(athleteId, parentId, relation)
+      const result = await callAction(() => linkExistingGuardian(athleteId, parentId, relation))
       if (result.ok) {
         toast.success("Genitore collegato")
         form.reset()
@@ -360,7 +366,7 @@ function NewParentForm({
   lockedPrimaryPayerName: string | null
   onSuccess: () => void
 }) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const form = useForm<LinkNewValues>({
     resolver: zodResolver(linkNewSchema),
     defaultValues: {
@@ -375,11 +381,11 @@ function NewParentForm({
   function onSubmit(values: LinkNewValues) {
     const { firstName, lastName, email, phone, ...relation } = values
     startTransition(async () => {
-      const result = await linkNewGuardian(
+      const result = await callAction(() => linkNewGuardian(
         athleteId,
         { firstName, lastName, email, phone },
         relation
-      )
+      ))
       if (result.ok) {
         toast.success("Genitore creato e collegato")
         form.reset()

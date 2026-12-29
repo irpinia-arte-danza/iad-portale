@@ -1,6 +1,5 @@
 "use client"
 
-import { unstable_rethrow } from "next/navigation"
 import { useEffect, useState } from "react"
 import { Download, HandCoins, Loader2, Mail, Printer, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
@@ -27,6 +26,7 @@ import { NEVER_SHARED, shareStateLabel } from "@/lib/receipts/receipt-share"
 import { receiptPdfDownloadHref, receiptPdfHref } from "@/lib/receipts/types"
 import { cn } from "@/lib/utils"
 import { formatDateShort } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
 
 import {
   getReceiptDeliveryInfo,
@@ -61,6 +61,15 @@ type Props = {
 // nel pannello del pagamento. Lo stato si carica all'apertura, così non serve
 // passarlo attraverso la query del pagamento.
 //
+// null se non c'è niente da dire o se la lettura non è riuscita
+async function loadInfo(receiptId: string): Promise<ReceiptDeliveryInfo | null> {
+  const loaded = await callAction(async () => ({
+    ok: true as const,
+    info: await getReceiptDeliveryInfo(receiptId),
+  }))
+  return loaded.ok ? loaded.info : null
+}
+
 // L'ordine di rilievo dei tasti segue il mezzo con cui la ricevuta viene
 // consegnata davvero: da iPad è WhatsApp, quindi dove il browser condivide
 // file "Condividi" è il tasto pieno e l'email passa a outline. Su desktop,
@@ -83,41 +92,32 @@ export function ReceiptEmailActions({
 
   useEffect(() => {
     let alive = true
-    getReceiptDeliveryInfo(receiptId)
-      .then((loaded) => {
-        if (alive) setInfo(loaded ?? NOTHING_YET)
-      })
-      .catch(() => {
-        if (alive) setInfo(NOTHING_YET)
-      })
+    void loadInfo(receiptId).then((loaded) => {
+      if (alive) setInfo(loaded ?? NOTHING_YET)
+    })
     return () => {
       alive = false
     }
   }, [receiptId])
 
   function reload() {
-    void getReceiptDeliveryInfo(receiptId)
-      .then((loaded) => setInfo(loaded ?? NOTHING_YET))
-      .catch(() => {
-        // Lo stato mostrato resta quello di prima: non è un errore da
-        // segnalare, l'azione è comunque avvenuta
-      })
+    void loadInfo(receiptId).then((loaded) => {
+      // Non letto: lo stato mostrato resta quello di prima. Non è un errore
+      // da segnalare, l'azione è comunque avvenuta
+      if (loaded) setInfo(loaded)
+    })
   }
 
   async function send() {
     setSending(true)
     try {
-      const result = await sendReceiptByEmail(receiptId)
+      const result = await callAction(() => sendReceiptByEmail(receiptId))
       if (result.ok) {
         toast.success(`Ricevuta inviata a ${result.recipient}`)
         reload()
       } else {
         toast.error(result.error)
       }
-    } catch (error) {
-      // requireAdmin può fare redirect (sessione scaduta): non è un errore
-      unstable_rethrow(error)
-      toast.error("Invio non riuscito: controlla la connessione e riprova")
     } finally {
       setSending(false)
     }
@@ -126,7 +126,7 @@ export function ReceiptEmailActions({
   async function markByHand() {
     setMarking(true)
     try {
-      const result = await markReceiptDeliveredByHand(receiptId)
+      const result = await callAction(() => markReceiptDeliveredByHand(receiptId))
       if (result.ok) {
         toast.success(`Ricevuta n. ${receiptNumber} segnata come consegnata`)
         setHandOpen(false)
@@ -134,9 +134,6 @@ export function ReceiptEmailActions({
       } else {
         toast.error(result.error)
       }
-    } catch (error) {
-      unstable_rethrow(error)
-      toast.error("Non è stato possibile segnarla: riprova")
     } finally {
       setMarking(false)
     }

@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { useTransition } from "react"
 import { Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -21,6 +20,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { softDeleteStage, toggleRegistrationOpen } from "../../actions"
 import { StageForm } from "../../_components/stage-form"
@@ -32,14 +33,14 @@ type Props = {
 
 export function StageInfoTab({ stage }: Props) {
   const router = useRouter()
-  const [pendingToggle, startToggleTransition] = useTransition()
-  const [pendingDelete, startDeleteTransition] = useTransition()
+  const [pendingToggle, startToggleTransition] = useActionPending()
+  const [pendingDelete, startDeleteTransition] = useActionPending()
   const [open, setOpen] = useState(stage.registrationOpen)
 
   function onToggle(next: boolean) {
     setOpen(next)
     startToggleTransition(async () => {
-      const res = await toggleRegistrationOpen(stage.id, next)
+      const res = await callAction(() => toggleRegistrationOpen(stage.id, next))
       if (!res.ok) {
         toast.error(res.error)
         setOpen(!next) // rollback ottimistico
@@ -52,12 +53,13 @@ export function StageInfoTab({ stage }: Props) {
 
   function onDelete() {
     startDeleteTransition(async () => {
-      const res = await softDeleteStage(stage.id)
+      const res = await callAction(() => softDeleteStage(stage.id))
       if (!res.ok) {
         toast.error(res.error)
       } else {
         toast.success("Stage cancellato")
         router.push("/admin/stages")
+        return "leaving"
       }
     })
   }

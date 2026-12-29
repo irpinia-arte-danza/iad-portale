@@ -1,7 +1,6 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useTransition } from "react"
 import { Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -24,6 +23,8 @@ import { ShowcaseForm } from "../../_components/showcase-form"
 import type { ShowcaseWithDetails } from "../../queries"
 
 import { formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 type Props = {
   showcase: ShowcaseWithDetails
 }
@@ -37,16 +38,17 @@ const DATE_IT = new Intl.DateTimeFormat("it-IT", {
 
 export function ShowcaseInfoTab({ showcase }: Props) {
   const router = useRouter()
-  const [pendingDelete, startDeleteTransition] = useTransition()
+  const [pendingDelete, startDeleteTransition] = useActionPending()
 
   function onDelete() {
     startDeleteTransition(async () => {
-      const res = await softDeleteShowcase(showcase.id)
+      const res = await callAction(() => softDeleteShowcase(showcase.id))
       if (!res.ok) {
         toast.error(res.error)
       } else {
         toast.success("Saggio cancellato")
         router.push("/admin/showcase")
+        return "leaving"
       }
     })
   }

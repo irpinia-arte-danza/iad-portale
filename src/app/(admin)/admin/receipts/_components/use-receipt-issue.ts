@@ -1,6 +1,5 @@
 "use client"
 
-import { unstable_rethrow } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -8,6 +7,7 @@ import type {
   IssuedReceiptInfo,
   ReceiptIssuePreview,
 } from "@/lib/receipts/types"
+import { callAction } from "@/lib/actions/call-action"
 
 import { getReceiptIssuePreview, issueReceipt } from "../actions"
 
@@ -33,29 +33,21 @@ export function useReceiptIssue() {
 
   async function begin(paymentId: string) {
     setState({ phase: "loading" })
-    try {
-      const result = await getReceiptIssuePreview(paymentId)
-      if (!result.ok) {
-        setState({ phase: "error", message: result.error })
-        return
-      }
-      const { preview } = result
-      if (preview.existing) {
-        setState({
-          phase: "issued",
-          receipt: preview.existing,
-          alreadyIssued: true,
-          pdfDeferred: false,
-        })
-      } else {
-        setState({ phase: "preview", preview })
-      }
-    } catch (error) {
-      unstable_rethrow(error)
+    const result = await callAction(() => getReceiptIssuePreview(paymentId))
+    if (!result.ok) {
+      setState({ phase: "error", message: result.error })
+      return
+    }
+    const { preview } = result
+    if (preview.existing) {
       setState({
-        phase: "error",
-        message: "Connessione non riuscita: controlla la rete e riprova.",
+        phase: "issued",
+        receipt: preview.existing,
+        alreadyIssued: true,
+        pdfDeferred: false,
       })
+    } else {
+      setState({ phase: "preview", preview })
     }
   }
 
@@ -63,27 +55,21 @@ export function useReceiptIssue() {
     if (state.phase !== "preview") return
     const { preview } = state
     setState({ phase: "issuing", preview })
-    try {
-      const result = await issueReceipt(preview.paymentId)
-      if (!result.ok) {
-        toast.error(result.error)
-        setState({ phase: "preview", preview })
-        return
-      }
-      if (!result.alreadyIssued) {
-        toast.success(`Ricevuta n. ${result.receipt.receiptNumber} emessa`)
-      }
-      setState({
-        phase: "issued",
-        receipt: result.receipt,
-        alreadyIssued: result.alreadyIssued,
-        pdfDeferred: result.pdfDeferred ?? false,
-      })
-    } catch (error) {
-      unstable_rethrow(error)
-      toast.error("Emissione non riuscita: controlla la connessione e riprova")
+    const result = await callAction(() => issueReceipt(preview.paymentId))
+    if (!result.ok) {
+      toast.error(result.error)
       setState({ phase: "preview", preview })
+      return
     }
+    if (!result.alreadyIssued) {
+      toast.success(`Ricevuta n. ${result.receipt.receiptNumber} emessa`)
+    }
+    setState({
+      phase: "issued",
+      receipt: result.receipt,
+      alreadyIssued: result.alreadyIssued,
+      pdfDeferred: result.pdfDeferred ?? false,
+    })
   }
 
   function reset() {

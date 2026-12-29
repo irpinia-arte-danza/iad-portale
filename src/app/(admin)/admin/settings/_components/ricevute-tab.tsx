@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useTransition } from "react"
+import { useEffect } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "sonner"
@@ -43,6 +43,8 @@ import {
   ricevuteSchema,
   type RicevuteValues,
 } from "@/lib/schemas/admin-settings"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { updateRicevute } from "../actions"
 import { StickySaveBar } from "./sticky-save-bar"
@@ -78,7 +80,7 @@ export function RicevuteTab({
   preview,
   onDirtyChange,
 }: RicevuteTabProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<RicevuteValues>({
     resolver: zodResolver(ricevuteSchema),
@@ -133,7 +135,7 @@ export function RicevuteTab({
 
   function onSubmit(values: RicevuteValues) {
     startTransition(async () => {
-      const res = await updateRicevute(values)
+      const res = await callAction(() => updateRicevute(values))
       if (res.ok) {
         toast.success("Impostazioni ricevute aggiornate")
         form.reset(values)

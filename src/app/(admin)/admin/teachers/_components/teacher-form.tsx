@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -21,6 +20,8 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { createTeacher, updateTeacher } from "../actions"
 
@@ -37,7 +38,7 @@ export function TeacherForm({
   teacherId,
   onSuccess,
 }: TeacherFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<TeacherCreateValues>({
     resolver: zodResolver(teacherCreateSchema),
@@ -55,7 +56,7 @@ export function TeacherForm({
   function onSubmit(values: TeacherCreateValues) {
     startTransition(async () => {
       if (mode === "create") {
-        const result = await createTeacher(values)
+        const result = await callAction(() => createTeacher(values))
         if (result.ok) {
           toast.success("Insegnante aggiunto", {
             description:
@@ -67,7 +68,7 @@ export function TeacherForm({
           toast.error(result.error)
         }
       } else {
-        const result = await updateTeacher(teacherId!, values)
+        const result = await callAction(() => updateTeacher(teacherId!, values))
         if (result.ok) {
           toast.success("Modifiche salvate")
           onSuccess?.()

@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -30,6 +29,8 @@ import {
   withdrawEnrollmentSchema,
   type WithdrawEnrollmentValues,
 } from "@/lib/schemas/enrollment"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { withdrawEnrollment } from "../enrollments-actions"
 
@@ -57,7 +58,7 @@ export function WithdrawEnrollmentDialog({
   enrollment,
   onSuccess,
 }: WithdrawEnrollmentDialogProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<WithdrawEnrollmentValues>({
     resolver: zodResolver(withdrawEnrollmentSchema),
@@ -68,7 +69,7 @@ export function WithdrawEnrollmentDialog({
 
   function onSubmit(values: WithdrawEnrollmentValues) {
     startTransition(async () => {
-      const result = await withdrawEnrollment(enrollment.id, values)
+      const result = await callAction(() => withdrawEnrollment(enrollment.id, values))
       if (result.ok) {
         const rate = result.data?.removedCount ?? 0
         toast.success("Iscrizione ritirata", {

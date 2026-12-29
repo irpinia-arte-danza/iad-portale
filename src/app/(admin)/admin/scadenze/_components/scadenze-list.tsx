@@ -1,6 +1,7 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { unstable_rethrow } from "next/navigation"
+import { useMemo, useState } from "react"
 import { Download, X } from "lucide-react"
 import { toast } from "sonner"
 
@@ -11,6 +12,9 @@ import { ScheduleAmountDialog } from "@/app/(admin)/admin/athletes/_components/s
 import { countPayers, selectionLabel } from "@/lib/scadenze/payer-grouping"
 import { formatEuro } from "@/lib/utils/format"
 import { generateCSV } from "@/lib/utils/csv"
+import { callAction } from "@/lib/actions/call-action"
+import { logError } from "@/lib/logging/log-error"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { getScadenzeCSVData } from "../actions"
 import type { ScadenzaWithDetails } from "../queries"
@@ -41,7 +45,7 @@ function payerItems(rows: ScadenzaWithDetails[]) {
 export function ScadenzeList({ scadenze }: ScadenzeListProps) {
   const openSettle = useOpenScheduleSettle()
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [isExporting, startExportTransition] = useTransition()
+  const [isExporting, startExportTransition] = useActionPending()
   const [reminderIds, setReminderIds] = useState<string[]>([])
   const [reminderOpen, setReminderOpen] = useState(false)
   // Un dialog solo per tutta la lista, non uno per riga (§17.38)
@@ -87,7 +91,15 @@ export function ScadenzeList({ scadenze }: ScadenzeListProps) {
   function exportCsv(ids: string[]) {
     startExportTransition(async () => {
       try {
-        const { headers, rows } = await getScadenzeCSVData(ids)
+        const exported = await callAction(async () => ({
+          ok: true as const,
+          csv: await getScadenzeCSVData(ids),
+        }))
+        if (!exported.ok) {
+          toast.error(exported.error)
+          return
+        }
+        const { headers, rows } = exported.csv
         if (headers.length === 0) {
           toast.error("Nessun dato da esportare")
           return
@@ -97,7 +109,9 @@ export function ScadenzeList({ scadenze }: ScadenzeListProps) {
           `Esportate ${rows.length} ${rows.length === 1 ? "scadenza" : "scadenze"}`,
         )
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Export fallito")
+        unstable_rethrow(err)
+        logError("[scadenze] export", err)
+        toast.error("Export fallito")
       }
     })
   }

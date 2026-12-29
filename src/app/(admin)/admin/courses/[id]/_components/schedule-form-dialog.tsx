@@ -38,6 +38,8 @@ import {
   type CourseScheduleValues,
 } from "@/lib/schemas/course-schedule"
 import { toDateInputValue } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
 
 import {
   createSchedule,
@@ -71,6 +73,7 @@ export function ScheduleFormDialog({
 
   const form = useForm<CourseScheduleValues>({
     resolver: zodResolver(courseScheduleSchema),
+    shouldFocusError: false,
     defaultValues: {
       courseId,
       dayOfWeek: defaults?.dayOfWeek ?? 1,
@@ -81,6 +84,8 @@ export function ScheduleFormDialog({
       validTo: defaults?.validTo ?? null,
     },
   })
+
+  const { formRef, onInvalid } = useFormErrorGuide(form.control)
 
   // Reset form quando il dialog si riapre con defaults diversi (edit row diversa)
   React.useEffect(() => {
@@ -107,8 +112,8 @@ export function ScheduleFormDialog({
     }
     const result =
       mode === "create"
-        ? await createSchedule(payload)
-        : await updateSchedule(scheduleId!, payload)
+        ? await callAction(() => createSchedule(payload))
+        : await callAction(() => updateSchedule(scheduleId!, payload))
 
     if (result.ok) {
       toast.success(
@@ -134,7 +139,8 @@ export function ScheduleFormDialog({
         </DialogHeader>
         <Form {...form}>
           <form
-            onSubmit={form.handleSubmit(onSubmit)}
+            ref={formRef}
+            onSubmit={form.handleSubmit(onSubmit, onInvalid)}
             className="space-y-4"
             noValidate
           >
@@ -243,7 +249,15 @@ export function ScheduleFormDialog({
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={endOfYear}
-                  onCheckedChange={(c) => setEndOfYear(c === true)}
+                  onCheckedChange={(c) => {
+                    setEndOfYear(c === true)
+                    // «Valido fino al» sparisce: una data sbagliata rimasta
+                    // lì sotto bloccherebbe il salvataggio
+                    if (c === true) {
+                      form.setValue("validTo", null)
+                      form.clearErrors("validTo")
+                    }
+                  }}
                 />
                 <span>Fino a fine anno accademico</span>
               </label>

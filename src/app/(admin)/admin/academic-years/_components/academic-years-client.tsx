@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/table"
 import { dateOnly } from "@/lib/utils/date-only"
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
 
 import { setCurrentAcademicYear } from "../actions"
 import { AcademicYearFormDialog } from "./academic-year-form-dialog"
@@ -134,7 +135,7 @@ export function AcademicYearsClient({ years, prepareNext }: Props) {
   async function onConfirmSetCurrent() {
     if (!makingCurrent) return
     setBusy(true)
-    const result = await setCurrentAcademicYear(makingCurrent.id)
+    const result = await callAction(() => setCurrentAcademicYear(makingCurrent.id))
     if (result.ok) {
       toast.success(`Anno ${makingCurrent.label} impostato come corrente`)
       setMakingCurrent(null)
