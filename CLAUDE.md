@@ -273,8 +273,8 @@ Il target principale di queste due aree è lo **smartphone** (iPhone Safari + An
 - Niente `useEffect` per fetch: data fetching sempre server-side
 
 ### Database & Prisma
-- **Migrations versionate**: ogni modifica → `prisma migrate dev --name descrittivo`
-- **Mai `prisma db push` in produzione**. Solo `migrate deploy`.
+- **Migrations versionate**: ogni modifica → `npm run db:migrate -- --name descrittivo`, **solo su un Postgres locale**: `scripts/guard-local-db.mjs` ferma il comando se `DATABASE_URL` o `DIRECT_URL` non sono su `localhost`/`127.0.0.1` (`.env.local` può puntare alla produzione)
+- **Verso la produzione solo `npm run db:deploy`** (`prisma migrate deploy`). `db:seed` passa dalla stessa guardia: in produzione non gira. `db:push` e `db:reset` non esistono più e non vanno rimessi; mai `npx prisma db push`/`migrate reset`/`migrate dev` a mano su un database remoto.
 - **Soft delete** su entità sensibili (`deletedAt: DateTime?`) invece di DELETE
 - **Audit fields** su tutto: `createdAt`, `updatedAt`
 - **Importi** sempre in **centesimi (Int)** — mai Float/Decimal per evitare floating point
@@ -543,6 +543,7 @@ Mai pushare su `main` senza test verde. CI via GitHub Actions.
 16. **Mobile-first per /parent e /teacher**: queste aree sono pensate primariamente per smartphone. Tutti i componenti devono partire da mobile (375px base) e espandersi verso desktop. Area /admin è desktop-first. Touch target ≥44×44px ovunque. Testare sempre su viewport 375×667 prima di chiudere un task.
 17. **Gotcha tecnici §17.x**: la collezione completa (28+ gotcha da Sprint 0 → Sprint 3 — Prisma, Next.js, Zod/RHF, shadcn, PDF, Vercel, UX, Settings, Domain) è in **`docs/gotchas.md`** con TOC per topic. Claude Code deve consultare `docs/gotchas.md` quando: (a) aggiunge feature con tecnologia già associata a un gotcha noto (Prisma migration, Next.js async API, Zod+RHF, ecc.), (b) sta per fare refactor su area nota per gotcha, (c) indaga un bug che potrebbe essere già documentato. §17.25-27 specifici del sistema email vivono in `docs/email-system.md`.
 18. **Accesso area riservata**: creare un genitore o un insegnante non manda email (inviti espliciti); utenti senza profilo attivo vanno a `/auth/no-access`, mai a `/login`. Vedi sezione "🔑 Accesso all'area riservata".
+19. **Il merge lo fa sempre Federico a mano**: a fine task non chiedere se unire la PR.
 
 <!-- gotcha §17.1-17.28 migrati in docs/gotchas.md (v4.0, 2026-04-22) -->
 

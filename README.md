@@ -96,10 +96,20 @@ cp .env.example .env.local
 ### 3. Applica migrations e seed
 
 ```bash
-npx prisma migrate dev          # applica schema al DB Supabase
-npx prisma db seed              # popola dati di test
-npx prisma studio               # ispeziona i dati (GUI)
+# Un Postgres sul proprio computer, non il DB Supabase (che è la produzione)
+createdb -U postgres iad_dev
+export DATABASE_URL="postgresql://postgres@localhost:5432/iad_dev"
+export DIRECT_URL="$DATABASE_URL"
+
+npm run db:migrate              # applica lo schema al DB locale
+npm run db:seed                 # popola dati di test
+npm run db:studio               # ispeziona i dati (GUI)
 ```
+
+Le variabili esportate nel terminale vincono su `.env.local`, che può puntare
+alla produzione. `db:migrate` e `db:seed` controllano `DATABASE_URL` e
+`DIRECT_URL` e si fermano se l'host non è `localhost` o `127.0.0.1`
+(`scripts/guard-local-db.mjs`); `db:studio` non ha questo controllo.
 
 ### 4. Avvia dev server
 
@@ -150,11 +160,11 @@ npm run type-check        # check TypeScript
 npm run test              # Vitest
 npm run test:e2e          # Playwright
 
-npx prisma migrate dev    # crea migration da modifica schema
-npx prisma migrate deploy # applica migrations pendenti (prod)
-npx prisma generate       # rigenera client Prisma
-npx prisma studio         # GUI ispezione DB
-npx prisma db seed        # esegui seed
+npm run db:migrate -- --name x  # crea migration da modifica schema (solo DB locale)
+npm run db:deploy         # applica migrations pendenti (prod)
+npm run db:generate       # rigenera client Prisma
+npm run db:studio         # GUI ispezione DB
+npm run db:seed           # esegui seed (solo DB locale)
 
 npx shadcn@latest add [component]  # aggiungi componente shadcn
 ```
