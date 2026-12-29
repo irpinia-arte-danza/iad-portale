@@ -25,7 +25,8 @@ Per contesto completo, leggere `CLAUDE.md` (stack, schema, convenzioni, principi
 
 - `npm run dev` — dev server (porta 3000)
 - `npm run build` — production build + TS check
-- `npm run db:migrate -- --name <nome>` — crea migration e applica
+- `npm run db:migrate -- --name <nome>` — crea migration e applica (solo Postgres locale, vedi `scripts/guard-local-db.mjs`)
+- `npm run db:deploy` — applica le migration in produzione
 - `npm run db:seed` — popola DB con dati base
 - `npx dotenv -e .env.local -- npx prisma studio` — DB GUI (env production!)
 - `npx dotenv -e .env.local -- npx tsx scripts/test-email.ts <email>` — test invio Resend

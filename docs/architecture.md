@@ -47,15 +47,21 @@
 
 ---
 
-## ADR-003: Database — sviluppo diretto contro Supabase cloud
+## ADR-003: Database — un solo progetto Supabase, schema sviluppato in locale
 
-**Data**: 2026-04-19
-**Status**: ✅ Accettata (rivedibile)
+**Data**: 2026-04-19 · **Aggiornata**: 2026-12-29
+**Status**: ✅ Accettata (rivista)
 
-### Decisione
+### Decisione originale (aprile 2026)
 Un solo progetto Supabase `iad-portale`, condiviso tra dev e produzione. No branching, no Docker locale.
 
-### Motivazione
+### Decisione attuale
+Il progetto Supabase resta uno solo ed è la **produzione**, con i dati veri. Le modifiche allo schema si provano su un Postgres locale:
+- `npm run db:migrate` passa da `scripts/guard-local-db.mjs`, che si ferma se `DATABASE_URL` o `DIRECT_URL` non puntano a `localhost` o `127.0.0.1`;
+- `db:push` e `db:reset` non esistono più: leggevano `.env.local`, quindi un comando sbagliato cancellava o cambiava lo schema di produzione;
+- `npm run db:deploy` (`prisma migrate deploy`) è l'unica via verso la produzione, e applica solo migration già riviste e nel repo.
+
+### Motivazione della scelta originale
 - 1 solo sviluppatore → nessun conflitto
 - Zero setup locale
 - Traffico bassissimo in sviluppo

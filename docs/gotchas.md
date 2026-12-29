@@ -126,12 +126,14 @@ Se un domani serve rifare `npx shadcn@latest add sidebar`, dopo il comando va co
 **§17.2 Prisma version pinning**: Prisma 7 ha breaking change sul blocco `datasource` di `schema.prisma` (rimuove supporto `url` e `directUrl`, richiede nuovo file `prisma.config.ts`). Il progetto USA Prisma 6.x (pinned in `package.json` come `"prisma": "^6"` e `"@prisma/client": "^6"`). Non aggiornare a v7 finché non si è pronti a migrare API (include spostamento della sezione `prisma.seed` dal `package.json` al nuovo `prisma.config.ts`).
 
 **§17.3 Prisma CLI env loading**: Prisma CLI legge solo `.env`, non `.env.local`. Next.js legge entrambi, Prisma NO. Soluzione: tutti gli script Prisma sono wrappati con `dotenv-cli`. Pattern standard in `package.json`:
-`"db:migrate": "dotenv -e .env.local -- prisma migrate dev"`
+`"db:studio": "dotenv -e .env.local -- prisma studio"`
 Usare sempre `npm run db:*` invece di `npx prisma *` diretto.
+
+`.env.local` può puntare alla **produzione**. Per questo chi scrive lo schema passa anche dalla guardia: `"db:migrate": "dotenv -e .env.local -- node scripts/guard-local-db.mjs prisma migrate dev"`. La guardia esce con errore, prima di avviare Prisma, se `DATABASE_URL` o `DIRECT_URL` non sono su `localhost`/`127.0.0.1` (le migration usano `DIRECT_URL`: controllare solo l'altra non basterebbe). Per lavorare in locale si esportano le due variabili nel terminale: `dotenv` non sovrascrive quelle già presenti. `db:push` e `db:reset` sono stati tolti. Verso la produzione c'è solo `npm run db:deploy`. Uno script nuovo che scrive lo schema deve passare dalla guardia: lo controlla `src/test/guard-local-db.test.ts`.
 
 **§17.4 Prisma AI safety gate**: Prisma 6+ rileva invocazioni da AI agents e blocca operazioni distruttive (`migrate reset`, `db push --force-reset`, `db execute` con DDL) richiedendo env var `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` settata al testo di consenso dell'utente. L'utente deve fornire consenso esplicito in chat (non command-line), che diventa il valore della env var per la singola invocazione. NON scatta su `migrate dev`.
 
-**§17.5 Workflow migration pulita**: se si modifica lo schema PRIMA di aver pushato la prima migration a GitHub, rigenerare init pulita: (1) `npm run db:reset -- --force` → (2) `rm -rf prisma/migrations/<ts>_init/` → (3) secondo `db:reset` per pulire `_prisma_migrations` → (4) `npm run db:migrate -- --name init`. Dopo il primo push, solo migration incrementali (mai rewrite history).
+**§17.5 Workflow migration pulita**: se si modifica lo schema PRIMA di aver pushato la prima migration a GitHub, rigenerare init pulita: (1) `rm -rf prisma/migrations/<ts>_init/` → (2) ricreare vuoto il database **locale** (`dropdb -U postgres iad_dev && createdb -U postgres iad_dev`) → (3) `npm run db:migrate -- --name init`. Mai sul database di produzione. Dopo il primo push, solo migration incrementali (mai rewrite history).
 
 **§17.6 Schema vs Seed: dati organization**: dati IAD-specifici (asdName, asdFiscalCode, asdAddress, email) vanno SEMPRE nel seed, MAI come `@default` nello schema. Motivi: schema = struttura/forma, seed = contenuto/dati. Schema con default IAD-specific inquinano git history (CF pubblicato) e rendono schema non riusabile per altre ASD. Regola: required + senza default nello schema per dati legali, optional nullable per customization (colori, logo, telefono).
 
@@ -159,7 +161,8 @@ prisma migrate diff \
   --from-schema-datasource prisma/schema.prisma \
   --to-schema-datamodel prisma/schema.prisma \
   --script > prisma/migrations/<ts>_<name>/migration.sql
-prisma migrate deploy
+# riletta la migration, e provata in locale:
+npm run db:deploy
 ```
 Bypassa il gate perché non usa `migrate dev` / `db push --force-reset`. Scoperto: Sprint 3.2 `EmailLog` stub drop+recreate, aprile 2026.
 

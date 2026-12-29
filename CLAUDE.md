@@ -273,8 +273,8 @@ Il target principale di queste due aree è lo **smartphone** (iPhone Safari + An
 - Niente `useEffect` per fetch: data fetching sempre server-side
 
 ### Database & Prisma
-- **Migrations versionate**: ogni modifica → `prisma migrate dev --name descrittivo`
-- **Mai `prisma db push` in produzione**. Solo `migrate deploy`.
+- **Migrations versionate**: ogni modifica → `npm run db:migrate -- --name descrittivo`, **solo su un Postgres locale**: `scripts/guard-local-db.mjs` ferma il comando se `DATABASE_URL` o `DIRECT_URL` non sono su `localhost`/`127.0.0.1` (`.env.local` può puntare alla produzione)
+- **Verso la produzione solo `npm run db:deploy`** (`prisma migrate deploy`). `db:push` e `db:reset` non esistono più e non vanno rimessi; mai `npx prisma db push`/`migrate reset`/`migrate dev` a mano su un database remoto.
 - **Soft delete** su entità sensibili (`deletedAt: DateTime?`) invece di DELETE
 - **Audit fields** su tutto: `createdAt`, `updatedAt`
 - **Importi** sempre in **centesimi (Int)** — mai Float/Decimal per evitare floating point
