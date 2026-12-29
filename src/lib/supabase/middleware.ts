@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { sessionClaimsOf } from "@/lib/auth/mfa";
 import { sessionLevelFromClaims } from "@/lib/auth/mfa-gate";
+import { isAuthOutage } from "@/lib/auth/unavailable-page";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -36,7 +37,11 @@ export async function updateSession(request: NextRequest) {
 
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser();
+  // Supabase non risponde: user è null, ma non vuol dire «non ha fatto
+  // l'accesso». Il proxy lo distingue.
+  const outage = isAuthOutage(error);
 
   // Il JWT della sessione, che getUser ha appena fatto verificare a
   // Supabase: il proxy ne legge il livello (aal1/aal2) e i metodi di
@@ -44,5 +49,5 @@ export async function updateSession(request: NextRequest) {
   const claims = user ? await sessionClaimsOf(supabase) : null;
   const level = sessionLevelFromClaims(claims);
 
-  return { supabaseResponse, user, level, claims };
+  return { supabaseResponse, user, level, claims, outage };
 }

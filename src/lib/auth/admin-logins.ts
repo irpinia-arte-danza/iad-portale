@@ -204,6 +204,23 @@ export async function recordAdminSuccess(input: {
   }
 }
 
+// L'avviso «secondo fattore collegato» a tutti gli admin: chi ha rubato la
+// password di un admin azzerato e collega il proprio telefono si deve vedere
+export async function notifySecondFactorEnrolled(input: {
+  userId: string
+  replaced: boolean
+  hint?: DeviceHint
+}): Promise<void> {
+  try {
+    const { country, device } = await requestFacts(input.hint ?? {})
+    const { userId, replaced } = input
+    const at = new Date()
+    after(() => sendSecurityNotice({ kind: "mfa-enrolled", userId, replaced, at, country, device }))
+  } catch (error) {
+    logError("[admin-logins] enrolled notice", error)
+  }
+}
+
 export type PreviousLogin = { at: Date; device: string; country: string | null }
 
 // L'ultimo accesso riuscito PRIMA di questa sessione: quello che un admin

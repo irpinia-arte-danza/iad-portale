@@ -2,9 +2,9 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { ReceiptStatus, UserRole } from "@prisma/client"
 
-import { NO_ACCESS_ROUTE, resolveAccountState } from "@/lib/auth/account-state"
 import { athleteScopeWhere, portalScopeOf } from "@/lib/auth/portal-scope"
 import { canSeeReceipt } from "@/lib/auth/portal-visibility"
+import { accountForRoute } from "@/lib/auth/route-account"
 import { prisma } from "@/lib/prisma"
 import { stampCancelledReceipt } from "@/lib/receipts/cancelled-stamp"
 import {
@@ -18,7 +18,6 @@ import {
   readReceiptPdf,
 } from "@/lib/receipts/receipt-pdf-store"
 import { uuidSchema } from "@/lib/schemas/common"
-import { createClient } from "@/lib/supabase/server"
 import { logError } from "@/lib/logging/log-error"
 
 export const runtime = "nodejs"
@@ -84,18 +83,10 @@ function pdfFailureMessage(code: string, isAdmin: boolean): {
 // Il percorso non è pubblico: il proxy manda al login chi non è autenticato.
 // Ogni esito diverso dal PDF viene loggato lato server con la sua causa.
 export async function GET(request: NextRequest, { params }: RouteParams) {
-  const { origin } = request.nextUrl
-
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return NextResponse.redirect(`${origin}/login`)
-
-  const account = await resolveAccountState(user.id)
-  if (account.state === "blocked") {
-    return NextResponse.redirect(`${origin}${NO_ACCESS_ROUTE}`)
-  }
+  // Sessione, account attivo e, per l'admin, secondo fattore superato
+  const access = await accountForRoute(request)
+  if (!access.ok) return access.response
+  const { account } = access
 
   const backHref = backHrefFor(account.role)
   const isAdmin = account.role === UserRole.ADMIN

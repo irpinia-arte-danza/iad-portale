@@ -23,10 +23,12 @@ export const PASSWORD_SET_KEY = "password_set"
 export const SET_PASSWORD_PATH = "/imposta-password"
 
 // Le pagine che chi deve ancora scegliere la password può aprire: quella
-// della password, le route /auth/* (conferma del link, uscita) e le pagine
-// che non chiedono niente all'account. Tutto il resto (aree, secondo
-// fattore, login, password dimenticata) porta a /imposta-password.
-const ALLOWED_PATHS = [SET_PASSWORD_PATH, "/accesso-non-attivo", "/privacy"] as const
+// della password, la verifica del secondo fattore (un admin ci passa prima
+// del modulo: da qui non si entra in nessuna area), le route /auth/*
+// (conferma del link, uscita) e le pagine che non chiedono niente
+// all'account. Tutto il resto (aree, iscrizione al secondo fattore, login,
+// password dimenticata) porta a /imposta-password.
+const ALLOWED_PATHS = [SET_PASSWORD_PATH, "/verifica-2fa", "/accesso-non-attivo", "/privacy"] as const
 const ALLOWED_PREFIXES = ["/auth/"] as const
 
 export function passwordGateExempt(pathname: string): boolean {

@@ -60,8 +60,19 @@ describe("composeSecurityNotice", () => {
     expect(lines[0]).toContain("Giuseppina Ciociola")
   })
 
+  it("app collegata: chi, quando, da dove; se sostituisce, la vecchia non vale più", () => {
+    const base = { kind: "mfa-enrolled", userId: "g", at, country: "IT", device: "Safari su iPad" } as const
+    const first = composeSecurityNotice({ ...base, replaced: false }, { subject: giusy })
+    expect(first.subject).toBe("Secondo fattore collegato per Giuseppina")
+    expect(first.lines[0]).toContain("Giuseppina Ciociola (g@example.it)")
+    expect(first.lines[0]).toContain("21:03")
+    expect(first.lines[0]).toContain("da Safari su iPad, Italia")
+    const again = composeSecurityNotice({ ...base, replaced: true }, { subject: giusy })
+    expect(again.lines[1]).toContain("non valgono più")
+  })
+
   it("ogni tipo ha la sua chiave in EmailLog", () => {
-    expect(new Set(Object.values(SECURITY_MILESTONE)).size).toBe(3)
+    expect(new Set(Object.values(SECURITY_MILESTONE)).size).toBe(4)
     for (const key of Object.values(SECURITY_MILESTONE)) expect(key.startsWith("SECURITY_")).toBe(true)
   })
 })

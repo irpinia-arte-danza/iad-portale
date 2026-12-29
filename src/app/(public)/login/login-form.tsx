@@ -43,9 +43,10 @@ type LoginFormValues = z.infer<typeof loginSchema>
 
 type Props = {
   errorMessage?: string | null
+  notice?: string | null
 }
 
-export function LoginForm({ errorMessage }: Props) {
+export function LoginForm({ errorMessage, notice }: Props) {
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   // Resta scritto nel modulo: un avviso che sparisce, qui, non basta
   const [submitError, setSubmitError] = React.useState<string | null>(null)
@@ -78,6 +79,11 @@ export function LoginForm({ errorMessage }: Props) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {notice && !submitError ? (
+          <p role="status" className="rounded-md border bg-muted/50 px-3 py-2 text-sm">
+            {notice}
+          </p>
+        ) : null}
         {submitError ?? errorMessage ? (
           <div
             role="alert"

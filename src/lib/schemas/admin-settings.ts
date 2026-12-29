@@ -195,7 +195,16 @@ export const changePasswordSchema = z
     path: ["confirmPassword"],
   })
 
-export type ChangePasswordValues = z.infer<typeof changePasswordSchema>
+// Impostazioni › Account: la password attuale serve sempre, un iPad lasciato
+// aperto non deve bastare
+export const accountPasswordSchema = changePasswordSchema.safeExtend({
+  currentPassword: z
+    .string()
+    .min(1, { message: "Scrivi la password attuale" })
+    .max(PASSWORD_MAX_LENGTH, { message: `Massimo ${PASSWORD_MAX_LENGTH} caratteri` }),
+})
+
+export type AccountPasswordValues = z.infer<typeof accountPasswordSchema>
 
 // /imposta-password: la password attuale serve solo se la sessione non viene
 // da un link personale appena aperto (src/lib/auth/recent-otp.ts). Il

@@ -106,6 +106,9 @@ export const LEAKED_PASSWORD_MESSAGE =
 export const SAME_PASSWORD_MESSAGE =
   "La nuova password deve essere diversa da quella precedente."
 
+export const SECOND_FACTOR_NEEDED_MESSAGE =
+  "Per cambiare la password serve anche il secondo fattore: esci, rientra con i sei numeri dell'app e riprova."
+
 // La forma che serve dell'errore di supabase-js (AuthError e sottoclassi)
 export type PasswordAuthError = {
   code?: string
@@ -171,6 +174,7 @@ export function passwordErrorMessage(error: PasswordAuthError): string {
   ) {
     return SESSION_EXPIRED_MESSAGE
   }
+  if (error.code === "insufficient_aal") return SECOND_FACTOR_NEEDED_MESSAGE
   if (error.code === "reauthentication_needed") {
     return "Per cambiare la password serve un accesso recente: esci, rientra e riprova."
   }

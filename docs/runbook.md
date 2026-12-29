@@ -934,9 +934,10 @@ insegnanti non sono toccati. Il controllo è in `adminGate`
 
 ### Se l'iPad non c'è
 
-- Alla pagina dei sei numeri tocca «Non hai l'iPad? Usa un codice di recupero» e scrivi uno degli otto codici. Vale **una volta sola**; il portale dice quanti ne restano. Sotto i tre, da Impostazioni › Account «Collega di nuovo l'app» per averne otto nuovi (serve l'app, o un altro codice).
-- iPad perso, codici persi: **l'altro admin** entra in Impostazioni › Account › Amministratori attivi e tocca **Azzera il secondo fattore** sull'account bloccato. Resta nel registro attività (`MFA_RESET`). Al login successivo quell'admin rifà i punti 1–5.
-- Entrambi gli admin chiusi fuori: dalla dashboard Supabase (Authentication → Users → utente → Multi-factor) si toglie il fattore a mano; i codici di recupero si cancellano con `DELETE FROM mfa_recovery_codes WHERE user_id = '…'` dal SQL editor. Al login l'admin rifà l'iscrizione.
+- Alla pagina dei sei numeri tocca «Non hai l'iPad? Usa un codice di recupero» e scrivi uno degli otto codici. Vale **una volta sola**; il portale dice quanti ne restano. Sotto i tre, da Impostazioni › Admin «Collega di nuovo l'app» per averne otto nuovi (serve l'app, o un altro codice).
+- iPad nuovo, quello vecchio non c'è più: si entra con un codice di recupero, poi Impostazioni › Admin › «Collega di nuovo l'app». Il portale avverte che prima scollega l'app vecchia, poi mostra il QR e otto codici nuovi. **Se ci si ferma a metà** si rientra con un altro dei codici vecchi (la password da sola non basta) e si riprende da lì.
+- iPad perso, codici persi: **l'altro admin** entra in Impostazioni › Admin › Amministratori attivi e tocca **Azzera il secondo fattore** sull'account bloccato. Resta nel registro attività (`MFA_RESET`). Al login successivo quell'admin rifà i punti 1–5.
+- Entrambi gli admin chiusi fuori: dalla dashboard Supabase (Authentication → Users → utente → Multi-factor) si toglie il fattore a mano; **vanno cancellati anche i codici di recupero**, altrimenti il portale ne chiede uno prima di far collegare l'app nuova: `DELETE FROM mfa_recovery_codes WHERE user_id = '…'` dal SQL editor. Al login l'admin rifà l'iscrizione.
 
 ### Cosa deve restare acceso in Supabase
 
@@ -972,6 +973,15 @@ In tutti e due i casi il messaggio d'errore resta giusto: per `weak_password` il
 
 Il login non controlla la lunghezza: vale la regola di quando la password è stata scelta.
 
+## «Portale momentaneamente non raggiungibile»
+
+La pagina compare quando il controllo degli accessi non riesce, perché il
+database o Supabase non rispondono (anche dopo 10 secondi di silenzio).
+Nessuno entra finché non tornano; non c'è niente da sbloccare dopo.
+Guardare https://status.supabase.com e il progetto su Supabase (sul piano
+Free si mette in pausa se resta inutilizzato), poi i log di Vercel: la riga è
+`[proxy] controllo degli accessi non riuscito`.
+
 ## Accessi admin e avvisi di sicurezza
 
 Da Sicurezza 5 ogni accesso a un account **admin** lascia una riga in
@@ -983,11 +993,12 @@ footer della barra laterale «Ultimo accesso: …» è l'accesso riuscito
 
 ### Quando arriva un'email (a entrambi gli admin)
 
-Solo in quattro casi: accesso riuscito da un **dispositivo nuovo**; accesso
+Solo in cinque casi: accesso riuscito da un **dispositivo nuovo**; accesso
 riuscito da un **paese diverso dall'Italia**; **cinque tentativi falliti**
 in dieci minuti su un account admin (una sola email, al quinto; i successivi
 sono «bloccati» per 15 minuti e non ne mandano altre); **azzeramento del
-secondo fattore** (chi l'ha fatto, per chi). Tutte finiscono in `EmailLog`
+secondo fattore** (chi l'ha fatto, per chi); **secondo fattore collegato**
+(una nuova app su un account admin: chi, da dove). Tutte finiscono in `EmailLog`
 con `milestoneKey` `SECURITY_*`. Se Resend non risponde, il login va avanti e
 l'errore è nei log di Vercel.
 
@@ -1006,8 +1017,9 @@ l'iPad».
 
 ### Se arriva un avviso che non torna
 
-1. Cambiare subito la password da Impostazioni › Account (serve il codice
-   dell'app: con la sola password non si cambia).
+1. Cambiare subito la password da Impostazioni › Account (serve quella
+   attuale) o da «Password dimenticata» (serve il codice dell'app, o un
+   codice di recupero: in questo caso alla fine si rientra dal login).
 2. Avvisare l'altro admin.
 3. In Impostazioni › Accessi, «Dimentica» i dispositivi che non si
    riconoscono; se il dubbio è sul secondo fattore, l'altro admin lo azzera

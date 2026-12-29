@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { touchMacHint } from "@/lib/auth/device-hint"
+import { AFTER_PASSWORD } from "@/lib/auth/mfa-gate"
 
 import { logout } from "@/app/(public)/login/actions"
 import { callAction } from "@/lib/actions/call-action"
@@ -20,8 +21,19 @@ type Mode = "totp" | "recovery"
 // rimanda a questa stessa pagina, che mostra quanti ne restano (page.tsx)
 // prima di proseguire: è il momento in cui ci si accorge che stanno finendo.
 // ─────────────────────────────────────────────────────────────────────────
-export function VerifyTotpForm({ recoveryCodesLeft }: { recoveryCodesLeft: number }) {
-  const [mode, setMode] = React.useState<Mode>("totp")
+export function VerifyTotpForm({
+  recoveryCodesLeft,
+  hasApp,
+  forPassword,
+}: {
+  recoveryCodesLeft: number
+  // false = l'app è stata scollegata e quella nuova non è mai stata
+  // collegata: si entra solo con un codice di recupero
+  hasApp: boolean
+  // Si arriva da «Password dimenticata»: dopo si torna a scegliere la password
+  forPassword: boolean
+}) {
+  const [mode, setMode] = React.useState<Mode>(hasApp ? "totp" : "recovery")
   const [code, setCode] = React.useState("")
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -41,11 +53,16 @@ export function VerifyTotpForm({ recoveryCodesLeft }: { recoveryCodesLeft: numbe
     e.preventDefault()
     setBusy(true)
     setError(null)
+    const values = {
+      code,
+      touchMac: touchMacHint(),
+      after: forPassword ? AFTER_PASSWORD : undefined,
+    } as const
     try {
       const result: SecondFactorResult =
         mode === "totp"
-          ? await callAction(() => verifySecondFactor({ code, touchMac: touchMacHint() }))
-          : await callAction(() => redeemRecoveryCode({ code, touchMac: touchMacHint() }))
+          ? await callAction(() => verifySecondFactor(values))
+          : await callAction(() => redeemRecoveryCode(values))
       if (!result.ok || !result.data) {
         setError(result.ok ? "Riprova" : result.error)
         setCode("")
@@ -117,7 +134,7 @@ export function VerifyTotpForm({ recoveryCodesLeft }: { recoveryCodesLeft: numbe
             Non hai l&apos;iPad? Usa un codice di recupero
             {recoveryCodesLeft > 0 ? ` (ne hai ${recoveryCodesLeft})` : ""}
           </button>
-        ) : (
+        ) : hasApp ? (
           <button
             type="button"
             className="min-h-11 text-muted-foreground underline-offset-4 hover:underline"
@@ -125,7 +142,7 @@ export function VerifyTotpForm({ recoveryCodesLeft }: { recoveryCodesLeft: numbe
           >
             Torna ai sei numeri dell&apos;app
           </button>
-        )}
+        ) : null}
         <button
           type="button"
           className="min-h-11 text-muted-foreground underline-offset-4 hover:underline"

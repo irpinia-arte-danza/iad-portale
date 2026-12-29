@@ -17,12 +17,35 @@ import { areaOf, wrongAreaRedirect } from "@/lib/auth/proxy-matcher"
 // Le pagine pubbliche (login, privacy, …) stanno in un modulo a parte, con
 // il loro test
 import { isPublicPath } from "@/lib/auth/public-paths"
+import { unavailablePage, withAccessTimeout } from "@/lib/auth/unavailable-page"
+import { logError } from "@/lib/logging/log-error"
 import { updateSession } from "@/lib/supabase/middleware"
 
+// Database o Supabase giù: senza il controllo degli accessi nessuno entra.
+// Le pagine pubbliche (privacy, conferma del link…) si aprono lo stesso; il
+// login no, perché non potrebbe funzionare.
+function onCheckFailed(request: NextRequest): NextResponse {
+  const pathname = request.nextUrl.pathname
+  if (isPublicPath(pathname) && pathname !== "/login") {
+    return NextResponse.next({ request })
+  }
+  return unavailablePage()
+}
+
 export async function proxy(request: NextRequest) {
+  try {
+    return await withAccessTimeout(checkAccess(request))
+  } catch (error) {
+    logError("[proxy] controllo degli accessi non riuscito", error)
+    return onCheckFailed(request)
+  }
+}
+
+async function checkAccess(request: NextRequest): Promise<NextResponse> {
   // Step 1: refresh session (critico — cookies Supabase hanno TTL
   // breve e devono essere refreshati sulle request)
-  const { supabaseResponse, user, level, claims } = await updateSession(request)
+  const { supabaseResponse, user, level, claims, outage } = await updateSession(request)
+  if (outage) throw new Error("Supabase Auth non risponde")
 
   const pathname = request.nextUrl.pathname
 

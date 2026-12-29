@@ -1,26 +1,24 @@
 "use server"
 
 import { redirect } from "next/navigation"
-import { after } from "next/server"
-
-import { createServerClient } from "@supabase/ssr"
 
 import { NO_ACCESS_ROUTE } from "@/lib/auth/account-state"
+import {
+  currentPasswordIsValid,
+  PASSWORD_CHANGED_LOGIN_PATH,
+  saveOwnPassword,
+} from "@/lib/auth/change-own-password"
 import { getCurrentAccount, passwordMissing } from "@/lib/auth/current-account"
 import { getDashboardPath } from "@/lib/auth/dashboard-path"
-import { getSessionLevel, hasRecoveryPass, verifiedTotpFactor } from "@/lib/auth/mfa"
-import { adminGate, MFA_VERIFY_PATH } from "@/lib/auth/mfa-gate"
-import { sendPasswordChangedNotice } from "@/lib/auth/password-changed-email"
-import { PASSWORD_SET_KEY } from "@/lib/auth/password-gate"
-import { passwordErrorMessage, SESSION_EXPIRED_MESSAGE } from "@/lib/auth/password-policy"
+import { adminSecondFactor } from "@/lib/auth/mfa"
+import { MFA_VERIFY_FOR_PASSWORD_PATH } from "@/lib/auth/mfa-gate"
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/auth/password-policy"
 import { isRecentOtpSession } from "@/lib/auth/recent-otp"
-import { prisma } from "@/lib/prisma"
 import {
   setOwnPasswordSchema,
   type SetOwnPasswordValues,
 } from "@/lib/schemas/admin-settings"
 import type { ActionResult } from "@/lib/schemas/common"
-import { createAdminClient } from "@/lib/supabase/admin-client"
 import { createClient } from "@/lib/supabase/server"
 
 const SESSION_EXPIRED = SESSION_EXPIRED_MESSAGE
@@ -40,22 +38,6 @@ export async function sessionFromRecentLink(): Promise<boolean> {
 export async function currentPasswordRequired(): Promise<boolean> {
   if (await sessionFromRecentLink()) return false
   return !(await passwordMissing())
-}
-
-// La password attuale si verifica con un client senza cookie: se è giusta
-// Supabase apre una sessione che non viene salvata da nessuna parte, se è
-// sbagliata risponde con l'errore delle credenziali.
-async function currentPasswordIsValid(
-  email: string,
-  password: string,
-): Promise<boolean> {
-  const probe = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { getAll: () => [], setAll: () => {} } },
-  )
-  const { error } = await probe.auth.signInWithPassword({ email, password })
-  return !error
 }
 
 // Unica action «scegli password» per tutti i ruoli (primo accesso e
@@ -90,16 +72,13 @@ export async function setOwnPassword(
   if (!user?.email) return { ok: false, error: SESSION_EXPIRED }
 
   // Un admin con il secondo fattore attivo cambia la password solo con una
-  // sessione aal2 (o il lasciapassare del codice di recupero). Un admin
+  // sessione aal2 (o il lasciapassare del codice di recupero). La pagina lo
+  // ha già chiesto: qui si arriva solo se nel frattempo è scaduto. Un admin
   // appena invitato, senza fattore, deve prima poter scegliere la password:
   // il secondo fattore glielo chiede subito dopo.
-  if (account.role === "ADMIN" && (await verifiedTotpFactor(supabase))) {
-    const level = await getSessionLevel()
-    const recoveryPass = await hasRecoveryPass(account.userId, level.sessionId)
-    if (adminGate({ role: account.role, aal: level.aal, recoveryPass }) !== "ok") {
-      redirect(MFA_VERIFY_PATH)
-    }
-  }
+  const secondFactor =
+    account.role === "ADMIN" ? await adminSecondFactor(supabase, account.userId) : null
+  if (secondFactor?.due) redirect(MFA_VERIFY_FOR_PASSWORD_PATH)
 
   if (await currentPasswordRequired()) {
     const current = parsed.data.currentPassword
@@ -115,64 +94,13 @@ export async function setOwnPassword(
     }
   }
 
-  const { error } = await supabase.auth.updateUser({
-    password: parsed.data.newPassword,
+  const saved = await saveOwnPassword({
+    supabase,
+    user,
+    newPassword: parsed.data.newPassword,
+    secondFactor,
   })
-  if (error) {
-    console.error("[set-password] updateUser failed", { code: error.code })
-    return { ok: false, error: passwordErrorMessage(error) }
-  }
+  if (!saved.ok) return saved
 
-  // Il flag che apre le aree (password-gate.ts). In app_metadata, che solo
-  // la service role scrive: l'utente non può metterselo da solo. Si unisce
-  // a quello che c'è già (provider, providers). Se fallisce la password
-  // resta salvata, ma il proxy rimanderebbe qui: meglio dirlo subito.
-  const { error: flagError } = await createAdminClient().auth.admin.updateUserById(
-    user.id,
-    { app_metadata: { ...user.app_metadata, [PASSWORD_SET_KEY]: true } },
-  )
-  if (flagError) {
-    console.error("[set-password] password_set flag failed", { code: flagError.code })
-    return { ok: false, error: "Password salvata, ma non è stato possibile completare l'accesso: riprova." }
-  }
-
-  // Le altre sessioni (altro telefono, altro browser) cadono: resta solo
-  // questa, che ha appena dimostrato di conoscere la password
-  const { error: signOutError } = await supabase.auth.signOut({ scope: "others" })
-  if (signOutError) {
-    console.error("[set-password] signOut others failed", { code: signOutError.code })
-  }
-
-  const changedAt = new Date()
-  await prisma.auditLog.create({
-    data: {
-      userId: account.userId,
-      action: "CHANGE_PASSWORD",
-      entityType: "User",
-      entityId: account.userId,
-    },
-  })
-
-  const email = user.email
-  const userId = account.userId
-  after(async () => {
-    try {
-      const profile = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { firstName: true },
-      })
-      await sendPasswordChangedNotice({
-        userId,
-        email,
-        firstName: profile?.firstName ?? null,
-        changedAt,
-      })
-    } catch (error) {
-      console.error("[set-password] notice email failed", {
-        message: error instanceof Error ? error.message : "unknown",
-      })
-    }
-  })
-
-  redirect(getDashboardPath(account.role))
+  redirect(saved.sessionClosed ? PASSWORD_CHANGED_LOGIN_PATH : getDashboardPath(account.role))
 }

@@ -8,16 +8,9 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { PrivacyLink } from "@/components/privacy-link"
-import { getDashboardPath } from "@/lib/auth/dashboard-path"
 import { Button } from "@/components/ui/button"
-import {
-  getSessionLevel,
-  hasRecoveryPass,
-  pendingRecoveryNotice,
-  verifiedTotpFactor,
-} from "@/lib/auth/mfa"
-import { adminGate, MFA_ENROLL_PATH } from "@/lib/auth/mfa-gate"
-import { countUnusedRecoveryCodes } from "@/lib/auth/recovery-codes"
+import { adminSecondFactor, pendingRecoveryNotice } from "@/lib/auth/mfa"
+import { AFTER_PASSWORD, afterSecondFactorPath, MFA_ENROLL_PATH } from "@/lib/auth/mfa-gate"
 import { requireAdminFirstFactor } from "@/lib/auth/require-admin"
 import { createClient } from "@/lib/supabase/server"
 
@@ -26,7 +19,15 @@ import { VerifyTotpForm } from "./_components/verify-totp-form"
 
 export const dynamic = "force-dynamic"
 
-function RecoveryNotice({ remaining }: { remaining: number }) {
+type PageProps = { searchParams: Promise<{ dopo?: string }> }
+
+function RecoveryNotice({
+  remaining,
+  forPassword,
+}: {
+  remaining: number
+  forPassword: boolean
+}) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-4">
       <div className="w-full max-w-sm">
@@ -36,14 +37,15 @@ function RecoveryNotice({ remaining }: { remaining: number }) {
             <CardDescription>
               <strong className="text-foreground">Ti restano {remaining} codici</strong>
               {remaining <= 2
-                ? ". Appena puoi, da Impostazioni › Account, «Collega di nuovo l'app» per averne otto nuovi."
-                : ". Quando li finisci, da Impostazioni › Account puoi collegare di nuovo l'app e averne otto nuovi."}
+                ? ". Appena puoi, da Impostazioni › Admin, «Collega di nuovo l'app» per averne otto nuovi."
+                : ". Quando li finisci, da Impostazioni › Admin puoi collegare di nuovo l'app e averne otto nuovi."}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form action={continueAfterRecoveryNotice}>
+              {forPassword ? <input type="hidden" name="dopo" value={AFTER_PASSWORD} /> : null}
               <Button type="submit" className="w-full min-h-11">
-                Continua
+                {forPassword ? "Scegli la password nuova" : "Continua"}
               </Button>
             </form>
           </CardContent>
@@ -57,24 +59,23 @@ function RecoveryNotice({ remaining }: { remaining: number }) {
 }
 
 // Il secondo passaggio del login di un admin. Chi ha già passato il secondo
-// fattore va alla dashboard; chi non ha ancora un fattore va a iscriverlo.
-export default async function VerifySecondFactorPage() {
-  const { userId } = await requireAdminFirstFactor()
+// fattore prosegue; chi non ha ancora un'app va a collegarla. Con
+// ?dopo=password (da «Password dimenticata») poi si va a /imposta-password.
+export default async function VerifySecondFactorPage({ searchParams }: PageProps) {
+  const { userId } = await requireAdminFirstFactor({ passwordMayBeMissing: true })
+  const { dopo } = await searchParams
+  const forPassword = dopo === AFTER_PASSWORD
 
-  const level = await getSessionLevel()
-  const recoveryPass = await hasRecoveryPass(userId, level.sessionId)
-  if (adminGate({ role: "ADMIN", aal: level.aal, recoveryPass }) === "ok") {
-    // Appena entrati con un codice di recupero: prima l'avviso, poi la dashboard
-    const remaining = recoveryPass ? await pendingRecoveryNotice() : null
-    if (remaining === null) redirect(getDashboardPath("ADMIN"))
-    return <RecoveryNotice remaining={remaining} />
+  const secondFactor = await adminSecondFactor(await createClient(), userId)
+  if (secondFactor.passed) {
+    // Appena entrati con un codice di recupero: prima l'avviso, poi avanti
+    const remaining = secondFactor.recoveryPass ? await pendingRecoveryNotice() : null
+    if (remaining === null) redirect(afterSecondFactorPath(dopo))
+    return <RecoveryNotice remaining={remaining} forPassword={forPassword} />
   }
+  if (!secondFactor.due) redirect(MFA_ENROLL_PATH)
 
-  const supabase = await createClient()
-  const factor = await verifiedTotpFactor(supabase)
-  if (!factor) redirect(MFA_ENROLL_PATH)
-
-  const recoveryCodesLeft = await countUnusedRecoveryCodes(userId)
+  const hasApp = secondFactor.factor !== null
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-4">
@@ -83,12 +84,18 @@ export default async function VerifySecondFactorPage() {
           <CardHeader>
             <CardTitle className="text-xl">Ancora un passaggio</CardTitle>
             <CardDescription>
-              Apri l&apos;app Password sull&apos;iPad e scrivi qui i sei numeri che compaiono
-              accanto a «IAD Portale».
+              {hasApp
+                ? "Apri l'app Password sull'iPad e scrivi qui i sei numeri che compaiono accanto all'account del portale."
+                : "L'app non è più collegata al tuo account: scrivi uno dei codici di recupero, poi potrai collegarla di nuovo."}
+              {forPassword ? " Subito dopo scegli la password nuova." : null}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <VerifyTotpForm recoveryCodesLeft={recoveryCodesLeft} />
+            <VerifyTotpForm
+              recoveryCodesLeft={secondFactor.recoveryCodesLeft}
+              hasApp={hasApp}
+              forPassword={forPassword}
+            />
           </CardContent>
         </Card>
         <footer className="mt-2 text-center">

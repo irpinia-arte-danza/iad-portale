@@ -160,3 +160,11 @@ describe("la regola configurata su Supabase (20/10/2026)", () => {
     expect(passwordPolicyProblems("ACAdonnnnn92")).toEqual(["almeno un simbolo (ad esempio ! ? # %)"])
   })
 })
+
+describe("passwordErrorMessage: secondo fattore mancante", () => {
+  it("insufficient_aal ha il suo messaggio, non quello generico", () => {
+    const message = passwordErrorMessage({ code: "insufficient_aal", message: "AAL2 session is required", status: 401 } as never)
+    expect(message).toContain("secondo fattore")
+    expect(message).not.toBe(passwordErrorMessage({ code: "boh", message: "x", status: 500 } as never))
+  })
+})

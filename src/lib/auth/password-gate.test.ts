@@ -58,7 +58,11 @@ describe("passwordGateExempt", () => {
     expect(passwordGateExempt("/accesso-non-attivo")).toBe(true)
   })
 
-  it("aree, secondo fattore, login e password dimenticata no", () => {
+  it("la verifica del secondo fattore sì: un admin ci passa prima di scegliere la password", () => {
+    expect(passwordGateExempt("/verifica-2fa")).toBe(true)
+  })
+
+  it("aree, iscrizione al secondo fattore, login e password dimenticata no", () => {
     for (const path of [
       "/tessere",
       "/parent/dashboard",
@@ -66,7 +70,6 @@ describe("passwordGateExempt", () => {
       "/admin",
       "/admin/dashboard",
       "/imposta-2fa",
-      "/verifica-2fa",
       "/login",
       "/password-dimenticata",
       "/",

@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { callAction, isConnectionFailure } from "@/lib/actions/call-action"
+import { touchMacHint } from "@/lib/auth/device-hint"
+import type { EnrollmentStart } from "@/lib/auth/mfa"
+import type { ActionResult } from "@/lib/schemas/common"
 
 import {
   completeSecondFactorEnrollment,
@@ -16,17 +19,31 @@ import {
 } from "../actions"
 
 type Step =
+  | { kind: "confirm" }
   | { kind: "loading" }
   | { kind: "failed"; message: string }
   | { kind: "scan"; factorId: string; qrCode: string; secret: string }
   | { kind: "codes"; recoveryCodes: string[] }
 
+function stepAfterStart(result: ActionResult<EnrollmentStart>): Step {
+  if (result.ok && result.data) return { kind: "scan", ...result.data }
+  return { kind: "failed", message: result.ok ? "Riprova" : result.error }
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 // Tre passi, uno alla volta: inquadra il QR, scrivi i sei numeri, salva i
 // codici di recupero. Testi per chi non ha mai sentito parlare di «TOTP».
+//
+// `removesOldFirst`: chi è entrato con un codice di recupero deve scollegare
+// l'app di prima PRIMA di collegare la nuova (regola di Supabase). Da quel
+// momento la vecchia non vale più, quindi si chiede un sì.
 // ─────────────────────────────────────────────────────────────────────────
-export function EnrollTotp() {
-  const [step, setStep] = React.useState<Step>({ kind: "loading" })
+export function EnrollTotp({ removesOldFirst }: { removesOldFirst: boolean }) {
+  const [step, setStep] = React.useState<Step>({
+    kind: removesOldFirst ? "confirm" : "loading",
+  })
+  // Solo il valore all'apertura: dopo il primo passo la pagina si aggiorna
+  const [autoStart] = React.useState(!removesOldFirst)
   const [code, setCode] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [saved, setSaved] = React.useState(false)
@@ -36,16 +53,22 @@ export function EnrollTotp() {
   const [lost, setLost] = React.useState(false)
 
   React.useEffect(() => {
+    if (!autoStart) return
     let cancelled = false
-    void callAction(() => startSecondFactorEnrollment()).then((result) => {
+    void callAction(() => startSecondFactorEnrollment({ removeOldApp: false })).then((result) => {
       if (cancelled) return
-      if (result.ok && result.data) setStep({ kind: "scan", ...result.data })
-      else setStep({ kind: "failed", message: result.ok ? "Riprova" : result.error })
+      setStep(stepAfterStart(result))
     })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [autoStart])
+
+  async function onRemoveOldApp() {
+    setStep({ kind: "loading" })
+    const result = await callAction(() => startSecondFactorEnrollment({ removeOldApp: true }))
+    setStep(stepAfterStart(result))
+  }
 
   async function onVerify(e: React.FormEvent) {
     e.preventDefault()
@@ -54,7 +77,11 @@ export function EnrollTotp() {
     setLost(false)
     try {
       const result = await callAction(() =>
-        completeSecondFactorEnrollment({ factorId: step.factorId, code }),
+        completeSecondFactorEnrollment({
+          factorId: step.factorId,
+          code,
+          touchMac: touchMacHint(),
+        }),
       )
       if (result.ok && result.data) {
         setStep({ kind: "codes", recoveryCodes: result.data.recoveryCodes })
@@ -76,6 +103,27 @@ export function EnrollTotp() {
     } catch {
       toast.error("Copia non riuscita: scrivili a mano")
     }
+  }
+
+  if (step.kind === "confirm") {
+    return (
+      <div className="space-y-4 text-sm">
+        <p>
+          Questo accesso è con un codice di recupero. Per collegare un&apos;altra app bisogna prima
+          scollegare quella di adesso: <strong>da quel momento i suoi numeri non valgono più</strong>.
+        </p>
+        <p className="text-muted-foreground">
+          Tieni pronto l&apos;iPad: ci vogliono due minuti. Se ti interrompi a metà, rientri con un
+          altro dei codici di recupero che hai già.
+        </p>
+        <Button type="button" className="w-full min-h-11" onClick={onRemoveOldApp}>
+          Scollega l&apos;app di prima e continua
+        </Button>
+        <Button asChild variant="outline" className="w-full min-h-11">
+          <Link href="/admin/settings">Annulla</Link>
+        </Button>
+      </div>
+    )
   }
 
   if (step.kind === "loading") {

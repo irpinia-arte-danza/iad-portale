@@ -9,8 +9,8 @@ import {
 } from "@/components/ui/card"
 import { PrivacyLink } from "@/components/privacy-link"
 import { requireAdminFirstFactor } from "@/lib/auth/require-admin"
-import { getSessionLevel, hasRecoveryPass, verifiedTotpFactor } from "@/lib/auth/mfa"
-import { adminGate, MFA_VERIFY_PATH } from "@/lib/auth/mfa-gate"
+import { adminSecondFactor } from "@/lib/auth/mfa"
+import { MFA_VERIFY_PATH } from "@/lib/auth/mfa-gate"
 import { createClient } from "@/lib/supabase/server"
 
 import { EnrollTotp } from "./_components/enroll-totp"
@@ -24,15 +24,12 @@ export const dynamic = "force-dynamic"
 export default async function EnrollSecondFactorPage() {
   const { userId } = await requireAdminFirstFactor()
 
-  const supabase = await createClient()
-  const existing = await verifiedTotpFactor(supabase)
-  if (existing) {
-    const level = await getSessionLevel()
-    const recoveryPass = await hasRecoveryPass(userId, level.sessionId)
-    if (adminGate({ role: "ADMIN", aal: level.aal, recoveryPass }) !== "ok") {
-      redirect(MFA_VERIFY_PATH)
-    }
-  }
+  const secondFactor = await adminSecondFactor(await createClient(), userId)
+  if (secondFactor.due) redirect(MFA_VERIFY_PATH)
+  const existing = secondFactor.factor !== null
+  // Entrati con un codice di recupero: Supabase non collega un'app nuova
+  // finché c'è la vecchia, quindi prima si toglie. Mai senza dirlo.
+  const removesOldFirst = existing && secondFactor.aal !== "aal2"
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background p-4">
@@ -49,7 +46,7 @@ export default async function EnrollSecondFactorPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <EnrollTotp />
+            <EnrollTotp removesOldFirst={removesOldFirst} />
           </CardContent>
         </Card>
         <footer className="mt-2 text-center">

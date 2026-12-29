@@ -34,9 +34,9 @@ import {
 import { useBeforeUnloadGuard } from "@/lib/hooks/use-dirty-form"
 import { passwordPolicyHint } from "@/lib/auth/password-policy"
 import {
-  changePasswordSchema,
+  accountPasswordSchema,
   profileSchema,
-  type ChangePasswordValues,
+  type AccountPasswordValues,
   type ProfileValues,
 } from "@/lib/schemas/admin-settings"
 import { callAction } from "@/lib/actions/call-action"
@@ -44,6 +44,12 @@ import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { changePassword, updateProfile } from "../actions"
 import { StickySaveBar } from "./sticky-save-bar"
+
+const EMPTY_PASSWORDS: AccountPasswordValues = {
+  currentPassword: "",
+  newPassword: "",
+  confirmPassword: "",
+}
 
 interface AccountTabProps {
   initial: ProfileValues
@@ -67,9 +73,9 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
     onDirtyChange(isDirty)
   }, [isDirty, onDirtyChange])
 
-  const pwForm = useForm<ChangePasswordValues>({
-    resolver: zodResolver(changePasswordSchema),
-    defaultValues: { newPassword: "", confirmPassword: "" },
+  const pwForm = useForm<AccountPasswordValues>({
+    resolver: zodResolver(accountPasswordSchema),
+    defaultValues: EMPTY_PASSWORDS,
   })
 
   function onSubmit(values: ProfileValues) {
@@ -88,12 +94,12 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
     form.reset(initial)
   }
 
-  function onSubmitPassword(values: ChangePasswordValues) {
+  function onSubmitPassword(values: AccountPasswordValues) {
     pwStartTransition(async () => {
       const res = await callAction(() => changePassword(values))
       if (res.ok) {
         toast.success("Password aggiornata")
-        pwForm.reset({ newPassword: "", confirmPassword: "" })
+        pwForm.reset(EMPTY_PASSWORDS)
         setShowPasswordCard(false)
       } else {
         toast.error(res.error)
@@ -246,7 +252,8 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
         <CardHeader>
           <CardTitle>Password</CardTitle>
           <CardDescription>
-            Aggiorna la password usata per accedere al pannello.
+            Aggiorna la password usata per accedere al pannello. Le altre
+            sessioni aperte si chiudono e ricevi un&apos;email di avviso.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -264,6 +271,23 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
                 onSubmit={pwForm.handleSubmit(onSubmitPassword)}
                 className="space-y-4"
               >
+                <FormField
+                  control={pwForm.control}
+                  name="currentPassword"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Password attuale</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="password"
+                          autoComplete="current-password"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
                 <FormField
                   control={pwForm.control}
                   name="newPassword"
@@ -310,7 +334,7 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
                     type="button"
                     variant="ghost"
                     onClick={() => {
-                      pwForm.reset({ newPassword: "", confirmPassword: "" })
+                      pwForm.reset(EMPTY_PASSWORDS)
                       setShowPasswordCard(false)
                     }}
                     disabled={pwPending}
