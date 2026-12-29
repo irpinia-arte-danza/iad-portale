@@ -6,6 +6,9 @@ import { dateOnly } from "@/lib/utils/date-only"
 // - la prima rata è sempre quella del mese di iscrizione, a importo pieno:
 //   chi entra a metà mese paga quel mese ridotto, e l'importo effettivo si
 //   registra all'incasso (src/lib/payments/collection-plan.ts)
+// - «Contributo da» (feesFrom) sposta la prima rata su un altro mese, prima o
+//   dopo quello di iscrizione, senza toccare la data di iscrizione: chi viene
+//   iscritta il 29/12 ma frequenta da novembre paga da novembre
 // - ogni rata scade il giorno di rinnovo dell'anno accademico (default 10),
 //   anche quando per il mese di iscrizione è già passato: la quota è dovuta
 // - nessuna rata prima del mese di inizio dell'anno accademico né dopo
@@ -37,9 +40,21 @@ function dueDateInMonth(index: number, renewalDay: number): Date {
   return dateOnly(year, month, Math.min(renewalDay, lastDay))
 }
 
+// Mese di una rata, "2026-11": è il valore del campo «Contributo da»
+export function monthKey(date: Date): string {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`
+}
+
+function monthIndexOfKey(key: string): number {
+  const [year, month] = key.split("-").map(Number)
+  return year * 12 + month - 1
+}
+
 export function monthlyDueDates(params: {
   // Colonne @db.Date: date a mezzanotte UTC
   enrollmentDate: Date
+  // "2026-11"; assente = mese di iscrizione
+  feesFrom?: string | null
   academicYearStart: Date
   academicYearLabel: string
   renewalDay: number
@@ -48,7 +63,9 @@ export function monthlyDueDates(params: {
   if (endYear === null) return []
 
   const first = Math.max(
-    monthIndex(new Date(params.enrollmentDate)),
+    params.feesFrom
+      ? monthIndexOfKey(params.feesFrom)
+      : monthIndex(new Date(params.enrollmentDate)),
     monthIndex(new Date(params.academicYearStart)),
   )
   const last = endYear * 12 + COURSE_SEASON_END_MONTH
@@ -58,4 +75,14 @@ export function monthlyDueDates(params: {
     dates.push(dueDateInMonth(index, params.renewalDay))
   }
   return dates
+}
+
+// Tutte le rate possibili dell'anno (inizio anno → giugno): i mesi tra cui
+// scegliere in «Contributo da», e il controllo del server
+export function academicYearDueDates(params: {
+  academicYearStart: Date
+  academicYearLabel: string
+  renewalDay: number
+}): Date[] {
+  return monthlyDueDates({ ...params, enrollmentDate: params.academicYearStart })
 }

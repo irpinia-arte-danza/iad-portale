@@ -53,6 +53,21 @@ describe("generateMonthlySchedulesForEnrollment e la rata del primo mese", () =>
     expect(created.slice(1).every((r) => r.status === "DUE")).toBe(true)
   })
 
+  it("29/12 con «Contributo da» novembre: novembre e dicembre DUE pieni", async () => {
+    const { tx, created } = fakeTx(dateOnly(2026, 11, 29))
+    const count = await generateMonthlySchedulesForEnrollment(tx, "e1", "admin", null, "2026-11")
+    expect(count).toBe(8)
+    expect(iso(created[0].dueDate)).toBe("2026-11-10")
+    expect(iso(created[1].dueDate)).toBe("2026-12-10")
+    expect(created.every((r) => r.status === "DUE" && r.amountCents === 4000)).toBe(true)
+  })
+
+  it("la scelta sul mese di iscrizione non cade su un «Contributo da» diverso", async () => {
+    const { tx, created } = fakeTx(dateOnly(2026, 11, 29))
+    await generateMonthlySchedulesForEnrollment(tx, "e1", "admin", { kind: "WAIVED" }, "2026-11")
+    expect(created.every((r) => r.status === "DUE")).toBe(true)
+  })
+
   it("senza scelta: come prima, tutte DUE piene", async () => {
     const { tx, created } = fakeTx(dateOnly(2026, 8, 28))
     await generateMonthlySchedulesForEnrollment(tx, "e1", "admin")

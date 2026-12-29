@@ -74,4 +74,17 @@ describe("enrollmentPreview", () => {
     })
     expect(preview.association).toEqual({ kind: "not-set" })
   })
+
+  it("«Contributo da» sposta le rate, non la scadenza del contributo di iscrizione", () => {
+    const preview = enrollmentPreview({
+      enrollmentDate: dateOnly(2026, 11, 29),
+      feesFrom: "2026-11",
+      monthlyFeeCents: 4000,
+      academicYear,
+      hasAssociationFee: false,
+    })
+    expect(preview.monthly?.count).toBe(8)
+    expect(iso(preview.monthly!.firstDueDate)).toBe("2026-11-10")
+    expect(preview.association).toMatchObject({ kind: "new", dueDate: dateOnly(2026, 11, 29) })
+  })
 })

@@ -19,6 +19,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -35,6 +36,11 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 
 import { enrollmentPreview } from "@/lib/fees/enrollment-preview"
+import {
+  academicYearDueDates,
+  monthKey,
+  monthlyDueDates,
+} from "@/lib/fees/monthly-due-dates"
 import {
   firstMonthWaiverReason,
   LATE_ENROLLMENT_AFTER_DAY,
@@ -114,12 +120,14 @@ export function EnrollCourseDialog({
       courseId: "",
       enrollmentDate: new Date(),
       notes: "",
+      feesFrom: undefined,
       firstMonth: "FULL",
       firstMonthAmountCents: undefined,
     },
   })
   const watchedCourseId = useWatch({ control: form.control, name: "courseId" })
   const watchedDate = useWatch({ control: form.control, name: "enrollmentDate" })
+  const watchedFeesFrom = useWatch({ control: form.control, name: "feesFrom" })
   const watchedFirstMonth = useWatch({ control: form.control, name: "firstMonth" })
   const watchedFirstAmount = useWatch({
     control: form.control,
@@ -160,10 +168,28 @@ export function EnrollCourseDialog({
     watchedDate instanceof Date && !Number.isNaN(watchedDate.getTime())
       ? toDateOnly(watchedDate)
       : null
+  // «Contributo da»: finché non si sceglie un mese segue la data di iscrizione
+  const yearRules = currentAcademicYear
+    ? {
+        academicYearStart: currentAcademicYear.startDate,
+        academicYearLabel: currentAcademicYear.label,
+        renewalDay: currentAcademicYear.monthlyRenewalDay,
+      }
+    : null
+  const feesFromOptions = yearRules ? academicYearDueDates(yearRules) : []
+  const defaultFirstDueDate =
+    yearRules && validDate
+      ? (monthlyDueDates({ ...yearRules, enrollmentDate: validDate })[0] ?? null)
+      : null
+  const feesFromValue =
+    watchedFeesFrom ?? (defaultFirstDueDate ? monthKey(defaultFirstDueDate) : "")
+  const showFeesFrom =
+    feesFromOptions.length > 0 && selectedCourse?.monthlyFeeCents !== 0
   const preview =
     selectedCourse && validDate && currentAcademicYear
       ? enrollmentPreview({
           enrollmentDate: validDate,
+          feesFrom: watchedFeesFrom,
           monthlyFeeCents: selectedCourse.monthlyFeeCents,
           academicYear: currentAcademicYear,
           hasAssociationFee,
@@ -270,6 +296,46 @@ export function EnrollCourseDialog({
                   </FormItem>
                 )}
               />
+
+              {showFeesFrom ? (
+                <FormField
+                  control={form.control}
+                  name="feesFrom"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Contributo da</FormLabel>
+                      <Select
+                        value={feesFromValue}
+                        onValueChange={(value) => {
+                          field.onChange(value)
+                          // La scelta sul mese di iscrizione può sparire dal
+                          // form: non deve restare un «ridotto» senza importo
+                          form.setValue("firstMonth", "FULL")
+                          form.setValue("firstMonthAmountCents", undefined)
+                        }}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleziona mese" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {feesFromOptions.map((dueDate) => (
+                            <SelectItem key={monthKey(dueDate)} value={monthKey(dueDate)}>
+                              {formatMeseIt(dueDate)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        Primo mese da pagare. Cambialo se non è quello di
+                        iscrizione.
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ) : null}
 
               <FormField
                 control={form.control}

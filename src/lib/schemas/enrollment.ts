@@ -12,6 +12,12 @@ export const enrollmentCreateSchema = z.object({
     })
     .optional(),
   notes: z.string().trim().max(500).optional(),
+  // «Contributo da»: mese della prima rata, "2026-11". Assente = mese di
+  // iscrizione. Che stia nell'anno accademico lo controlla la action
+  feesFrom: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mese del primo contributo non valido")
+    .optional(),
   // Rata del mese di iscrizione, se l'iscrizione è dopo il 15
   // (src/lib/fees/first-month.ts). Assente = dovuto intero, come sempre
   firstMonth: z.enum(FIRST_MONTH_CHOICES).optional(),

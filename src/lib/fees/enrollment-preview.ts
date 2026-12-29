@@ -27,6 +27,8 @@ export type EnrollmentPreview = {
 export function enrollmentPreview(params: {
   // Data di calendario (mezzanotte UTC)
   enrollmentDate: Date
+  // «Contributo da», "2026-11"; assente = mese di iscrizione
+  feesFrom?: string | null
   monthlyFeeCents: number
   academicYear: {
     startDate: Date
@@ -43,6 +45,7 @@ export function enrollmentPreview(params: {
     ? []
     : monthlyDueDates({
         enrollmentDate: params.enrollmentDate,
+        feesFrom: params.feesFrom,
         academicYearStart: academicYear.startDate,
         academicYearLabel: academicYear.label,
         renewalDay: academicYear.monthlyRenewalDay,
