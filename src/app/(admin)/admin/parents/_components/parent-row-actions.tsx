@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { MessageCircle, Pencil, RefreshCw, Send, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -28,6 +28,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import type { AccessStatus } from "@/lib/auth/access-status-types"
 import { whatsappHref } from "@/lib/utils/whatsapp"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { useSendAccessInvite } from "../../_components/access/use-send-access-invite"
 import { softDeleteParent } from "../actions"
@@ -63,12 +65,12 @@ export function ParentRowActions({
 }: ParentRowActionsProps) {
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const { send, pendingId } = useSendAccessInvite("PARENT")
 
   function handleDelete() {
     startTransition(async () => {
-      const result = await softDeleteParent(parent.id)
+      const result = await callAction(() => softDeleteParent(parent.id))
       if (result.ok) {
         toast.success("Genitore eliminato")
         setDeleteOpen(false)

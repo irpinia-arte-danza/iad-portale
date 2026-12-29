@@ -41,6 +41,7 @@ import {
 import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import { formatDateShort } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/actions/call-action"
 
 import {
   getConsentFileUrl,
@@ -131,7 +132,7 @@ export function ConsentsSection({
   async function onConfirmDelete() {
     if (!deletingId) return
     setBusyId(deletingId)
-    const result = await softDeleteConsent(deletingId)
+    const result = await callAction(() => softDeleteConsent(deletingId))
     if (result.ok) {
       toast.success("Consenso spostato nel cestino")
       setDeletingId(null)
@@ -145,7 +146,7 @@ export function ConsentsSection({
   async function onDownload(id: string) {
     setDownloadingId(id)
     try {
-      const result = await getConsentFileUrl(id)
+      const result = await callAction(() => getConsentFileUrl(id))
       const target = result.ok ? result.data?.signedUrl : null
       if (!target) {
         toast.error(result.ok ? "Link non disponibile" : result.error)
@@ -159,7 +160,7 @@ export function ConsentsSection({
 
   async function onRestore(id: string) {
     setBusyId(id)
-    const result = await restoreConsent(id)
+    const result = await callAction(() => restoreConsent(id))
     if (result.ok) toast.success("Consenso ripristinato")
     else toast.error(result.error)
     setBusyId(null)

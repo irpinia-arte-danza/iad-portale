@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { ChevronDown, ChevronRight } from "lucide-react"
 import { useFormContext, type FieldValues, type Path } from "react-hook-form"
 
@@ -17,6 +16,23 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
+import { useSectionWithErrors } from "@/lib/forms/use-form-error-guide"
+
+// I campi qui sotto: un errore su uno di questi apre la sezione
+const SECTION_FIELDS = [
+  "dateOfBirth",
+  "fiscalCode",
+  "placeOfBirth",
+  "provinceOfBirth",
+  "residenceStreet",
+  "residenceNumber",
+  "residenceCity",
+  "residenceProvince",
+  "residenceCap",
+] as const
+const SECTION_FIELDS_WITHOUT_BIRTH = SECTION_FIELDS.filter(
+  (field) => field !== "dateOfBirth",
+)
 
 interface AnagraficaCompletaSectionProps {
   personLabel?: string
@@ -27,8 +43,12 @@ export function AnagraficaCompletaSection<T extends FieldValues>({
   personLabel: _personLabel = "persona",
   showDateOfBirth = false,
 }: AnagraficaCompletaSectionProps) {
-  const [open, setOpen] = useState(false)
   const form = useFormContext<T>()
+  const [open, setOpen] = useSectionWithErrors(
+    form.control,
+    // Per l'allieva la data di nascita sta fuori da questa sezione
+    showDateOfBirth ? SECTION_FIELDS : SECTION_FIELDS_WITHOUT_BIRTH,
+  )
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>

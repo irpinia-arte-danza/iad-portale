@@ -644,9 +644,9 @@ portale lo controlla nel browser, prima di spedire («File troppo grande
   4,5 MB da Vercel, non modificabile. Un file da 4 MB più i campi ci sta.
 - **Ogni caricamento finisce**: errore della action, rete caduta o nessuna
   risposta entro 30 secondi diventano un messaggio nel modulo
-  (`callUploadAction` in `src/lib/uploads/upload-call.ts`). Dopo un timeout il
-  file potrebbe essere stato salvato lo stesso: il messaggio dice di
-  ricaricare la pagina prima di riprovare.
+  (`callAction` in `src/lib/actions/call-action.ts`, come per ogni altro
+  salvataggio). Dopo un timeout il file potrebbe essere stato salvato lo
+  stesso: il messaggio dice di controllare prima di riprovare.
 - **I bucket di Supabase hanno un loro limite per file, da tenere uguale.**
   `consents` e `affiliation-cards` sono nati dal codice con 3 MB;
   `medical-certificates` è stato creato a mano. In Supabase Dashboard →

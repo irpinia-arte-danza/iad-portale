@@ -25,6 +25,7 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
+import { callAction } from "@/lib/actions/call-action"
 
 import { requestPasswordReset } from "../actions"
 
@@ -54,14 +55,12 @@ export function ForgotPasswordForm({ linkInvalid }: Props) {
   async function onSubmit(values: FormValues) {
     setBusy(true)
     try {
-      const result = await requestPasswordReset(values)
+      const result = await callAction(() => requestPasswordReset(values))
       if (result.ok) {
         setSent(true)
       } else {
         toast.error(result.error)
       }
-    } catch {
-      toast.error("Richiesta non inviata: controlla la connessione e riprova")
     } finally {
       setBusy(false)
     }

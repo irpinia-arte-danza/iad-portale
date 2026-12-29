@@ -35,6 +35,7 @@ import {
 } from "@/lib/utils/format"
 
 import { todayDateOnly, toDateOnly } from "@/lib/utils/date-only"
+import { callAction } from "@/lib/actions/call-action"
 
 import { createAcademicYear } from "../actions"
 
@@ -113,7 +114,7 @@ export function StartNewYearDialog({
     // Solo creare: l'anno diventa corrente da solo, la notte in cui comincia
     // (cron academic-year-rollover). Impostarlo corrente qui, a giugno,
     // mostrerebbe a genitori e insegnanti un anno vuoto.
-    const result = await createAcademicYear(values)
+    const result = await callAction(() => createAcademicYear(values))
     if (result.ok) {
       toast.success(`Anno ${values.label} creato`)
       onOpenChange(false)

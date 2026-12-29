@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Calendar, Clock, Loader2, MapPin, UserPlus } from "lucide-react"
 import { toast } from "sonner"
@@ -25,6 +25,8 @@ import type { ParentStageItem } from "../../_actions/stages"
 import { parentEnrollAthletesInStage } from "../../_actions/stage-actions"
 
 import { formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
   day: "2-digit",
   month: "long",
@@ -43,7 +45,7 @@ type Props = {
 export function ParentStageCard({ stage, wording, selfService }: Props) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const [selected, setSelected] = useState<Set<string>>(new Set())
 
   const enrollable = stage.myAthletes.filter((a) => !a.alreadyEnrolled)
@@ -69,10 +71,10 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
       return
     }
     startTransition(async () => {
-      const res = await parentEnrollAthletesInStage({
+      const res = await callAction(() => parentEnrollAthletesInStage({
         stageId: stage.id,
         athleteIds,
-      })
+      }))
       if (!res.ok) {
         toast.error(res.error)
         return

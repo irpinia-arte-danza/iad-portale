@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -25,6 +24,9 @@ import {
 } from "@/components/ui/form"
 import { Separator } from "@/components/ui/separator"
 import { AnagraficaCompletaSection } from "@/components/forms/anagrafica-completa-section"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
 
 interface ParentFormProps {
   mode: "create" | "edit"
@@ -39,10 +41,11 @@ export function ParentForm({
   parentId,
   onSuccess,
 }: ParentFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<ParentCreateValues>({
     resolver: zodResolver(parentCreateSchema),
+    shouldFocusError: false,
     defaultValues: {
       firstName: "",
       lastName: "",
@@ -63,10 +66,12 @@ export function ParentForm({
     },
   })
 
+  const { formRef, onInvalid } = useFormErrorGuide(form.control)
+
   function onSubmit(values: ParentCreateValues) {
     startTransition(async () => {
       if (mode === "create") {
-        const result = await createParent(values)
+        const result = await callAction(() => createParent(values))
         if (result.ok) {
           toast.success("Genitore aggiunto", {
             description:
@@ -78,7 +83,7 @@ export function ParentForm({
           toast.error(result.error)
         }
       } else {
-        const result = await updateParent(parentId!, values)
+        const result = await callAction(() => updateParent(parentId!, values))
         if (result.ok) {
           toast.success("Modifiche salvate")
           onSuccess?.()
@@ -94,7 +99,12 @@ export function ParentForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <form
+        ref={formRef}
+        onSubmit={form.handleSubmit(onSubmit, onInvalid)}
+        className="space-y-6"
+        noValidate
+      >
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             control={form.control}

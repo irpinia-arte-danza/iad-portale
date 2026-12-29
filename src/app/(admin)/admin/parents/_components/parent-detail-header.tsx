@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { Mail, MessageCircle, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -24,6 +24,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { whatsappHref } from "@/lib/utils/whatsapp"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { softDeleteParent } from "../actions"
 import { ParentForm } from "./parent-form"
@@ -53,16 +55,17 @@ export function ParentDetailHeader({ parent }: ParentDetailHeaderProps) {
   const router = useRouter()
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const whatsapp = whatsappHref(parent.phone)
 
   function handleDelete() {
     startTransition(async () => {
-      const result = await softDeleteParent(parent.id)
+      const result = await callAction(() => softDeleteParent(parent.id))
       if (result.ok) {
         toast.success("Genitore eliminato")
         router.push("/admin/parents")
+        return "leaving"
       } else {
         toast.error(result.error)
       }

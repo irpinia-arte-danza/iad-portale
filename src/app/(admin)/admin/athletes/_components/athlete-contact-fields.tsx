@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { useFormContext, useWatch } from "react-hook-form"
 import { AlertTriangle, ChevronDown, ChevronRight } from "lucide-react"
 
@@ -19,7 +18,11 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { athleteAccessEligibility } from "@/lib/auth/athlete-access"
+import { useSectionWithErrors } from "@/lib/forms/use-form-error-guide"
 import type { AthleteCreateValues } from "@/lib/schemas/athlete"
+
+// Un errore su uno di questi apre la sezione
+const CONTACT_FIELDS = ["email", "phone"] as const
 
 type Props = {
   // Genitori collegati e non nel cestino. In creazione è sempre 0: i genitori
@@ -38,8 +41,8 @@ type Props = {
 // un'allieva può avere un accesso proprio (athleteAccessEligibility): chiusi
 // e defilati nel caso normale, aperti e con l'avviso quando sono l'unica via.
 export function AthleteContactFields({ linkedParents }: Props) {
-  const [open, setOpen] = useState(false)
   const form = useFormContext<AthleteCreateValues>()
+  const [open, setOpen] = useSectionWithErrors(form.control, CONTACT_FIELDS)
 
   // useWatch e non form.watch: form.watch non è memoizzabile e il lint di
   // react-hooks lo segnala

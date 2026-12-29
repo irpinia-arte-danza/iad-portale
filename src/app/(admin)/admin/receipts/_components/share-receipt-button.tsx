@@ -10,7 +10,7 @@ import { receiptPdfHref } from "@/lib/receipts/types"
 
 import { recordReceiptShared } from "../actions"
 import { useFileShareSupport } from "./use-file-share-support"
-import { logError } from "@/lib/logging/log-error"
+import { callAction } from "@/lib/actions/call-action"
 
 // ─────────────────────────────────────────────────────────────────────────
 // "Condividi": apre il foglio di condivisione di iOS con il PDF già dentro,
@@ -121,12 +121,11 @@ export function ShareReceiptButton({
     }
 
     // Traccia, senza bloccare: la condivisione è già avvenuta
-    try {
+    const recorded = await callAction(async () => {
       await recordReceiptShared(receiptId)
-      onShared?.()
-    } catch (error) {
-      logError("[receipt share] audit non registrato", error)
-    }
+      return { ok: true as const }
+    })
+    if (recorded.ok) onShared?.()
   }
 
   async function handleClick() {

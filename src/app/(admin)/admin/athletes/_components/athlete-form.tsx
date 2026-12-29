@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -40,7 +40,9 @@ import {
   genderOptions,
   type AthleteCreateValues,
 } from "@/lib/schemas/athlete"
-import { callUploadAction } from "@/lib/uploads/upload-call"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
 
 import { createMedicalCertificate } from "../[id]/medical-cert-actions"
 import { createAthlete, updateAthlete } from "../actions"
@@ -67,7 +69,7 @@ export function AthleteForm({
   linkedParents = 0,
   onSuccess,
 }: AthleteFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const [certificate, setCertificate] = useState<NewAthleteCertificate>(
     EMPTY_NEW_ATHLETE_CERTIFICATE,
   )
@@ -77,6 +79,7 @@ export function AthleteForm({
 
   const form = useForm<AthleteCreateValues>({
     resolver: zodResolver(athleteCreateSchema),
+    shouldFocusError: false,
     defaultValues: {
       firstName: "",
       lastName: "",
@@ -97,10 +100,12 @@ export function AthleteForm({
     },
   })
 
+  const { formRef, onInvalid } = useFormErrorGuide(form.control)
+
   function onSubmit(values: AthleteCreateValues) {
     if (mode === "edit") {
       startTransition(async () => {
-        const result = await updateAthlete(athleteId!, values)
+        const result = await callAction(() => updateAthlete(athleteId!, values))
         if (result.ok) {
           toast.success("Modifiche salvate")
           onSuccess?.()
@@ -120,7 +125,7 @@ export function AthleteForm({
     const withCertificate = !isNewAthleteCertificateEmpty(certificate)
 
     startTransition(async () => {
-      const result = await createAthlete(values)
+      const result = await callAction(() => createAthlete(values))
       if (!result.ok) {
         toast.error(result.error)
         return
@@ -131,7 +136,7 @@ export function AthleteForm({
       let certificateFailure: string | null = null
       if (withCertificate && newAthleteId) {
         // Sempre un esito, anche se la action si rompe o non risponde
-        const saved = await callUploadAction(() =>
+        const saved = await callAction(() =>
           createMedicalCertificate(
             newAthleteId,
             newAthleteCertificateFormData(certificate),
@@ -142,7 +147,7 @@ export function AthleteForm({
 
       if (certificateFailure) {
         toast.warning("Allieva aggiunta, certificato non salvato", {
-          description: `${certificateFailure}. Caricalo dalla scheda dell'allieva.`,
+          description: `${certificateFailure.replace(/\.$/, "")}. Caricalo dalla scheda dell'allieva.`,
         })
       } else {
         toast.success(
@@ -162,7 +167,12 @@ export function AthleteForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <form
+        ref={formRef}
+        onSubmit={form.handleSubmit(onSubmit, onInvalid)}
+        className="space-y-6"
+        noValidate
+      >
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             control={form.control}

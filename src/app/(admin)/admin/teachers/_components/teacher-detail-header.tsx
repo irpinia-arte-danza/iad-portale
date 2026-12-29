@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { Mail, MessageCircle, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -24,6 +24,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { whatsappHref } from "@/lib/utils/whatsapp"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { softDeleteTeacher } from "../actions"
 import { TeacherForm } from "./teacher-form"
@@ -44,16 +46,17 @@ export function TeacherDetailHeader({ teacher }: TeacherDetailHeaderProps) {
   const router = useRouter()
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const whatsapp = whatsappHref(teacher.phone)
 
   function handleDelete() {
     startTransition(async () => {
-      const result = await softDeleteTeacher(teacher.id)
+      const result = await callAction(() => softDeleteTeacher(teacher.id))
       if (result.ok) {
         toast.success("Insegnante eliminata")
         router.push("/admin/teachers")
+        return "leaving"
       } else {
         toast.error(result.error)
       }

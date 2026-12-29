@@ -33,6 +33,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.9 Next dev logga Server Action body
   - §17.27 Lazy client init per env safety
   - §17.34 `redirect()` in server action + try/catch lato client → `unstable_rethrow`
+  - §17.53 Server action dal browser: `callAction` + `useActionPending`, mai nude e mai con `useTransition`
   - §17.47 Scheda in pannello dalle liste: intercepting route, e cosa non fa da sola
   - §17.48 Richieste alla famiglia: una traccia per allieva, e la foto ridotta prima dell'upload
 - [Zod / RHF](#zod--rhf)
@@ -224,6 +225,12 @@ export function getResend(): Resend {
 }
 ```
 Applicato a `src/lib/resend/client.ts`. Stesso pattern preventivo per ogni SDK nuovo. Scoperto: Sprint 3.1, aprile 2026.
+
+**§17.53 Server action dal browser: `callAction` + `useActionPending`, mai nude e mai con `useTransition`**: una server action chiamata nuda, quando cade la rete, rilancia l'errore: dentro una transizione porta via la pagina con i dati scritti, fuori lascia la rotella accesa. `callAction` (`src/lib/actions/call-action.ts`) restituisce sempre un esito; `src/lib/actions/call-sites.test.ts` rifiuta le chiamate nude. Cose misurate con Next 16.3, che dal codice non si vedono:
+- **`useTransition` non si spegne se la richiesta resta appesa.** Next mette ogni action nello stato del router, nella stessa transizione: dopo il timeout il messaggio compare ma `isPending` resta `true`. Per questo c'è `useActionPending`. Dopo un `router.push` si torna `"leaving"`, altrimenti il tasto si riaccende sulla pagina vecchia.
+- **Le action sono in coda.** Se la prima è appesa, un secondo tentativo aspetta che finisca: se poi la prima arriva in fondo, partono tutte e due. Il messaggio «controlla se è già stato salvato» riduce il rischio di doppioni, non lo toglie.
+- **In produzione il testo degli errori lanciati non arriva al browser**, il `digest` sì: `UserFacingError` porta lì il suo messaggio. Mai metterci dati personali o tecnici.
+- **`error.tsx` non copre il `layout.tsx` accanto** (serve quello del livello sopra, `src/app/error.tsx`) né `src/proxy.ts`: con il database irraggiungibile il proxy risponde «Internal Server Error» prima di ogni pagina.
 
 **§17.47 Scheda in pannello dalle liste — intercepting route, e cosa non fa da sola**: da Scadenze e Certificati la scheda allieva si apre in un pannello laterale con la lista dietro. È una intercepting route di Next: `admin/<lista>/layout.tsx` rende `{children}{panel}`, `@panel/default.tsx` rende `null`, e `@panel/(..)athletes/[id]/page.tsx` rende lo stesso `AthleteCard` della pagina con `variant="panel"`. L'indirizzo è quello della scheda: navigando dalla lista si vede il pannello, ricaricando la pagina intera. Per portarlo su un'altra lista bastano quei tre file. Cose verificate nel browser, e trappole:
 

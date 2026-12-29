@@ -290,7 +290,8 @@ Il target principale di queste due aree è lo **smartphone** (iPhone Safari + An
 - Mai `alert()` o `console.log()` per l'utente
 - Toast Sonner per feedback (`toast.success()`, `toast.error()`)
 - Errori server → Sentry + log strutturato
-- Errori validation → mostrati inline nel form (Zod + React Hook Form)
+- Errori validation → mostrati inline nel form (Zod + React Hook Form). Nei form con sezioni richiudibili: `useFormErrorGuide` + `useSectionWithErrors` (`src/lib/forms/`), e un campo che sparisce si azzera
+- Server action dal browser: **sempre dentro `callAction`**, con `useActionPending` al posto di `useTransition` (un test lo controlla, vedi `docs/gotchas.md` §17.53)
 
 ---
 

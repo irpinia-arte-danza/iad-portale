@@ -6,7 +6,6 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Loader2 } from "lucide-react"
-import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -26,6 +25,7 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { touchMacHint } from "@/lib/auth/device-hint"
+import { callAction } from "@/lib/actions/call-action"
 
 import { login } from "./actions"
 
@@ -47,6 +47,8 @@ type Props = {
 
 export function LoginForm({ errorMessage }: Props) {
   const [isSubmitting, setIsSubmitting] = React.useState(false)
+  // Resta scritto nel modulo: un avviso che sparisce, qui, non basta
+  const [submitError, setSubmitError] = React.useState<string | null>(null)
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -58,9 +60,10 @@ export function LoginForm({ errorMessage }: Props) {
 
   async function onSubmit(values: LoginFormValues) {
     setIsSubmitting(true)
-    const result = await login({ ...values, touchMac: touchMacHint() })
+    setSubmitError(null)
+    const result = await callAction(() => login({ ...values, touchMac: touchMacHint() }))
     if (result?.error) {
-      toast.error(result.error)
+      setSubmitError(result.error)
       setIsSubmitting(false)
     }
     // on success: server action redirects, component unmounts
@@ -75,12 +78,12 @@ export function LoginForm({ errorMessage }: Props) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {errorMessage ? (
+        {submitError ?? errorMessage ? (
           <div
             role="alert"
             className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
           >
-            {errorMessage}
+            {submitError ?? errorMessage}
           </div>
         ) : null}
 

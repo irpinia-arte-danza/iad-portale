@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { AlertTriangle, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -13,6 +12,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { deletePayment } from "../actions"
 
@@ -32,11 +33,11 @@ export function PaymentDeleteDialog({
   payment,
   onSuccess,
 }: PaymentDeleteDialogProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   function handleDelete() {
     startTransition(async () => {
-      const result = await deletePayment(payment.id)
+      const result = await callAction(() => deletePayment(payment.id))
       if (result.ok) {
         toast.success("Pagamento eliminato")
         onOpenChange(false)

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useTransition } from "react"
+import { useEffect } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "sonner"
@@ -23,6 +23,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { useBeforeUnloadGuard } from "@/lib/hooks/use-dirty-form"
 import { brandSchema, type BrandValues } from "@/lib/schemas/admin-settings"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { updateBrand } from "../actions"
 import { LogoSlotUpload } from "./logo-slot-upload"
@@ -44,7 +46,7 @@ export function BrandTab({
   initialLogos,
   onDirtyChange,
 }: BrandTabProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<BrandValues>({
     resolver: zodResolver(brandSchema),
@@ -60,7 +62,7 @@ export function BrandTab({
 
   function onSubmit(values: BrandValues) {
     startTransition(async () => {
-      const res = await updateBrand(values)
+      const res = await callAction(() => updateBrand(values))
       if (res.ok) {
         toast.success("Colori brand aggiornati")
         form.reset(values)

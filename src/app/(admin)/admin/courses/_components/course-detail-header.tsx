@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { Archive, ArchiveRestore, Pencil } from "lucide-react"
 import { toast } from "sonner"
 
@@ -14,6 +14,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { COURSE_TYPE_LABELS } from "@/lib/schemas/course"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { toggleCourseActive } from "../actions"
 import { CourseForm } from "./course-form"
@@ -48,12 +50,12 @@ export function CourseDetailHeader({
 }: CourseDetailHeaderProps) {
   const router = useRouter()
   const [editOpen, setEditOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   function handleToggle() {
     const nextState = !course.isActive
     startTransition(async () => {
-      const result = await toggleCourseActive(course.id, nextState)
+      const result = await callAction(() => toggleCourseActive(course.id, nextState))
       if (result.ok) {
         toast.success(nextState ? "Corso riattivato" : "Corso archiviato")
         router.refresh()

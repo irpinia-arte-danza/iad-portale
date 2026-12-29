@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -20,6 +19,8 @@ import {
   guardianRelationSchema,
   type GuardianRelationValues,
 } from "@/lib/schemas/guardian"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 import type { ParentRelationship } from "@prisma/client"
 import { updateGuardianRelation } from "../guardians-actions"
 import { GuardianRelationFields } from "./guardian-relation-fields"
@@ -59,7 +60,7 @@ export function GuardianEditDialog({
   otherRelations,
   onSuccess,
 }: GuardianEditDialogProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const lockedPrimaryContact = otherRelations.find((r) => r.isPrimaryContact)
   const lockedPrimaryPayer = otherRelations.find((r) => r.isPrimaryPayer)
@@ -84,7 +85,7 @@ export function GuardianEditDialog({
 
   function onSubmit(values: GuardianRelationValues) {
     startTransition(async () => {
-      const result = await updateGuardianRelation(athleteParent.id, values)
+      const result = await callAction(() => updateGuardianRelation(athleteParent.id, values))
       if (result.ok) {
         toast.success("Relazione aggiornata")
         onOpenChange(false)

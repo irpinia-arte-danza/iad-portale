@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -29,6 +28,8 @@ import {
   paymentReverseSchema,
   type PaymentReverseValues,
 } from "@/lib/schemas/payment"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { reversePayment } from "../actions"
 
@@ -52,7 +53,7 @@ export function PaymentReverseDialog({
   payment,
   onSuccess,
 }: PaymentReverseDialogProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<PaymentReverseValues>({
     resolver: zodResolver(paymentReverseSchema),
@@ -61,7 +62,7 @@ export function PaymentReverseDialog({
 
   function onSubmit(values: PaymentReverseValues) {
     startTransition(async () => {
-      const result = await reversePayment(payment.id, values)
+      const result = await callAction(() => reversePayment(payment.id, values))
       if (result.ok) {
         const cancelled = result.data?.cancelledReceiptNumber
         toast.success(

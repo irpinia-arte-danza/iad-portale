@@ -8,7 +8,6 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { UploadError } from "@/components/uploads/upload-error"
-import { callUploadAction } from "@/lib/uploads/upload-call"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
@@ -44,6 +43,7 @@ import {
   type ConsentValues,
 } from "@/lib/schemas/consent"
 import { toDateInputValue } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
 
 import { registerConsents } from "../consent-actions"
 import { useConsentFilePicker } from "./consent-file-picker"
@@ -121,7 +121,7 @@ export function ConsentFormDialog({
     if (picker.file) fd.append("file", picker.file)
 
     // Sempre un esito, anche se la action si rompe o non risponde
-    const result = await callUploadAction(() => registerConsents(athleteId, fd))
+    const result = await callAction(() => registerConsents(athleteId, fd))
     if (result.ok) {
       const n = result.data?.created ?? 1
       toast.success(

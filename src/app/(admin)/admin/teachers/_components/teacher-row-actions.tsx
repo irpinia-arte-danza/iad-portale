@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { MoreHorizontal, Pencil, RefreshCw, Send, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -30,6 +30,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import type { AccessStatus } from "@/lib/auth/access-status-types"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { useSendAccessInvite } from "../../_components/access/use-send-access-invite"
 import { softDeleteTeacher } from "../actions"
@@ -51,12 +53,12 @@ interface TeacherRowActionsProps {
 export function TeacherRowActions({ teacher, accessStatus }: TeacherRowActionsProps) {
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const { send, pendingId } = useSendAccessInvite("TEACHER")
 
   function handleDelete() {
     startTransition(async () => {
-      const result = await softDeleteTeacher(teacher.id)
+      const result = await callAction(() => softDeleteTeacher(teacher.id))
       if (result.ok) {
         toast.success("Insegnante eliminato")
         setDeleteOpen(false)

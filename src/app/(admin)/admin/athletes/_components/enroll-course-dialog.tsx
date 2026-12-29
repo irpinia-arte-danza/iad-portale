@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AlertTriangle, Loader2, Plus } from "lucide-react"
@@ -60,6 +60,9 @@ import {
 import { COURSE_TYPE_LABELS } from "@/lib/schemas/course"
 import { toDateOnly, todayDateOnly } from "@/lib/utils/date-only"
 import { formatDateShort, formatEuro, formatMeseIt } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
 
 import { createEnrollment } from "../enrollments-actions"
 
@@ -126,10 +129,11 @@ export function EnrollCourseDialog({
   trigger,
 }: EnrollCourseDialogProps) {
   const [open, setOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<EnrollmentCreateValues>({
     resolver: zodResolver(enrollmentCreateSchema),
+    shouldFocusError: false,
     defaultValues: {
       courseId: "",
       enrollmentDate: new Date(),
@@ -139,6 +143,7 @@ export function EnrollCourseDialog({
       firstMonthAmountCents: undefined,
     },
   })
+  const { formRef, onInvalid } = useFormErrorGuide(form.control)
   const watchedCourseId = useWatch({ control: form.control, name: "courseId" })
   const watchedDate = useWatch({ control: form.control, name: "enrollmentDate" })
   const watchedFeesFrom = useWatch({ control: form.control, name: "feesFrom" })
@@ -163,7 +168,7 @@ export function EnrollCourseDialog({
         }
       : { ...values, firstMonth: undefined, firstMonthAmountCents: undefined }
     startTransition(async () => {
-      const result = await createEnrollment(athleteId, payload)
+      const result = await callAction(() => createEnrollment(athleteId, payload))
       if (result.ok) {
         toast.success("Iscrizione creata")
         form.reset()
@@ -236,6 +241,20 @@ export function EnrollCourseDialog({
   const firstMonthKind: FirstMonthChoiceKind = showFirstMonthChoice
     ? (watchedFirstMonth ?? "FULL")
     : "FULL"
+
+  // Un campo che sparisce si azzera: con un'altra data o un altro corso la
+  // scelta sul primo mese può non servire più, e un «ridotto» senza importo
+  // rimasto nascosto bloccava «Iscrivi» senza dire perché
+  useEffect(() => {
+    if (showFirstMonthChoice) return
+    form.setValue("firstMonth", "FULL")
+    form.setValue("firstMonthAmountCents", undefined)
+    form.clearErrors(["firstMonth", "firstMonthAmountCents"])
+  }, [showFirstMonthChoice, form])
+  useEffect(() => {
+    if (!showFeesFrom) form.setValue("feesFrom", undefined)
+  }, [showFeesFrom, form])
+
   const today = todayDateOnly()
   const yearSlash = currentAcademicYear?.label.replace("-", "/") ?? ""
   const associationNotSet = preview?.association.kind === "not-set"
@@ -272,7 +291,12 @@ export function EnrollCourseDialog({
           </div>
         ) : (
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <form
+              ref={formRef}
+              onSubmit={form.handleSubmit(onSubmit, onInvalid)}
+              className="space-y-4"
+              noValidate
+            >
               <FormField
                 control={form.control}
                 name="courseId"
@@ -456,7 +480,13 @@ export function EnrollCourseDialog({
                               name={field.name}
                               value={option.value}
                               checked={(field.value ?? "FULL") === option.value}
-                              onChange={() => field.onChange(option.value)}
+                              onChange={() => {
+                                field.onChange(option.value)
+                                if (option.value !== "REDUCED") {
+                                  form.setValue("firstMonthAmountCents", undefined)
+                                  form.clearErrors("firstMonthAmountCents")
+                                }
+                              }}
                               className="size-4 accent-primary"
                             />
                             <span>

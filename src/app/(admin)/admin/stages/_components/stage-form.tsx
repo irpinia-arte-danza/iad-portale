@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -24,6 +23,8 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { createStage, updateStage } from "../actions"
 
@@ -48,7 +49,7 @@ export function StageForm({
   onSuccess,
 }: StageFormProps) {
   const router = useRouter()
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<StageCreateValues>({
     resolver: zodResolver(stageCreateSchema),
@@ -71,8 +72,8 @@ export function StageForm({
     startTransition(async () => {
       const result =
         mode === "edit" && stageId
-          ? await updateStage(stageId, values)
-          : await createStage(values)
+          ? await callAction(() => updateStage(stageId, values))
+          : await callAction(() => createStage(values))
 
       if (result.ok) {
         toast.success(mode === "edit" ? "Stage aggiornato" : "Stage creato")
@@ -82,6 +83,7 @@ export function StageForm({
           router.refresh()
         }
         onSuccess?.()
+        if (mode === "create") return "leaving"
       } else {
         toast.error(result.error)
       }

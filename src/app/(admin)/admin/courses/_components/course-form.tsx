@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -31,6 +30,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { createCourse, updateCourse } from "../actions"
 
@@ -55,7 +56,7 @@ export function CourseForm({
   teachers,
   onSuccess,
 }: CourseFormProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<CourseCreateValues>({
     resolver: zodResolver(courseCreateSchema),
@@ -79,8 +80,8 @@ export function CourseForm({
     startTransition(async () => {
       const result =
         mode === "create"
-          ? await createCourse(values)
-          : await updateCourse(courseId!, values)
+          ? await callAction(() => createCourse(values))
+          : await callAction(() => updateCourse(courseId!, values))
 
       if (result.ok) {
         toast.success(

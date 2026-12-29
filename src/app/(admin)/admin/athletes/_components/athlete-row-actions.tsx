@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { Pencil, Trash2, Wallet } from "lucide-react"
 import { toast } from "sonner"
 
@@ -26,6 +26,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { softDeleteAthlete } from "../actions"
 import { AthleteForm } from "./athlete-form"
@@ -63,11 +65,11 @@ export function AthleteRowActions({
 }: AthleteRowActionsProps) {
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   function handleDelete() {
     startTransition(async () => {
-      const result = await softDeleteAthlete(athlete.id)
+      const result = await callAction(() => softDeleteAthlete(athlete.id))
       if (result.ok) {
         toast.success("Allieva eliminata")
         setDeleteOpen(false)

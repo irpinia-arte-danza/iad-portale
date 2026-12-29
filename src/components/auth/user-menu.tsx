@@ -1,8 +1,8 @@
 "use client"
 
-import { useTransition } from "react"
 import { CircleUser, LogOut, Moon, Sun } from "lucide-react"
 import { useTheme } from "next-themes"
+import { toast } from "sonner"
 
 import { logout } from "@/app/(public)/login/actions"
 import { Button } from "@/components/ui/button"
@@ -16,13 +16,23 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 // Il menu utente in alto a destra, uguale nelle quattro aree (admin,
 // referente, genitori, insegnanti): tema Scuro/Chiaro ed Esci. È l'unico
 // posto dove si cambia il tema; le regole sono in src/lib/theme/theme-config.ts.
 export function UserMenu({ label }: { label?: string | null }) {
   const { theme, setTheme } = useTheme()
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
+
+  function onLogout() {
+    startTransition(async () => {
+      // Se riesce, la action rimanda al login: qui si torna solo se fallisce
+      const failure = await callAction(() => logout())
+      if (failure) toast.error(failure.error)
+    })
+  }
 
   return (
     <DropdownMenu>
@@ -64,7 +74,7 @@ export function UserMenu({ label }: { label?: string | null }) {
         <DropdownMenuItem
           className="min-h-11"
           disabled={isPending}
-          onSelect={() => startTransition(() => logout())}
+          onSelect={onLogout}
         >
           <LogOut className="size-4" />
           {isPending ? "Uscita..." : "Esci"}

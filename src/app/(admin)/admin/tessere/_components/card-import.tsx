@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, unstable_rethrow } from "next/navigation"
 import {
   AlertTriangle,
   CheckCircle2,
@@ -45,11 +45,11 @@ import { cn } from "@/lib/utils"
 import { formatDateShort } from "@/lib/utils/format"
 
 import { chunkFilesByBytes } from "@/lib/uploads/chunk-files"
-import { callUploadAction } from "@/lib/uploads/upload-call"
 import { UPLOAD_MAX_BYTES } from "@/lib/uploads/upload-limits"
 
 import { importCardFile, previewCardImport, type ParsedFile } from "../actions"
 import { logError } from "@/lib/logging/log-error"
+import { callAction } from "@/lib/actions/call-action"
 
 // I file letti in una chiamata: i PDF viaggiano interi, e il corpo della
 // server action ha un tetto (5 MB in next.config, 4,5 su Vercel). Gruppi da
@@ -162,7 +162,7 @@ export function CardImport({ entity }: Props) {
         formData.set("offset", String(start))
         for (const file of chunk) formData.append("files", file)
 
-        const result = await callUploadAction(() => previewCardImport(formData))
+        const result = await callAction(() => previewCardImport(formData))
         if (!result.ok) {
           toast.error(result.error)
           return
@@ -173,6 +173,7 @@ export function CardImport({ entity }: Props) {
       }
       setParsedFiles(collected)
     } catch (error) {
+      unstable_rethrow(error)
       logError("[tessere] lettura fallita", error)
       toast.error("Errore durante la lettura dei PDF")
     } finally {
@@ -200,7 +201,7 @@ export function CardImport({ entity }: Props) {
 
       // Un fallimento (rete, timeout) diventa il motivo della riga: il ciclo
       // va avanti e «Salvataggio» non resta acceso
-      const result = await callUploadAction(() => importCardFile(formData))
+      const result = await callAction(() => importCardFile(formData))
       outcomes[row.index] = result.ok
         ? { ok: true, message: "Salvata" }
         : { ok: false, message: result.error }

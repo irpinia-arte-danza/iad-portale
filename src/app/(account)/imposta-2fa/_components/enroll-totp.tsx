@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { logError } from "@/lib/logging/log-error"
+import { callAction, isConnectionFailure } from "@/lib/actions/call-action"
 
 import {
   completeSecondFactorEnrollment,
@@ -31,19 +31,17 @@ export function EnrollTotp() {
   const [busy, setBusy] = React.useState(false)
   const [saved, setSaved] = React.useState(false)
   const [copied, setCopied] = React.useState(false)
+  // La risposta si è persa: l'app può essere già collegata, ma i codici di
+  // recupero viaggiavano in quella risposta e non si possono rileggere
+  const [lost, setLost] = React.useState(false)
 
   React.useEffect(() => {
     let cancelled = false
-    startSecondFactorEnrollment()
-      .then((result) => {
-        if (cancelled) return
-        if (result.ok && result.data) setStep({ kind: "scan", ...result.data })
-        else setStep({ kind: "failed", message: result.ok ? "Riprova" : result.error })
-      })
-      .catch((error) => {
-        logError("[2fa] start enrollment", error)
-        if (!cancelled) setStep({ kind: "failed", message: "Non è stato possibile iniziare, riprova" })
-      })
+    void callAction(() => startSecondFactorEnrollment()).then((result) => {
+      if (cancelled) return
+      if (result.ok && result.data) setStep({ kind: "scan", ...result.data })
+      else setStep({ kind: "failed", message: result.ok ? "Riprova" : result.error })
+    })
     return () => {
       cancelled = true
     }
@@ -53,12 +51,16 @@ export function EnrollTotp() {
     e.preventDefault()
     if (step.kind !== "scan") return
     setBusy(true)
+    setLost(false)
     try {
-      const result = await completeSecondFactorEnrollment({ factorId: step.factorId, code })
+      const result = await callAction(() =>
+        completeSecondFactorEnrollment({ factorId: step.factorId, code }),
+      )
       if (result.ok && result.data) {
         setStep({ kind: "codes", recoveryCodes: result.data.recoveryCodes })
       } else {
         toast.error(result.ok ? "Riprova" : result.error)
+        setLost(isConnectionFailure(result))
         setCode("")
       }
     } finally {
@@ -139,6 +141,14 @@ export function EnrollTotp() {
             required
           />
         </div>
+
+        {lost ? (
+          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
+            La connessione è caduta mentre collegavamo l&apos;app. Ricarica la pagina: se ti chiede
+            già i sei numeri, l&apos;app è collegata ma non hai visto i codici di recupero. Entra e
+            ricollegala da Impostazioni: ne riceverai otto nuovi.
+          </p>
+        ) : null}
 
         <Button type="submit" className="w-full min-h-11" disabled={busy || code.length !== 6}>
           {busy ? (

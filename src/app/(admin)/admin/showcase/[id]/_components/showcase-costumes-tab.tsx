@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   AlertTriangle,
@@ -72,6 +72,8 @@ import type { CostumeWithAssignments, ShowcaseWithDetails } from "../../queries"
 
 
 import { formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 type Props = {
   showcaseId: string
   costumes: CostumeWithAssignments[]
@@ -88,7 +90,7 @@ export function ShowcaseCostumesTab({
   participations,
 }: Props) {
   const router = useRouter()
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<CostumeRow | null>(null)
   const [assignTarget, setAssignTarget] = useState<CostumeRow | null>(null)
@@ -106,7 +108,7 @@ export function ShowcaseCostumesTab({
   function onDeleteCostume(c: CostumeRow) {
     setBusyId(c.id)
     startTransition(async () => {
-      const res = await softDeleteCostume(c.id)
+      const res = await callAction(() => softDeleteCostume(c.id))
       setBusyId(null)
       if (!res.ok) {
         toast.error(res.error)
@@ -120,7 +122,7 @@ export function ShowcaseCostumesTab({
   function onUnassign(a: AssignmentRow) {
     setBusyId(a.id)
     startTransition(async () => {
-      const res = await unassignCostume(a.id)
+      const res = await callAction(() => unassignCostume(a.id))
       setBusyId(null)
       if (!res.ok) {
         toast.error(res.error)
@@ -415,14 +417,14 @@ function AssignmentRowView({
 }) {
   const [editingSize, setEditingSize] = useState(false)
   const [sizeValue, setSizeValue] = useState(assignment.size ?? "")
-  const [savingSize, startSaveSize] = useTransition()
+  const [savingSize, startSaveSize] = useActionPending()
 
   function saveSize() {
     startSaveSize(async () => {
-      const res = await updateAssignmentSize({
+      const res = await callAction(() => updateAssignmentSize({
         assignmentId: assignment.id,
         size: sizeValue,
-      })
+      }))
       if (!res.ok) {
         toast.error(res.error)
       } else {
@@ -564,16 +566,16 @@ function CostumeForm({
     defaultValues?.description ?? "",
   )
   const [costEur, setCostEur] = useState(defaultValues?.costEur ?? 0)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     startTransition(async () => {
       const res =
         mode === "create" && showcaseId
-          ? await createCostume({ showcaseId, name, description, costEur })
+          ? await callAction(() => createCostume({ showcaseId, name, description, costEur }))
           : costumeId
-            ? await updateCostume(costumeId, { name, description, costEur })
+            ? await callAction(() => updateCostume(costumeId, { name, description, costEur }))
             : { ok: false as const, error: "Modalità non valida" }
       if (!res.ok) {
         toast.error(res.error)
@@ -661,7 +663,7 @@ function AssignDialog({
 }) {
   const [participationId, setParticipationId] = useState("")
   const [size, setSize] = useState("")
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const assignedIds = useMemo(
     () => new Set(costume.assignments.map((a) => a.participation.id)),
@@ -681,11 +683,11 @@ function AssignDialog({
       return
     }
     startTransition(async () => {
-      const res = await assignCostume({
+      const res = await callAction(() => assignCostume({
         costumeId: costume.id,
         participationId,
         size,
-      })
+      }))
       if (!res.ok) {
         toast.error(res.error)
       } else {

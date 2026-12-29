@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { Download, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -10,6 +9,8 @@ import { PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
 import { generateCSV } from "@/lib/utils/csv"
 import { generateXLSX } from "@/lib/utils/excel"
 import { formatDateShort } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { fetchCorrispettivi } from "../actions"
 import type { CorrispettiviResult } from "../queries"
@@ -100,11 +101,11 @@ export function CorrispettiviExportButtons({
   method,
   hasData,
 }: CorrispettiviExportButtonsProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   function runExport(format: "csv" | "xlsx") {
     startTransition(async () => {
-      const action = await fetchCorrispettivi({ from, to, feeType, method })
+      const action = await callAction(() => fetchCorrispettivi({ from, to, feeType, method }))
       if (!action.ok || !action.data) {
         toast.error(action.ok ? "Nessun dato" : action.error)
         return

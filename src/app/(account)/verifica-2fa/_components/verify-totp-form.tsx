@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { touchMacHint } from "@/lib/auth/device-hint"
-import { logError } from "@/lib/logging/log-error"
 
 import { logout } from "@/app/(public)/login/actions"
+import { callAction } from "@/lib/actions/call-action"
 
 import { redeemRecoveryCode, verifySecondFactor, type SecondFactorResult } from "../actions"
 
@@ -32,6 +32,11 @@ export function VerifyTotpForm({ recoveryCodesLeft }: { recoveryCodesLeft: numbe
     setError(null)
   }
 
+  async function onLogout() {
+    const failure = await callAction(() => logout())
+    if (failure) setError(failure.error)
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
@@ -39,17 +44,14 @@ export function VerifyTotpForm({ recoveryCodesLeft }: { recoveryCodesLeft: numbe
     try {
       const result: SecondFactorResult =
         mode === "totp"
-          ? await verifySecondFactor({ code, touchMac: touchMacHint() })
-          : await redeemRecoveryCode({ code, touchMac: touchMacHint() })
+          ? await callAction(() => verifySecondFactor({ code, touchMac: touchMacHint() }))
+          : await callAction(() => redeemRecoveryCode({ code, touchMac: touchMacHint() }))
       if (!result.ok || !result.data) {
         setError(result.ok ? "Riprova" : result.error)
         setCode("")
         return
       }
       window.location.assign(result.data.next)
-    } catch (err) {
-      logError("[2fa] verify", err)
-      setError("Non è stato possibile controllare il codice, riprova")
     } finally {
       setBusy(false)
     }
@@ -127,7 +129,7 @@ export function VerifyTotpForm({ recoveryCodesLeft }: { recoveryCodesLeft: numbe
         <button
           type="button"
           className="min-h-11 text-muted-foreground underline-offset-4 hover:underline"
-          onClick={() => logout()}
+          onClick={onLogout}
         >
           Esci
         </button>

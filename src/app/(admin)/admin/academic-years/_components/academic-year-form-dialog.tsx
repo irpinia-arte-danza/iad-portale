@@ -30,6 +30,7 @@ import {
 } from "@/lib/schemas/academic-year"
 import { dateOnly } from "@/lib/utils/date-only"
 import { toDateInputValue } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
 
 import { createAcademicYear, updateAcademicYear } from "../actions"
 
@@ -90,8 +91,8 @@ export function AcademicYearFormDialog({
     setBusy(true)
     const result =
       mode === "create"
-        ? await createAcademicYear(values)
-        : await updateAcademicYear(yearId!, values)
+        ? await callAction(() => createAcademicYear(values))
+        : await callAction(() => updateAcademicYear(yearId!, values))
     if (result.ok) {
       toast.success(mode === "create" ? "Anno creato" : "Anno aggiornato")
       onOpenChange(false)

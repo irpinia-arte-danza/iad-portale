@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { DAY_OF_WEEK_LABELS } from "@/lib/schemas/course-schedule"
 import { formatDateShort } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
 
 import { deleteSchedule } from "../schedule-actions"
 import { ScheduleFormDialog } from "./schedule-form-dialog"
@@ -71,7 +72,7 @@ export function SchedulesSection({ courseId, schedules }: Props) {
   async function onConfirmDelete() {
     if (!deletingId) return
     setBusyDelete(true)
-    const result = await deleteSchedule(deletingId)
+    const result = await callAction(() => deleteSchedule(deletingId))
     if (result.ok) {
       toast.success("Orario eliminato")
       setDeletingId(null)

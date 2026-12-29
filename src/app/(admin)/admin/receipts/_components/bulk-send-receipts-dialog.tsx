@@ -1,6 +1,6 @@
 "use client"
 
-import { unstable_rethrow, useRouter } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { AlertTriangle, CheckCircle2, Loader2, Mail } from "lucide-react"
 
@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import type { SendReceiptEmailResult } from "@/lib/receipts/send-receipt-email"
+import { callAction } from "@/lib/actions/call-action"
 
 import { sendReceiptByEmail } from "../actions"
 
@@ -69,18 +69,9 @@ export function BulkSendReceiptsDialog({
       const target = targets[i]
       const startedAt = Date.now()
 
-      let result: SendReceiptEmailResult
-      try {
-        result = await sendReceiptByEmail(target.id, { skipRevalidate: true })
-      } catch (error) {
-        // Redirect di requireAdmin (sessione scaduta): lascia navigare
-        unstable_rethrow(error)
-        result = {
-          ok: false,
-          code: "SEND_FAILED",
-          error: "Errore di connessione durante l'invio",
-        }
-      }
+      const result = await callAction(() =>
+        sendReceiptByEmail(target.id, { skipRevalidate: true }),
+      )
 
       if (result.ok) sent += 1
       else failed.push({ label: target.label, error: result.error })
@@ -90,7 +81,11 @@ export function BulkSendReceiptsDialog({
       setFailures([...failed])
 
       // Quota finita o troppe richieste: non ha senso insistere sulle altre
-      if (!result.ok && (result.code === "QUOTA" || result.code === "RATE_LIMIT")) {
+      if (
+        !result.ok &&
+        "code" in result &&
+        (result.code === "QUOTA" || result.code === "RATE_LIMIT")
+      ) {
         setStopped({ message: result.error, notAttempted: targets.length - i - 1 })
         break
       }

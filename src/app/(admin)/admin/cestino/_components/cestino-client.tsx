@@ -46,6 +46,8 @@ import {
   normalizeCertType,
 } from "@/lib/schemas/medical-certificate"
 
+import { callAction } from "@/lib/actions/call-action"
+
 import {
   restoreAthlete,
   restoreCostume,
@@ -216,16 +218,16 @@ type ConfirmTarget = {
 }
 
 const RESTORE_FN = {
-  athlete: restoreAthlete,
-  parent: restoreParent,
-  teacher: restoreTeacher,
-  course: restoreCourse,
-  expense: restoreExpense,
-  cert: restoreMedicalCertificate,
-  card: restoreAffiliationCard,
-  enrollment: restoreEnrollment,
-  showcase: restoreShowcase,
-  costume: restoreCostume,
+  athlete: (id: string) => callAction(() => restoreAthlete(id)),
+  parent: (id: string) => callAction(() => restoreParent(id)),
+  teacher: (id: string) => callAction(() => restoreTeacher(id)),
+  course: (id: string) => callAction(() => restoreCourse(id)),
+  expense: (id: string) => callAction(() => restoreExpense(id)),
+  cert: (id: string) => callAction(() => restoreMedicalCertificate(id)),
+  card: (id: string) => callAction(() => restoreAffiliationCard(id)),
+  enrollment: (id: string) => callAction(() => restoreEnrollment(id)),
+  showcase: (id: string) => callAction(() => restoreShowcase(id)),
+  costume: (id: string) => callAction(() => restoreCostume(id)),
 } as const
 
 export function CestinoClient({

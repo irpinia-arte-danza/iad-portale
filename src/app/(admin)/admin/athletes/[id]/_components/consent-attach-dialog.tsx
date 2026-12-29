@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/sheet"
 import { UploadError } from "@/components/uploads/upload-error"
 import { useIsBelowLg } from "@/hooks/use-is-below-lg"
-import { callUploadAction } from "@/lib/uploads/upload-call"
+import { callAction } from "@/lib/actions/call-action"
 
 import { attachConsentFile } from "../consent-actions"
 import { useConsentFilePicker } from "./consent-file-picker"
@@ -78,7 +78,7 @@ function AttachDialogBody({ consentId, onClose, athleteId, candidates }: Props) 
     for (const id of selected) fd.append("consentIds", id)
     fd.append("file", picker.file)
     // Sempre un esito, anche se la action si rompe o non risponde
-    const result = await callUploadAction(() => attachConsentFile(athleteId, fd))
+    const result = await callAction(() => attachConsentFile(athleteId, fd))
     if (result.ok) {
       const n = result.data?.attached ?? 1
       toast.success(

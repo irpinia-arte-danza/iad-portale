@@ -16,7 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { logError } from "@/lib/logging/log-error"
+import { callAction } from "@/lib/actions/call-action"
 
 import { resetAdminSecondFactor } from "../actions"
 
@@ -30,16 +30,13 @@ export function ResetSecondFactorButton({ userId, name }: { userId: string; name
   async function onConfirm() {
     setBusy(true)
     try {
-      const result = await resetAdminSecondFactor(userId)
+      const result = await callAction(() => resetAdminSecondFactor(userId))
       if (result.ok) {
         toast.success(`Secondo fattore azzerato: ${name} lo ricollegherà al prossimo accesso`)
         setOpen(false)
       } else {
         toast.error(result.error)
       }
-    } catch (error) {
-      logError("[settings] reset second factor", error)
-      toast.error("Non è stato possibile azzerare il secondo fattore, riprova")
     } finally {
       setBusy(false)
     }

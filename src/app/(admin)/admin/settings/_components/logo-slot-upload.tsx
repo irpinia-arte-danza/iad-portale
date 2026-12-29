@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, useTransition } from "react"
+import { useRef, useState } from "react"
 import Image from "next/image"
 import { Loader2, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
@@ -18,12 +18,13 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
-import { callUploadAction } from "@/lib/uploads/upload-call"
 import { BRAND_LOGO_MAX_BYTES, uploadSizeError } from "@/lib/uploads/upload-limits"
 
 import { deleteLogo, uploadLogo } from "../actions"
 
 import type { BrandLogoSlot } from "@/lib/supabase/storage-brand"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 interface LogoSlotUploadProps {
   slot: BrandLogoSlot
@@ -43,7 +44,7 @@ export function LogoSlotUpload({
   previewClassName,
 }: LogoSlotUploadProps) {
   const [url, setUrl] = useState<string | null>(initialUrl)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const inputRef = useRef<HTMLInputElement>(null)
 
   function openPicker() {
@@ -66,7 +67,7 @@ export function LogoSlotUpload({
     startTransition(async () => {
       // Un errore lanciato dentro la transizione finirebbe nella pagina di
       // errore: qui diventa un toast
-      const res = await callUploadAction(() => uploadLogo(slot, formData))
+      const res = await callAction(() => uploadLogo(slot, formData))
       if (res.ok) {
         setUrl(res.data?.publicUrl ?? null)
         toast.success("Logo caricato")
@@ -78,7 +79,7 @@ export function LogoSlotUpload({
 
   function onConfirmDelete() {
     startTransition(async () => {
-      const res = await deleteLogo(slot)
+      const res = await callAction(() => deleteLogo(slot))
       if (res.ok) {
         setUrl(null)
         toast.success("Logo rimosso")

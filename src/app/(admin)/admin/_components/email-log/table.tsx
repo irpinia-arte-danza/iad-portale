@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import {
   Clock,
   Eye,
@@ -46,6 +46,8 @@ import {
 import { EmailStatus } from "@prisma/client"
 
 import { isPersonalLinkMilestone } from "@/lib/auth/access-status-types"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { resendFromLog } from "./actions"
 import { EmailLogPreviewDialog } from "./preview-dialog"
@@ -96,12 +98,12 @@ export function EmailLogTable({ title, description, logs }: Props) {
   const [previewLog, setPreviewLog] = useState<EmailLogRow | null>(null)
   const [technicalLog, setTechnicalLog] = useState<EmailLogRow | null>(null)
   const [resendingId, setResendingId] = useState<string | null>(null)
-  const [, startResend] = useTransition()
+  const [, startResend] = useActionPending()
 
   function handleResend(log: EmailLogRow) {
     setResendingId(log.id)
     startResend(async () => {
-      const res = await resendFromLog(log.id)
+      const res = await callAction(() => resendFromLog(log.id))
       setResendingId(null)
       if (res.ok) {
         toast.success("Email reinviata")

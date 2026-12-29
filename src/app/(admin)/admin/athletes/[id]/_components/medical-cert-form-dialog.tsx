@@ -49,9 +49,10 @@ import {
 import { useIsBelowLg } from "@/hooks/use-is-below-lg"
 import { prepareCertificateFile } from "@/lib/medical-certificates/photo-resize"
 import { MEDICAL_CERT_MAX_BYTES } from "@/lib/medical-certificates/file-rules"
-import { callUploadAction } from "@/lib/uploads/upload-call"
 import { uploadSizeError } from "@/lib/uploads/upload-limits"
 import { toDateInputValue } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import type { ActionResult } from "@/lib/schemas/common"
 
 import {
   createMedicalCertificate,
@@ -187,7 +188,7 @@ export function MedicalCertFormDialog({
 
     // Sempre un esito, anche se la action si rompe o non risponde: mai la
     // rotella che gira per sempre
-    const result = await callUploadAction<unknown>(() =>
+    const result = await callAction<ActionResult<unknown>>(() =>
       mode === "create"
         ? createMedicalCertificate(athleteId, fd)
         : updateMedicalCertificate(certId!, fd),

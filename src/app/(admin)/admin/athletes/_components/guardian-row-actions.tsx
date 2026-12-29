@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { MoreHorizontal, Pencil, Unlink } from "lucide-react"
 import { toast } from "sonner"
@@ -23,6 +23,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import type { AthleteParentRelation } from "../queries"
 import { unlinkGuardian } from "../guardians-actions"
@@ -51,11 +53,11 @@ export function GuardianRowActions({
   const router = useRouter()
   const [editOpen, setEditOpen] = useState(false)
   const [unlinkOpen, setUnlinkOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   function handleUnlink() {
     startTransition(async () => {
-      const result = await unlinkGuardian(athleteParent.id)
+      const result = await callAction(() => unlinkGuardian(athleteParent.id))
       if (result.ok) {
         toast.success("Genitore scollegato")
         setUnlinkOpen(false)

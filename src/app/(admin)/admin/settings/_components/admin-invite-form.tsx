@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2, UserPlus } from "lucide-react"
@@ -20,11 +19,13 @@ import {
   adminInviteSchema,
   type AdminInviteValues,
 } from "@/lib/schemas/admin-settings"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { inviteAdmin } from "../actions"
 
 export function AdminInviteForm() {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<AdminInviteValues>({
     resolver: zodResolver(adminInviteSchema),
@@ -33,7 +34,7 @@ export function AdminInviteForm() {
 
   function onSubmit(values: AdminInviteValues) {
     startTransition(async () => {
-      const res = await inviteAdmin(values)
+      const res = await callAction(() => inviteAdmin(values))
       if (res.ok) {
         toast.success(`Invito inviato a ${res.data?.email}`)
         form.reset({ email: "", firstName: "", lastName: "" })

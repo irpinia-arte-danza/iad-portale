@@ -17,9 +17,9 @@ import {
 } from "@/components/ui/card"
 import { countryName, formatAccessMoment } from "@/lib/auth/access-format"
 import type { AdminLoginRow, KnownDevice, PreviousLogin } from "@/lib/auth/admin-logins"
-import { logError } from "@/lib/logging/log-error"
 import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/actions/call-action"
 
 import { forgetDevice } from "../actions"
 
@@ -170,16 +170,13 @@ function DeviceRow({ device, isCurrent }: { device: KnownDevice; isCurrent: bool
   async function onForget() {
     setBusy(true)
     try {
-      const result = await forgetDevice(device.id)
+      const result = await callAction(() => forgetDevice(device.id))
       if (result.ok) {
         toast.success(`${device.label}: al prossimo accesso sarà un dispositivo nuovo`)
         router.refresh()
       } else {
         toast.error(result.error)
       }
-    } catch (error) {
-      logError("[settings] forget device", error)
-      toast.error("Non è stato possibile dimenticare il dispositivo, riprova")
     } finally {
       setBusy(false)
     }

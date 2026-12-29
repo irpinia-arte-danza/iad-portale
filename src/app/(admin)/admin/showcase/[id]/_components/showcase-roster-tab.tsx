@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import {
@@ -50,6 +50,8 @@ import {
 import type { ShowcaseWithDetails } from "../../queries"
 
 import { formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
   day: "2-digit",
   month: "2-digit",
@@ -77,7 +79,7 @@ export function ShowcaseRosterTab({
   enrollableAthletes,
 }: Props) {
   const router = useRouter()
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [filter, setFilter] = useState("")
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -128,10 +130,10 @@ export function ShowcaseRosterTab({
       return
     }
     startTransition(async () => {
-      const res = await createParticipationsBulk({
+      const res = await callAction(() => createParticipationsBulk({
         showcaseId: showcase.id,
         athleteIds: Array.from(selected),
-      })
+      }))
       if (!res.ok) {
         toast.error(res.error)
         return
@@ -152,10 +154,10 @@ export function ShowcaseRosterTab({
     const targetId = confirmTarget.id
     setBusyParticipationId(targetId)
     startTransition(async () => {
-      const res = await confirmParticipation({
+      const res = await callAction(() => confirmParticipation({
         participationId: targetId,
         paymentMode,
-      })
+      }))
       setBusyParticipationId(null)
       if (!res.ok) {
         toast.error(res.error)
@@ -176,7 +178,7 @@ export function ShowcaseRosterTab({
       return
     setBusyParticipationId(participationId)
     startTransition(async () => {
-      const res = await unconfirmParticipation(participationId)
+      const res = await callAction(() => unconfirmParticipation(participationId))
       setBusyParticipationId(null)
       if (!res.ok) {
         toast.error(res.error)
@@ -191,7 +193,7 @@ export function ShowcaseRosterTab({
     if (!confirm("Rimuovere la partecipazione?")) return
     setBusyParticipationId(participationId)
     startTransition(async () => {
-      const res = await deleteParticipation(participationId)
+      const res = await callAction(() => deleteParticipation(participationId))
       setBusyParticipationId(null)
       if (!res.ok) {
         toast.error(res.error)
@@ -474,10 +476,10 @@ function ParticipationRowCmp({
 
   async function saveChoreo() {
     setSavingChoreo(true)
-    const res = await updateChoreography({
+    const res = await callAction(() => updateChoreography({
       participationId: p.id,
       choreography: choreoValue.trim() || "",
-    })
+    }))
     setSavingChoreo(false)
     if (!res.ok) {
       toast.error(res.error)

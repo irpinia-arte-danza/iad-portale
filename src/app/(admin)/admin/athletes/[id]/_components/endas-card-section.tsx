@@ -30,7 +30,6 @@ import {
   compareCurrentFirst,
 } from "@/lib/affiliations/card-status"
 import { CARD_FILE_ACCEPT, cardFileError } from "@/lib/affiliations/file-rules"
-import { callUploadAction } from "@/lib/uploads/upload-call"
 import { formatDateShort } from "@/lib/utils/format"
 
 import {
@@ -38,7 +37,7 @@ import {
   refreshCardSignedUrl,
   softDeleteCard,
 } from "../../../tessere/actions"
-import { logError } from "@/lib/logging/log-error"
+import { callAction } from "@/lib/actions/call-action"
 
 export type AthleteCardItem = {
   id: string
@@ -92,7 +91,7 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
       formData.set("file", file)
       formData.set("athleteId", athleteId)
       // Sempre un esito, anche se la action si rompe o non risponde
-      const result = await callUploadAction(() => importCardFile(formData))
+      const result = await callAction(() => importCardFile(formData))
       if (result.ok) {
         toast.success(`Tessera n. ${result.data?.cardNumber} caricata`)
         router.refresh()
@@ -110,16 +109,13 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
   async function onDownload(cardId: string) {
     setDownloadingId(cardId)
     try {
-      const result = await refreshCardSignedUrl(cardId)
+      const result = await callAction(() => refreshCardSignedUrl(cardId))
       const target = result.ok ? result.data?.signedUrl : null
       if (!target) {
         toast.error(result.ok ? "Link non disponibile" : result.error)
         return
       }
       window.open(target, "_blank", "noopener,noreferrer")
-    } catch (error) {
-      logError("[tessera] download error", error)
-      toast.error("Errore durante il download")
     } finally {
       setDownloadingId(null)
     }
@@ -128,7 +124,7 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
   async function onConfirmDelete() {
     if (!deletingId) return
     setBusy(true)
-    const result = await softDeleteCard(deletingId)
+    const result = await callAction(() => softDeleteCard(deletingId))
     if (result.ok) {
       toast.success("Tessera spostata nel cestino")
       setDeletingId(null)

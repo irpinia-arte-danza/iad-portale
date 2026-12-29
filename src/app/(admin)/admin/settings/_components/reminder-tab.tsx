@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState, useTransition } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
@@ -45,7 +45,8 @@ import {
 } from "../reminder-actions"
 
 import { StickySaveBar } from "./sticky-save-bar"
-import { logError } from "@/lib/logging/log-error"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 interface ReminderTabProps {
   initial: ReminderConfigValues
@@ -58,9 +59,9 @@ export function ReminderTab({
   initialPreview,
   onDirtyChange,
 }: ReminderTabProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const [preview, setPreview] = useState<CronPreview>(initialPreview)
-  const [refreshing, startRefresh] = useTransition()
+  const [refreshing, startRefresh] = useActionPending()
 
   const form = useForm<ReminderConfigValues>({
     resolver: zodResolver(reminderConfigSchema),
@@ -78,7 +79,7 @@ export function ReminderTab({
 
   function onSubmit(values: ReminderConfigValues) {
     startTransition(async () => {
-      const res = await updateReminderConfig(values)
+      const res = await callAction(() => updateReminderConfig(values))
       if (res.ok) {
         toast.success("Promemoria aggiornati")
         form.reset(values)
@@ -95,15 +96,14 @@ export function ReminderTab({
 
   const refresh = useCallback(() => {
     startRefresh(async () => {
-      try {
-        const next = await previewCronReminders()
-        setPreview(next)
-      } catch (err) {
-        logError("[reminder tab] preview failed", err)
-        toast.error("Impossibile aggiornare l'anteprima")
-      }
+      const next = await callAction(async () => ({
+        ok: true as const,
+        preview: await previewCronReminders(),
+      }))
+      if (next.ok) setPreview(next.preview)
+      else toast.error(next.error)
     })
-  }, [])
+  }, [startRefresh])
 
   return (
     <Form {...form}>

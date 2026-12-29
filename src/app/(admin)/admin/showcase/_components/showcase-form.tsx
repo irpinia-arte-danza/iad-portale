@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -25,6 +24,8 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending, type StartAction } from "@/lib/actions/use-action-pending"
 
 import { createShowcase, updateShowcase } from "../actions"
 
@@ -55,7 +56,7 @@ function toDateInputValue(date: Date): string {
 
 export function ShowcaseForm(props: ShowcaseFormProps) {
   const router = useRouter()
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   if (props.mode === "create") {
     return (
@@ -88,7 +89,7 @@ type CreateInnerProps = {
   onSuccess?: () => void
   router: ReturnType<typeof useRouter>
   isPending: boolean
-  startTransition: React.TransitionStartFunction
+  startTransition: StartAction
 }
 
 function ShowcaseFormCreate({
@@ -118,13 +119,14 @@ function ShowcaseFormCreate({
 
   function onSubmit(values: ShowcaseCreateValues) {
     startTransition(async () => {
-      const result = await createShowcase(values)
+      const result = await callAction(() => createShowcase(values))
       if (result.ok) {
         toast.success("Saggio creato")
         if ("data" in result && result.data) {
           router.push(`/admin/showcase/${result.data.id}`)
         }
         onSuccess?.()
+        return "leaving"
       } else {
         toast.error(result.error)
       }
@@ -165,7 +167,7 @@ type EditInnerProps = {
   onSuccess?: () => void
   router: ReturnType<typeof useRouter>
   isPending: boolean
-  startTransition: React.TransitionStartFunction
+  startTransition: StartAction
 }
 
 function ShowcaseFormEdit({
@@ -183,7 +185,7 @@ function ShowcaseFormEdit({
 
   function onSubmit(values: ShowcaseUpdateValues) {
     startTransition(async () => {
-      const result = await updateShowcase(showcaseId, values)
+      const result = await callAction(() => updateShowcase(showcaseId, values))
       if (result.ok) {
         toast.success("Saggio aggiornato")
         router.refresh()

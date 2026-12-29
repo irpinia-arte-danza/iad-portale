@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
 
 import {
   cancelEnrollment,
@@ -47,7 +48,7 @@ export function CancelEnrollmentDialog({
 
   async function onConfirm() {
     setBusy(true)
-    const result = await cancelEnrollment(enrollment.id)
+    const result = await callAction(() => cancelEnrollment(enrollment.id))
     if (result.ok) {
       const rate = result.data?.removedSchedules ?? 0
       toast.success("Iscrizione annullata", {

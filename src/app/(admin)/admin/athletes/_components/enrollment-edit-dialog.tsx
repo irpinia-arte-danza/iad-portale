@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -28,6 +27,8 @@ import {
   enrollmentUpdateSchema,
   type EnrollmentUpdateValues,
 } from "@/lib/schemas/enrollment"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { updateEnrollment } from "../enrollments-actions"
 
@@ -48,7 +49,7 @@ export function EnrollmentEditDialog({
   enrollment,
   onSuccess,
 }: EnrollmentEditDialogProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const form = useForm<EnrollmentUpdateValues>({
     resolver: zodResolver(enrollmentUpdateSchema),
@@ -59,7 +60,7 @@ export function EnrollmentEditDialog({
 
   function onSubmit(values: EnrollmentUpdateValues) {
     startTransition(async () => {
-      const result = await updateEnrollment(enrollment.id, values)
+      const result = await callAction(() => updateEnrollment(enrollment.id, values))
       if (result.ok) {
         toast.success("Note aggiornate")
         onOpenChange(false)

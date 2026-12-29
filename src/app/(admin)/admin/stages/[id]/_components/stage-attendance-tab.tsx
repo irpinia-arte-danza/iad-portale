@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Check, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/select"
 
 import { STAGE_ATTENDANCE_LABELS } from "@/lib/schemas/stage"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 import { markAttendance } from "../../actions"
 import type { StageWithDetails } from "../../queries"
 
@@ -36,7 +38,7 @@ type Props = {
 
 export function StageAttendanceTab({ stage }: Props) {
   const router = useRouter()
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
 
   const initial = useMemo(
     () =>
@@ -83,7 +85,7 @@ export function StageAttendanceTab({ stage }: Props) {
       status,
     }))
     startTransition(async () => {
-      const res = await markAttendance({ stageId: stage.id, marks: payload })
+      const res = await callAction(() => markAttendance({ stageId: stage.id, marks: payload }))
       if (!res.ok) {
         toast.error(res.error)
         return

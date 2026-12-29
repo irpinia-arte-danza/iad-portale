@@ -1,6 +1,5 @@
 "use client"
 
-import { useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { AlertTriangle, Loader2 } from "lucide-react"
 import { toast } from "sonner"
@@ -20,6 +19,8 @@ import { deleteExpense } from "../actions"
 import type { ExpenseListItem } from "../queries"
 
 import { formatEuro } from "@/lib/utils/format"
+import { callAction } from "@/lib/actions/call-action"
+import { useActionPending } from "@/lib/actions/use-action-pending"
 interface ExpenseDeleteDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -40,12 +41,12 @@ export function ExpenseDeleteDialog({
   expense,
   onSuccess,
 }: ExpenseDeleteDialogProps) {
-  const [isPending, startTransition] = useTransition()
+  const [isPending, startTransition] = useActionPending()
   const router = useRouter()
 
   function handleDelete() {
     startTransition(async () => {
-      const result = await deleteExpense(expense.id)
+      const result = await callAction(() => deleteExpense(expense.id))
       if (result.ok) {
         toast.success("Spesa spostata nel cestino")
         onOpenChange(false)

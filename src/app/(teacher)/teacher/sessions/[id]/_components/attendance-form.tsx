@@ -9,8 +9,8 @@ import type { AttendanceStatus } from "@prisma/client"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { logError } from "@/lib/logging/log-error"
 import { cn } from "@/lib/utils"
+import { callAction } from "@/lib/actions/call-action"
 
 import { saveAttendance } from "../../../_actions/sessions"
 
@@ -89,7 +89,7 @@ export function AttendanceForm({
   async function onSave() {
     setBusy(true)
     try {
-      const result = await saveAttendance({
+      const result = await callAction(() => saveAttendance({
         lessonId,
         items: items.map((i) => ({
           athleteId: i.athleteId,
@@ -97,7 +97,7 @@ export function AttendanceForm({
           // Le note scritte in passato non si perdono
           notes: i.currentNotes,
         })),
-      })
+      }))
       if (!result.ok) {
         toast.error(result.error)
         return
@@ -106,9 +106,6 @@ export function AttendanceForm({
         `Presenze salvate: ${presentCount} ${presentCount === 1 ? "presente" : "presenti"} su ${items.length}`,
       )
       router.refresh()
-    } catch (error) {
-      logError("[attendance form] save error", error)
-      toast.error("Non è stato possibile salvare le presenze, riprova")
     } finally {
       setBusy(false)
     }
