@@ -4,7 +4,7 @@ import { applyFirstMonthChoice, type FirstMonthChoice } from "@/lib/fees/first-m
 import { monthlyDueDates } from "@/lib/fees/monthly-due-dates"
 
 // Rate mensili di una nuova iscrizione: una per mese, dal mese di iscrizione
-// a giugno, a importo pieno. Regole delle date in
+// (o da quello di «Contributo da») a giugno, a importo pieno. Regole delle date in
 // src/lib/fees/monthly-due-dates.ts. Per chi si iscrive dopo il 15 la prima
 // può essere ridotta o non dovuta (firstMonth, src/lib/fees/first-month.ts).
 export async function generateMonthlySchedulesForEnrollment(
@@ -12,6 +12,7 @@ export async function generateMonthlySchedulesForEnrollment(
   enrollmentId: string,
   createdBy: string | null,
   firstMonth?: FirstMonthChoice | null,
+  feesFrom?: string | null,
 ): Promise<number> {
   const enrollment = await tx.courseEnrollment.findUnique({
     where: { id: enrollmentId },
@@ -36,6 +37,7 @@ export async function generateMonthlySchedulesForEnrollment(
   const { academicYear, course } = enrollment
   const dueDates = monthlyDueDates({
     enrollmentDate: enrollment.enrollmentDate,
+    feesFrom,
     academicYearStart: academicYear.startDate,
     academicYearLabel: academicYear.label,
     renewalDay: academicYear.monthlyRenewalDay,

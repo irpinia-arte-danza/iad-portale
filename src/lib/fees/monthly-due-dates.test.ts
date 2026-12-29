@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { dateOnly } from "@/lib/utils/date-only"
 
-import { academicYearEndYear, monthlyDueDates } from "./monthly-due-dates"
+import { academicYearDueDates, academicYearEndYear, monthKey, monthlyDueDates } from "./monthly-due-dates"
 
 const year2026 = {
   academicYearStart: dateOnly(2026, 8, 1),
@@ -71,6 +71,32 @@ describe("monthlyDueDates", () => {
     expect(
       monthlyDueDates({ ...year2026, academicYearLabel: "2026", enrollmentDate: dateOnly(2026, 8, 15) }),
     ).toEqual([])
+  })
+})
+
+describe("«Contributo da»", () => {
+  it("iscritta il 29/12, contributo da novembre: 8 rate da novembre a giugno", () => {
+    const dates = iso(
+      monthlyDueDates({ ...year2026, enrollmentDate: dateOnly(2026, 11, 29), feesFrom: "2026-11" }),
+    )
+    expect(dates).toHaveLength(8)
+    expect(dates[0]).toBe("2026-11-10")
+    expect(dates[7]).toBe("2027-06-10")
+  })
+
+  it("anche un mese dopo l'iscrizione, a cavallo d'anno", () => {
+    const dates = iso(
+      monthlyDueDates({ ...year2026, enrollmentDate: dateOnly(2026, 11, 29), feesFrom: "2027-01" }),
+    )
+    expect(dates[0]).toBe("2027-01-10")
+    expect(dates).toHaveLength(6)
+  })
+
+  it("i mesi tra cui scegliere vanno da settembre a giugno", () => {
+    const keys = academicYearDueDates(year2026).map(monthKey)
+    expect(keys).toHaveLength(10)
+    expect(keys[0]).toBe("2026-09")
+    expect(keys[9]).toBe("2027-06")
   })
 })
 

@@ -29,6 +29,7 @@ import {
 import { toDateOnly } from "@/lib/utils/date-only"
 import { formatEuro } from "@/lib/utils/format"
 import type { FirstMonthChoice } from "@/lib/fees/first-month"
+import { academicYearDueDates, monthKey } from "@/lib/fees/monthly-due-dates"
 
 import { generateMonthlySchedulesForEnrollment } from "./schedule-generator"
 import { logError } from "@/lib/logging/log-error"
@@ -71,10 +72,31 @@ export async function createEnrollment(
 
   const currentAY = await prisma.academicYear.findFirst({
     where: { isCurrent: true },
-    select: { id: true, label: true, associationFeeCents: true },
+    select: {
+      id: true,
+      label: true,
+      associationFeeCents: true,
+      startDate: true,
+      monthlyRenewalDay: true,
+    },
   })
   if (!currentAY) {
     return { ok: false, error: "Nessun anno accademico corrente configurato" }
+  }
+
+  const { feesFrom } = parsed.data
+  if (
+    feesFrom &&
+    !academicYearDueDates({
+      academicYearStart: currentAY.startDate,
+      academicYearLabel: currentAY.label,
+      renewalDay: currentAY.monthlyRenewalDay,
+    }).some((d) => monthKey(d) === feesFrom)
+  ) {
+    return {
+      ok: false,
+      error: `Il mese del primo contributo è fuori dall'anno accademico ${currentAY.label}`,
+    }
   }
 
   const course = await prisma.course.findFirst({
@@ -150,7 +172,26 @@ export async function createEnrollment(
         enrollment.id,
         adminUserId,
         firstMonthChoice,
+        feesFrom,
       )
+
+      // Prima rata in un mese diverso da quello di iscrizione: resta scritto
+      // chi l'ha deciso, perché dalle sole rate non si capisce
+      if (feesFrom && feesFrom !== monthKey(enrollment.enrollmentDate)) {
+        await tx.auditLog.create({
+          data: {
+            userId: adminUserId,
+            action: AuditAction.CREATE,
+            entityType: "CourseEnrollment",
+            entityId: enrollment.id,
+            changes: {
+              course: course.name,
+              enrollmentDate: enrollment.enrollmentDate.toISOString().slice(0, 10),
+              feesFrom,
+            },
+          },
+        })
+      }
 
       // Rata del primo mese ridotta o non dovuta: resta scritto chi e perché,
       // come per «Non dovuta» dalla scheda
