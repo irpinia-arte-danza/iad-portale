@@ -13,9 +13,10 @@ import type { LoginAnomaly } from "./login-anomaly"
 // ─────────────────────────────────────────────────────────────────────────
 // Gli avvisi di sicurezza agli admin.
 //
-// Partono da soli, a ENTRAMBI gli admin, e solo per quattro cose: accesso
+// Partono da soli, a ENTRAMBI gli admin, e solo per cinque cose: accesso
 // riuscito da un dispositivo nuovo, accesso riuscito da fuori Italia, cinque
-// tentativi falliti in dieci minuti, azzeramento del secondo fattore. È la
+// tentativi falliti in dieci minuti, azzeramento del secondo fattore,
+// collegamento di una nuova app del secondo fattore. È la
 // stessa eccezione dell'avviso «password cambiata» (#53): avvisi a chi
 // amministra, non comunicazioni alle famiglie (CLAUDE.md, «Flussi email»).
 // Testo fisso nel codice. Si mandano con after(): se Resend è giù, il login
@@ -39,11 +40,21 @@ export type SecurityNotice =
       country: string | null
       device: string
     }
+  | {
+      kind: "mfa-enrolled"
+      userId: string
+      // true = al posto di un'app già collegata
+      replaced: boolean
+      at: Date
+      country: string | null
+      device: string
+    }
   | { kind: "mfa-reset"; byUserId: string; targetUserId: string; at: Date }
 
 export const SECURITY_MILESTONE: Record<SecurityNotice["kind"], string> = {
   login: "SECURITY_LOGIN",
   failures: "SECURITY_LOGIN_FAILURES",
+  "mfa-enrolled": "SECURITY_MFA_ENROLLED",
   "mfa-reset": "SECURITY_MFA_RESET",
 }
 
@@ -99,6 +110,18 @@ export function composeSecurityNotice(
       lines: [
         `Sull'account amministratore di ${who} ci sono stati ${notice.count} tentativi di accesso falliti in dieci minuti, l'ultimo ${when}, da ${notice.device}, ${countryName(notice.country)}.`,
         "L'accesso con quell'email è bloccato per 15 minuti.",
+      ],
+    }
+  }
+
+  if (notice.kind === "mfa-enrolled") {
+    return {
+      subject: `Secondo fattore collegato per ${first}`,
+      lines: [
+        `All'account amministratore di ${who} è stata collegata un'app per il secondo fattore: ${when}, da ${notice.device}, ${countryName(notice.country)}.`,
+        notice.replaced
+          ? "L'app collegata prima e i vecchi codici di recupero non valgono più."
+          : "Da ora per entrare con quell'account servono anche i sei numeri di quell'app.",
       ],
     }
   }

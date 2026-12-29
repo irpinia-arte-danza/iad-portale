@@ -62,7 +62,7 @@ export async function clientIp(): Promise<string> {
   return first || h.get("x-real-ip")?.trim() || "unknown"
 }
 
-type AttemptKey = { kind: LoginAttemptKind; email: string | null; ip: string }
+export type AttemptKey = { kind: LoginAttemptKind; email: string | null; ip: string }
 
 // Fino a quando rifiutare, per email o per IP (vale il peggiore)
 export async function attemptsBlockedUntil(

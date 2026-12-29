@@ -11,6 +11,9 @@ import {
 import { PrivacyLink } from "@/components/privacy-link"
 import { NO_ACCESS_ROUTE } from "@/lib/auth/account-state"
 import { getCurrentAccount } from "@/lib/auth/current-account"
+import { adminSecondFactor } from "@/lib/auth/mfa"
+import { MFA_VERIFY_FOR_PASSWORD_PATH } from "@/lib/auth/mfa-gate"
+import { createClient } from "@/lib/supabase/server"
 
 import { currentPasswordRequired } from "./actions"
 import { SetPasswordForm } from "./_components/set-password-form"
@@ -33,6 +36,13 @@ export default async function SetPasswordPage({ searchParams }: PageProps) {
   const account = await getCurrentAccount()
   if (account.state === "anonymous") redirect("/login")
   if (account.state === "blocked") redirect(NO_ACCESS_ROUTE)
+
+  // Il secondo fattore di un admin si chiede prima del modulo: chiederlo dopo
+  // il salvataggio voleva dire perdere la password appena scritta
+  if (account.role === UserRole.ADMIN) {
+    const secondFactor = await adminSecondFactor(await createClient(), account.userId)
+    if (secondFactor.due) redirect(MFA_VERIFY_FOR_PASSWORD_PATH)
+  }
 
   const { tipo } = await searchParams
   const isWelcome = tipo === "benvenuto"

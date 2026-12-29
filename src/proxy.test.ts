@@ -12,10 +12,13 @@ const state = {
   claims: null as unknown,
   role: "PARENT" as string,
   aal: "aal1" as "aal1" | "aal2",
+  outage: false,
+  dbDown: false,
 }
 
 vi.mock("@/lib/supabase/middleware", () => ({
   updateSession: async () => ({
+    outage: state.outage,
     supabaseResponse: NextResponse.next(),
     user: state.user,
     level: { aal: state.aal, sessionId: "s1" },
@@ -24,14 +27,17 @@ vi.mock("@/lib/supabase/middleware", () => ({
 }))
 vi.mock("@/lib/auth/account-state", () => ({
   NO_ACCESS_ROUTE: "/auth/no-access",
-  resolveAccountState: async (userId: string) => ({
-    state: "ok",
-    userId,
-    role: state.role,
-    parentId: null,
-    teacherId: null,
-    athleteId: null,
-  }),
+  resolveAccountState: async (userId: string) => {
+    if (state.dbDown) throw new Error("Can't reach database server")
+    return {
+      state: "ok",
+      userId,
+      role: state.role,
+      parentId: null,
+      teacherId: null,
+      athleteId: null,
+    }
+  },
 }))
 vi.mock("@/lib/auth/mfa", () => ({ recoveryPassIsValid: () => false }))
 
@@ -92,5 +98,39 @@ describe("proxy: password non ancora scelta", () => {
   it("anonimo: login come prima", async () => {
     state.user = null
     expect(await go("/parent/dashboard")).toBe("/login")
+  })
+})
+
+describe("proxy: database o Supabase non rispondono", () => {
+  beforeEach(() => {
+    state.user = { id: "u1", app_metadata: { password_set: true } }
+    state.claims = { amr: [{ method: "password", timestamp: now }] }
+    state.aal = "aal2"
+    state.outage = false
+    state.dbDown = false
+  })
+
+  async function page(path: string) {
+    const response = await proxy(new NextRequest(`https://area.test${path}`))
+    return { status: response.status, body: await response.text(), next: response.headers.get("x-middleware-next") }
+  }
+
+  it.each(AREAS)("database giù su %s: pagina in italiano, nessun accesso", async (path, role) => {
+    state.role = role
+    state.dbDown = true
+    const result = await page(path)
+    expect(result.status).toBe(503)
+    expect(result.next).toBeNull()
+    expect(result.body).toContain("Portale momentaneamente non raggiungibile, riprova fra qualche minuto")
+    expect(result.body).not.toContain("database")
+  })
+
+  it("Supabase giù: user null non è un utente uscito, niente rimando al login", async () => {
+    state.user = null
+    state.outage = true
+    expect((await page("/parent/dashboard")).status).toBe(503)
+    expect((await page("/login")).status).toBe(503)
+    // Le pagine pubbliche non dipendono dall'accesso
+    expect((await page("/privacy")).next).toBe("1")
   })
 })

@@ -9,7 +9,12 @@ import { logError } from "@/lib/logging/log-error"
 import { createAdminClient } from "@/lib/supabase/admin-client"
 import { createClient } from "@/lib/supabase/server"
 
-import { sessionLevelFromClaims, type SessionLevel } from "./mfa-gate"
+import {
+  adminGate,
+  secondFactorDue,
+  sessionLevelFromClaims,
+  type SessionLevel,
+} from "./mfa-gate"
 import {
   RECOVERY_PASS_COOKIE,
   RECOVERY_PASS_HOURS,
@@ -17,7 +22,7 @@ import {
   signRecoveryPass,
   verifyRecoveryPass,
 } from "./mfa-recovery-pass"
-import { deleteRecoveryCodes } from "./recovery-codes"
+import { countUnusedRecoveryCodes, deleteRecoveryCodes } from "./recovery-codes"
 
 // ─────────────────────────────────────────────────────────────────────────
 // Il secondo fattore (TOTP di Supabase Auth) visto dal server.
@@ -141,8 +146,63 @@ export async function verifiedTotpFactor(
     if (error) logError("[mfa] listFactors failed", error)
     return null
   }
-  const verified = data.totp.find((f) => f.status === "verified")
+  // Se ne restano due (il vecchio non si è riuscito a togliere) vale
+  // l'ultimo collegato: è l'app che l'admin ha in mano
+  const verified = data.totp
+    .filter((f) => f.status === "verified")
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
   return verified ? { id: verified.id, friendlyName: verified.friendly_name ?? null } : null
+}
+
+export type AdminSecondFactor = SessionLevel & {
+  recoveryPass: boolean
+  // L'app collegata, se c'è
+  factor: TotpFactor | null
+  recoveryCodesLeft: number
+  // Secondo fattore superato in questa sessione (adminGate)
+  passed: boolean
+  // Da chiedere prima di password e iscrizione (secondFactorDue)
+  due: boolean
+}
+
+// La situazione di un admin davanti al secondo fattore, uguale per
+// /verifica-2fa, /imposta-2fa e il cambio password
+export async function adminSecondFactor(
+  supabase: Pick<SupabaseClient, "auth">,
+  userId: string,
+): Promise<AdminSecondFactor> {
+  const level = await sessionLevelOf(supabase)
+  const [recoveryPass, factor, recoveryCodesLeft] = await Promise.all([
+    hasRecoveryPass(userId, level.sessionId),
+    verifiedTotpFactor(supabase),
+    countUnusedRecoveryCodes(userId),
+  ])
+  const passed = adminGate({ role: "ADMIN", aal: level.aal, recoveryPass }) === "ok"
+  return {
+    ...level,
+    recoveryPass,
+    factor,
+    recoveryCodesLeft,
+    passed,
+    due: secondFactorDue({ passed, hasFactor: factor !== null, recoveryCodesLeft }),
+  }
+}
+
+const FACTOR_NAME_DATE = new Intl.DateTimeFormat("it-IT", {
+  timeZone: "Europe/Rome",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  fractionalSecondDigits: 3,
+})
+
+// Supabase rifiuta due fattori con lo stesso nome (mfa_factor_name_conflict),
+// e quando si sostituisce l'app per un momento ce ne sono due
+export function newFactorName(now: Date = new Date()): string {
+  return `IAD Portale ${FACTOR_NAME_DATE.format(now)}`
 }
 
 export type EnrollmentStart = {
@@ -154,10 +214,12 @@ export type EnrollmentStart = {
 }
 
 // Inizia (o ricomincia) l'iscrizione: i fattori rimasti a metà da un
-// tentativo precedente si tolgono, così non si accumulano
+// tentativo precedente si tolgono, così non si accumulano. Con un'app già
+// collegata Supabase vuole una sessione aal2 (insufficient_aal): chi è
+// entrato con un codice di recupero passa prima da adminRemoveAllFactors.
 export async function beginTotpEnrollment(
   supabase: Pick<SupabaseClient, "auth">,
-  friendlyName: string,
+  friendlyName: string = newFactorName(),
 ): Promise<EnrollmentStart | null> {
   const { data: factors } = await supabase.auth.mfa.listFactors()
   for (const stale of factors?.all.filter((f) => f.status !== "verified") ?? []) {
@@ -212,14 +274,9 @@ export async function adminHasVerifiedFactor(userId: string): Promise<boolean> {
 export async function adminResetSecondFactor(
   userId: string,
 ): Promise<{ factorsRemoved: number; codesRemoved: number }> {
-  const admin = createAdminClient()
-  const factors = await adminListFactors(userId)
-  for (const factor of factors) {
-    const { error } = await admin.auth.admin.mfa.deleteFactor({ id: factor.id, userId })
-    if (error) throw new Error(`deleteFactor ${factor.id}: ${error.message}`)
-  }
+  const factorsRemoved = await adminRemoveAllFactors(userId)
   const codesRemoved = await deleteRecoveryCodes(userId)
-  return { factorsRemoved: factors.length, codesRemoved }
+  return { factorsRemoved, codesRemoved }
 }
 
 // Dopo la verifica di un fattore NUOVO, i vecchi (iPad perso, sostituito)
@@ -231,7 +288,21 @@ export async function adminRemoveOtherFactors(userId: string, keepFactorId: stri
   for (const factor of await adminListFactors(userId)) {
     if (factor.id === keepFactorId) continue
     const { error } = await admin.auth.admin.mfa.deleteFactor({ id: factor.id, userId })
-    if (!error) removed += 1
+    if (error) logError("[mfa] old factor not removed", error, { userId })
+    else removed += 1
   }
   return removed
+}
+
+// Toglie l'app collegata a chi è entrato con un codice di recupero e la sta
+// sostituendo. I codici di recupero restano validi finché la nuova app non è
+// collegata: sono l'unico modo di rientrare se si interrompe a metà.
+export async function adminRemoveAllFactors(userId: string): Promise<number> {
+  const admin = createAdminClient()
+  const factors = await adminListFactors(userId)
+  for (const factor of factors) {
+    const { error } = await admin.auth.admin.mfa.deleteFactor({ id: factor.id, userId })
+    if (error) throw new Error(`deleteFactor ${factor.id}: ${error.message}`)
+  }
+  return factors.length
 }

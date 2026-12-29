@@ -1,5 +1,8 @@
 import { UserRole } from "@prisma/client"
 
+import { getDashboardPath } from "./dashboard-path"
+import { SET_PASSWORD_PATH } from "./password-gate"
+
 // ─────────────────────────────────────────────────────────────────────────
 // Il secondo fattore degli admin: dove si decide.
 //
@@ -26,6 +29,33 @@ export type SessionLevel = {
 
 export const MFA_VERIFY_PATH = "/verifica-2fa"
 export const MFA_ENROLL_PATH = "/imposta-2fa"
+
+// «Password dimenticata» di un admin: il secondo fattore si chiede prima del
+// modulo, poi si torna lì. Il ritorno è un'etichetta, mai un indirizzo.
+export const AFTER_PASSWORD = "password"
+export const MFA_VERIFY_FOR_PASSWORD_PATH = `${MFA_VERIFY_PATH}?dopo=${AFTER_PASSWORD}`
+
+export function afterSecondFactorPath(after: unknown): string {
+  return after === AFTER_PASSWORD
+    ? `${SET_PASSWORD_PATH}?tipo=recupero`
+    : getDashboardPath(UserRole.ADMIN)
+}
+
+/**
+ * Questa sessione deve ancora dimostrare il secondo fattore? Sì se non l'ha
+ * superato e l'admin ha un'app collegata, oppure ha ancora codici di
+ * recupero. Il secondo caso è chi, entrato con un codice, ha tolto l'app
+ * vecchia e non ha finito di collegare la nuova: senza questa regola a
+ * chiunque avesse la password basterebbe collegare il proprio telefono. Un
+ * admin nuovo o azzerato dal collega non ha né app né codici, e si iscrive.
+ */
+export function secondFactorDue(input: {
+  passed: boolean
+  hasFactor: boolean
+  recoveryCodesLeft: number
+}): boolean {
+  return !input.passed && (input.hasFactor || input.recoveryCodesLeft > 0)
+}
 
 // Dal JWT (getClaims) al livello: tutto ciò che non è esplicitamente aal2
 // è aal1

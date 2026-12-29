@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { UserRole } from "@prisma/client"
 
-import { NO_ACCESS_ROUTE, resolveAccountState } from "@/lib/auth/account-state"
+import { accountForRoute } from "@/lib/auth/route-account"
 import { messagePage } from "@/lib/receipts/message-page"
 import { ReceiptRenderError } from "@/lib/receipts/receipt-document"
 import {
@@ -10,7 +10,6 @@ import {
   type ReceiptPreviewResult,
 } from "@/lib/receipts/receipt-preview"
 import { uuidSchema } from "@/lib/schemas/common"
-import { createClient } from "@/lib/supabase/server"
 import { logError } from "@/lib/logging/log-error"
 
 export const runtime = "nodejs"
@@ -54,18 +53,10 @@ const PREVIEW_MESSAGES: Record<
 // niente archivio; filigrana "ANTEPRIMA" su ogni pagina. Il percorso non è
 // pubblico: il proxy manda al login chi non è autenticato.
 export async function GET(request: NextRequest, { params }: RouteParams) {
-  const { origin } = request.nextUrl
-
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return NextResponse.redirect(`${origin}/login`)
-
-  const account = await resolveAccountState(user.id)
-  if (account.state === "blocked") {
-    return NextResponse.redirect(`${origin}${NO_ACCESS_ROUTE}`)
-  }
+  // Sessione, account attivo e, per l'admin, secondo fattore superato
+  const access = await accountForRoute(request)
+  if (!access.ok) return access.response
+  const { account } = access
   if (account.role !== UserRole.ADMIN) {
     console.warn("[receipt preview] access denied: role not allowed", {
       userId: account.userId,

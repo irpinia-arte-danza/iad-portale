@@ -3,19 +3,29 @@
 import { z } from "zod"
 
 import { logAudit } from "@/lib/audit/log-audit"
-import { requireAdminFirstFactor } from "@/lib/auth/require-admin"
 import {
+  notifySecondFactorEnrolled,
+  recordAdminFailure,
+  recordAdminSuccess,
+} from "@/lib/auth/admin-logins"
+import { sessionAttemptKey } from "@/lib/auth/attempt-key"
+import {
+  attemptsBlockedUntil,
+  recordLoginAttempt,
+  TOO_MANY_ATTEMPTS_MESSAGE,
+} from "@/lib/auth/login-attempts"
+import {
+  adminRemoveAllFactors,
   adminRemoveOtherFactors,
+  adminSecondFactor,
   beginTotpEnrollment,
-  getSessionLevel,
-  hasRecoveryPass,
-  verifiedTotpFactor,
   verifyTotpCode,
   type EnrollmentStart,
 } from "@/lib/auth/mfa"
-import { adminGate } from "@/lib/auth/mfa-gate"
 import { issueRecoveryCodes } from "@/lib/auth/recovery-codes"
+import { requireAdminFirstFactor } from "@/lib/auth/require-admin"
 import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
+import { logError } from "@/lib/logging/log-error"
 import type { ActionResult } from "@/lib/schemas/common"
 import { createClient } from "@/lib/supabase/server"
 
@@ -25,7 +35,9 @@ import { createClient } from "@/lib/supabase/server"
 // Chi ha già un fattore verificato può sostituirlo solo con una sessione
 // aal2 o con il lasciapassare di un codice di recupero: altrimenti chiunque
 // abbia la sola password potrebbe mettere il proprio telefono al posto
-// dell'iPad di Giuseppina.
+// dell'iPad di Giuseppina. Con il codice di recupero la sessione resta aal1
+// e Supabase non collega una seconda app: la vecchia si toglie prima, con la
+// service role, e solo dopo un sì esplicito (da quel momento non vale più).
 // ─────────────────────────────────────────────────────────────────────────
 
 const codeSchema = z.object({
@@ -34,29 +46,45 @@ const codeSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{6}$/, { message: "Scrivi i sei numeri che compaiono nell'app" }),
+  touchMac: z.boolean().optional(),
 })
 
-async function canChangeFactor(userId: string): Promise<boolean> {
-  const supabase = await createClient()
-  if (!(await verifiedTotpFactor(supabase))) return true
-  const level = await getSessionLevel()
-  const recoveryPass = await hasRecoveryPass(userId, level.sessionId)
-  return adminGate({ role: "ADMIN", aal: level.aal, recoveryPass }) === "ok"
-}
+const startSchema = z.object({ removeOldApp: z.boolean() })
 
-export async function startSecondFactorEnrollment(): Promise<
-  ActionResult<EnrollmentStart>
-> {
+const NEEDS_SECOND_FACTOR =
+  "Per collegare un'altra app serve il codice di quella attuale, o un codice di recupero: esci e rientra."
+
+export async function startSecondFactorEnrollment(
+  values: z.infer<typeof startSchema>,
+): Promise<ActionResult<EnrollmentStart>> {
   const { userId } = await requireAdminFirstFactor()
-  if (!(await canChangeFactor(userId))) {
-    return {
-      ok: false,
-      error:
-        "Hai già un secondo fattore attivo: per sostituirlo entra con il codice dell'app o con un codice di recupero.",
+  const parsed = startSchema.safeParse(values)
+  if (!parsed.success) return { ok: false, error: GENERIC_ERROR_MESSAGE }
+
+  const supabase = await createClient()
+  const secondFactor = await adminSecondFactor(supabase, userId)
+  if (secondFactor.due) return { ok: false, error: NEEDS_SECOND_FACTOR }
+
+  if (secondFactor.factor && secondFactor.aal !== "aal2") {
+    if (!parsed.data.removeOldApp) {
+      return { ok: false, error: "Prima va scollegata l'app di prima: ricarica la pagina." }
+    }
+    try {
+      const removed = await adminRemoveAllFactors(userId)
+      await logAudit({
+        userId,
+        action: "MFA_RESET",
+        entityType: "User",
+        entityId: userId,
+        changes: { factorsRemoved: removed, by: "RECOVERY_CODE" },
+      })
+    } catch (error) {
+      logError("[mfa] old factor removal failed", error, { userId })
+      return { ok: false, error: GENERIC_ERROR_MESSAGE }
     }
   }
-  const supabase = await createClient()
-  const start = await beginTotpEnrollment(supabase, "IAD Portale")
+
+  const start = await beginTotpEnrollment(supabase)
   if (!start) return { ok: false, error: GENERIC_ERROR_MESSAGE }
   return { ok: true, data: start }
 }
@@ -69,13 +97,24 @@ export async function completeSecondFactorEnrollment(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Codice non valido" }
   }
-  if (!(await canChangeFactor(userId))) {
-    return { ok: false, error: "Per sostituire il secondo fattore serve il codice di quello attuale." }
-  }
+  const hint = { touchMac: parsed.data.touchMac === true }
 
   const supabase = await createClient()
+  const secondFactor = await adminSecondFactor(supabase, userId)
+  if (secondFactor.due) return { ok: false, error: NEEDS_SECOND_FACTOR }
+
+  // Un codice sbagliato conta come al login: stessi contatori, stesso blocco
+  const key = await sessionAttemptKey()
+  if (!key) return { ok: false, error: GENERIC_ERROR_MESSAGE }
+  if (await attemptsBlockedUntil(key)) {
+    await recordAdminFailure(userId, "BLOCKED", hint)
+    return { ok: false, error: TOO_MANY_ATTEMPTS_MESSAGE }
+  }
+
   const outcome = await verifyTotpCode(supabase, parsed.data.factorId, parsed.data.code)
   if (outcome === "wrong-code") {
+    await recordLoginAttempt(key, false)
+    await recordAdminFailure(userId, "WRONG_MFA", hint)
     return {
       ok: false,
       error: "Il codice non corrisponde. Aspetta che nell'app compaia il prossimo e riprova.",
@@ -87,6 +126,8 @@ export async function completeSecondFactorEnrollment(
   // nuovi codici di recupero (i vecchi non devono aprire il fattore nuovo)
   const removed = await adminRemoveOtherFactors(userId, parsed.data.factorId)
   const recoveryCodes = await issueRecoveryCodes(userId)
+  // Con un codice di recupero l'app vecchia è già andata via all'inizio
+  const replaced = removed > 0 || secondFactor.factor !== null || secondFactor.recoveryPass
 
   await logAudit({
     userId,
@@ -95,6 +136,10 @@ export async function completeSecondFactorEnrollment(
     entityId: userId,
     changes: { replacedFactors: removed, recoveryCodes: recoveryCodes.length },
   })
+  // Riga negli Accessi e avviso a tutti gli admin
+  await recordLoginAttempt(key, true)
+  await recordAdminSuccess({ userId, sessionId: secondFactor.sessionId, hint })
+  await notifySecondFactorEnrolled({ userId, replaced, hint })
 
   return { ok: true, data: { recoveryCodes } }
 }

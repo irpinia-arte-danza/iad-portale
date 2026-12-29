@@ -13,12 +13,16 @@ export type AdminAccess = { userId: string }
 // Primo fattore: utente attivo con ruolo ADMIN. Basta per le pagine del
 // secondo fattore (/verifica-2fa, /imposta-2fa), che esistono proprio per
 // chi non ha ancora completato il secondo passaggio.
-export async function requireAdminFirstFactor(): Promise<AdminAccess> {
+// `passwordMayBeMissing`: solo per /verifica-2fa, dove un admin arriva anche
+// da «Password dimenticata», prima di aver scelto la password nuova.
+export async function requireAdminFirstFactor(
+  options: { passwordMayBeMissing?: boolean } = {},
+): Promise<AdminAccess> {
   const account = await getCurrentAccount()
 
   if (account.state === "anonymous") redirect("/login")
   if (account.state === "blocked") redirect(NO_ACCESS_ROUTE)
-  await requirePasswordSet()
+  if (!options.passwordMayBeMissing) await requirePasswordSet()
   if (account.role !== UserRole.ADMIN) {
     redirect(getDashboardPath(account.role))
   }

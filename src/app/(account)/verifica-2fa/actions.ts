@@ -5,11 +5,9 @@ import { z } from "zod"
 import { redirect } from "next/navigation"
 
 import { recordAdminFailure, recordAdminSuccess } from "@/lib/auth/admin-logins"
-import { getDashboardPath } from "@/lib/auth/dashboard-path"
+import { sessionAttemptKey } from "@/lib/auth/attempt-key"
 import {
-  attemptEmail,
   attemptsBlockedUntil,
-  clientIp,
   recordLoginAttempt,
   TOO_MANY_ATTEMPTS_MESSAGE,
 } from "@/lib/auth/login-attempts"
@@ -20,7 +18,13 @@ import {
   verifiedTotpFactor,
   verifyTotpCode,
 } from "@/lib/auth/mfa"
-import { MFA_ENROLL_PATH, MFA_VERIFY_PATH } from "@/lib/auth/mfa-gate"
+import {
+  AFTER_PASSWORD,
+  afterSecondFactorPath,
+  MFA_ENROLL_PATH,
+  MFA_VERIFY_FOR_PASSWORD_PATH,
+  MFA_VERIFY_PATH,
+} from "@/lib/auth/mfa-gate"
 import { consumeRecoveryCode } from "@/lib/auth/recovery-codes"
 import { requireAdminFirstFactor } from "@/lib/auth/require-admin"
 import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
@@ -33,46 +37,40 @@ import { createClient } from "@/lib/supabase/server"
 // (stessa tabella e stesso blocco di 15 minuti dopo 5).
 // ─────────────────────────────────────────────────────────────────────────
 
+// Dove andare dopo: alla dashboard, o a scegliere la password nuova
+const afterSchema = z.literal(AFTER_PASSWORD).optional()
+
 const totpSchema = z.object({
   code: z
     .string()
     .trim()
     .regex(/^\d{6}$/, { message: "Scrivi i sei numeri che compaiono nell'app" }),
   touchMac: z.boolean().optional(),
+  after: afterSchema,
 })
 
 const recoverySchema = z.object({
   code: z.string().trim().min(8, { message: "Scrivi un codice di recupero" }).max(20),
   touchMac: z.boolean().optional(),
+  after: afterSchema,
 })
 
 const WRONG_CODE = "Il codice non corrisponde. Aspetta che nell'app compaia il prossimo e riprova."
 const WRONG_RECOVERY_CODE = "Questo codice di recupero non vale: controlla di averlo copiato bene, o che non sia già stato usato."
-
-type AttemptKey = Parameters<typeof attemptsBlockedUntil>[0]
-
-async function attemptKeyFor(): Promise<AttemptKey | null> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user?.email) return null
-  return { kind: "LOGIN", email: attemptEmail(user.email), ip: await clientIp() }
-}
 
 export type SecondFactorResult = ActionResult<{ next: string }>
 
 export async function verifySecondFactor(
   values: z.infer<typeof totpSchema>,
 ): Promise<SecondFactorResult> {
-  const { userId } = await requireAdminFirstFactor()
+  const { userId } = await requireAdminFirstFactor({ passwordMayBeMissing: true })
   const parsed = totpSchema.safeParse(values)
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Codice non valido" }
   }
   const hint = { touchMac: parsed.data.touchMac === true }
 
-  const key = await attemptKeyFor()
+  const key = await sessionAttemptKey()
   if (!key) return { ok: false, error: GENERIC_ERROR_MESSAGE }
   if (await attemptsBlockedUntil(key)) {
     await recordAdminFailure(userId, "BLOCKED", hint)
@@ -95,20 +93,20 @@ export async function verifySecondFactor(
   // Accesso completo: riga «riuscito», cookie del dispositivo, eventuale avviso
   const level = await getSessionLevel()
   await recordAdminSuccess({ userId, sessionId: level.sessionId, hint })
-  return { ok: true, data: { next: getDashboardPath("ADMIN") } }
+  return { ok: true, data: { next: afterSecondFactorPath(parsed.data.after) } }
 }
 
 export async function redeemRecoveryCode(
   values: z.infer<typeof recoverySchema>,
 ): Promise<SecondFactorResult> {
-  const { userId } = await requireAdminFirstFactor()
+  const { userId } = await requireAdminFirstFactor({ passwordMayBeMissing: true })
   const parsed = recoverySchema.safeParse(values)
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Codice non valido" }
   }
 
   const hint = { touchMac: parsed.data.touchMac === true }
-  const key = await attemptKeyFor()
+  const key = await sessionAttemptKey()
   if (!key) return { ok: false, error: GENERIC_ERROR_MESSAGE }
   if (await attemptsBlockedUntil(key)) {
     await recordAdminFailure(userId, "BLOCKED", hint)
@@ -131,12 +129,17 @@ export async function redeemRecoveryCode(
   await issueRecoveryPass(userId, level.sessionId, result.remaining)
   await recordAdminSuccess({ userId, sessionId: level.sessionId, hint })
   // La pagina, ricaricata, mostra «Ti restano n codici» e il tasto Continua
-  return { ok: true, data: { next: MFA_VERIFY_PATH } }
+  return {
+    ok: true,
+    data: {
+      next: parsed.data.after === AFTER_PASSWORD ? MFA_VERIFY_FOR_PASSWORD_PATH : MFA_VERIFY_PATH,
+    },
+  }
 }
 
 // «Continua» dopo l'avviso dei codici rimasti
-export async function continueAfterRecoveryNotice(): Promise<void> {
-  await requireAdminFirstFactor()
+export async function continueAfterRecoveryNotice(formData: FormData): Promise<void> {
+  await requireAdminFirstFactor({ passwordMayBeMissing: true })
   await clearRecoveryNotice()
-  redirect(getDashboardPath("ADMIN"))
+  redirect(afterSecondFactorPath(formData.get("dopo")))
 }

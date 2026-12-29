@@ -1,13 +1,20 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { redirect } from "next/navigation"
 import { after } from "next/server"
 
 import { AuditAction, Prisma, ReceiptCategory } from "@prisma/client"
 
 import { forgetKnownDevice } from "@/lib/auth/admin-logins"
-import { adminResetSecondFactor } from "@/lib/auth/mfa"
-import { passwordErrorMessage } from "@/lib/auth/password-policy"
+import { findAuthUserByEmail } from "@/lib/auth/auth-users"
+import {
+  currentPasswordIsValid,
+  PASSWORD_CHANGED_LOGIN_PATH,
+  saveOwnPassword,
+} from "@/lib/auth/change-own-password"
+import { adminResetSecondFactor, adminSecondFactor } from "@/lib/auth/mfa"
+import { SESSION_EXPIRED_MESSAGE } from "@/lib/auth/password-policy"
 import { sendSecurityNotice } from "@/lib/auth/security-notice-email"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { sendCardManagerInviteCore } from "@/lib/auth/access-emails"
@@ -35,14 +42,14 @@ import {
   cardManagerInviteSchema,
   associationSchema,
   brandSchema,
-  changePasswordSchema,
+  accountPasswordSchema,
   profileSchema,
   ricevuteSchema,
   type AdminInviteValues,
   type CardManagerInviteValues,
   type AssociationValues,
   type BrandValues,
-  type ChangePasswordValues,
+  type AccountPasswordValues,
   type ProfileValues,
   type RicevuteValues,
 } from "@/lib/schemas/admin-settings"
@@ -390,6 +397,18 @@ export async function updateRicevute(
 // ============================================================================
 // Profile (account)
 // ============================================================================
+const EMAIL_IN_USE_MESSAGE =
+  "Questa email è già usata da un altro account: scegline un'altra. Il profilo non è stato modificato."
+
+// Cambia l'email di accesso in Supabase. null = fatto, altrimenti il messaggio.
+async function updateLoginEmail(userId: string, email: string): Promise<string | null> {
+  const { error } = await createAdminClient().auth.admin.updateUserById(userId, { email })
+  if (!error) return null
+  logError("[settings] login email update failed", { name: "AuthError", code: error.code })
+  if (error.code === "email_exists") return EMAIL_IN_USE_MESSAGE
+  return "Non è stato possibile cambiare l'email di accesso: il profilo non è stato modificato. Riprova."
+}
+
 export async function updateProfile(
   values: ProfileValues,
 ): Promise<ActionResult> {
@@ -416,22 +435,37 @@ export async function updateProfile(
       },
     })
 
-    const data = cleanEmpty(parsed.data)
-    await prisma.user.update({
-      where: { id: userId },
-      data,
-    })
+    // Supabase confronta e salva le email in minuscolo: qui uguale
+    const email = parsed.data.email.trim().toLowerCase()
+    const data = { ...cleanEmpty(parsed.data), email }
 
-    // Se email cambiata, sync con Supabase Auth
-    if (parsed.data.email !== before.email) {
-      try {
-        const admin = createAdminClient()
-        await admin.auth.admin.updateUserById(userId, {
-          email: parsed.data.email,
-        })
-      } catch (error) {
-        logError("[settings] auth email sync failed", error)
+    // L'email con cui si entra sta in Supabase: si cambia lì per prima, e se
+    // non riesce non si salva niente. I doppioni si cercano prima di
+    // chiamarlo: l'API admin risponde con un errore generico, senza motivo.
+    const emailChanged = email !== before.email.toLowerCase()
+    if (emailChanged) {
+      const [otherUser, otherLogin] = await Promise.all([
+        prisma.user.findFirst({
+          where: { email: { equals: email, mode: "insensitive" }, NOT: { id: userId } },
+          select: { id: true },
+        }),
+        findAuthUserByEmail(email),
+      ])
+      if (otherUser || (otherLogin && otherLogin.id !== userId)) {
+        return { ok: false, error: EMAIL_IN_USE_MESSAGE }
       }
+      const failure = await updateLoginEmail(userId, email)
+      if (failure) return { ok: false, error: failure }
+    }
+
+    try {
+      await prisma.user.update({ where: { id: userId }, data })
+    } catch (error) {
+      // Le due email devono restare uguali: si rimette quella di prima
+      if (emailChanged && (await updateLoginEmail(userId, before.email))) {
+        logError("[settings] login email not restored", error, { userId })
+      }
+      throw error
     }
 
     await logSettingsChange({
@@ -452,7 +486,7 @@ export async function updateProfile(
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      return { ok: false, error: "Email già in uso" }
+      return { ok: false, error: EMAIL_IN_USE_MESSAGE }
     }
     logError("[settings] updateProfile failed", error)
     return { ok: false, error: "Errore aggiornamento profilo" }
@@ -460,11 +494,11 @@ export async function updateProfile(
 }
 
 export async function changePassword(
-  values: ChangePasswordValues,
+  values: AccountPasswordValues,
 ): Promise<ActionResult> {
   const { userId } = await requireAdmin()
 
-  const parsed = changePasswordSchema.safeParse(values)
+  const parsed = accountPasswordSchema.safeParse(values)
   if (!parsed.success) {
     return {
       ok: false,
@@ -472,28 +506,34 @@ export async function changePassword(
     }
   }
 
+  let sessionClosed = false
   try {
     const supabase = await createClient()
-    const { error } = await supabase.auth.updateUser({
-      password: parsed.data.newPassword,
-    })
-    if (error) {
-      logError("[settings] updateUser password failed", { name: "AuthError", code: error.code })
-      return { ok: false, error: passwordErrorMessage(error) }
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (!user?.email) return { ok: false, error: SESSION_EXPIRED_MESSAGE }
+    if (!(await currentPasswordIsValid(user.email, parsed.data.currentPassword))) {
+      return { ok: false, error: "La password attuale non è corretta." }
     }
 
-    await logSettingsChange({
-      userId,
-      action: "CHANGE_PASSWORD",
-      entityType: "User",
-      entityId: userId,
+    const saved = await saveOwnPassword({
+      supabase,
+      user,
+      newPassword: parsed.data.newPassword,
+      secondFactor: await adminSecondFactor(supabase, userId),
     })
-
-    return { ok: true }
+    if (!saved.ok) return saved
+    sessionClosed = saved.sessionClosed
   } catch (error) {
     logError("[settings] changePassword failed", error)
     return { ok: false, error: "Errore cambio password" }
   }
+
+  // Fuori dal try: redirect lancia. Succede a chi era entrato con un codice
+  // di recupero (vedi change-own-password.ts)
+  if (sessionClosed) redirect(PASSWORD_CHANGED_LOGIN_PATH)
+  return { ok: true }
 }
 
 // ============================================================================
