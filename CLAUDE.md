@@ -422,7 +422,7 @@ Ogni ricevuta:
 - Dati beneficiario
 - Descrizione causale + periodo coperto
 - Importo, metodo pagamento, data
-- **Dicitura detraibilità** per minori 5-18 anni (art. 15 TUIR), **solo se tutti i pagamenti coperti sono tracciabili** (bonifico, POS, link SumUp). Contanti o "Altro" → nessuna dicitura, solo una riga con il metodo di pagamento. Regola in `src/lib/payments/traceability.ts`; le ricevute già emesse non si rigenerano
+- **Dicitura detraibilità** per minori 5-18 anni (art. 15 TUIR), **solo se tutti i pagamenti coperti sono tracciabili** (bonifico, POS, link SumUp) **e l'allieva compie fra 5 e 18 anni nell'anno solare del pagamento** (criterio provvisorio, da confermare col commercialista: `DEDUCTION_AGE_RANGE`). Altrimenti → nessuna dicitura, solo una riga con il metodo di pagamento. Regola in `src/lib/payments/traceability.ts`; le ricevute già emesse non si rigenerano
 - Salvata in Supabase Storage
 
 ### Ricevuta in bianco (template)

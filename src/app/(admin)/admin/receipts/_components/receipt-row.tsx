@@ -48,6 +48,7 @@ const GRID = cn(
 
 interface ReceiptRowProps {
   receipt: ReceiptListRow
+  showYear: boolean
   selected: boolean
   onSelectedChange: (checked: boolean) => void
   onConsegna: () => void
@@ -56,6 +57,7 @@ interface ReceiptRowProps {
 
 export function ReceiptRow({
   receipt: r,
+  showYear,
   selected,
   onSelectedChange,
   onConsegna,
@@ -95,8 +97,13 @@ export function ReceiptRow({
         >
           {r.receiptNumber}
         </Link>
-        <p className="font-mono text-xs text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-muted-foreground">
           {formatDateShort(r.issueDate)}
+          {showYear ? (
+            <Badge variant="secondary" className="font-sans font-normal">
+              Anno {r.issueDate.getUTCFullYear()}
+            </Badge>
+          ) : null}
         </p>
       </div>
 

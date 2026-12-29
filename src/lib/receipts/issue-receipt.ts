@@ -17,7 +17,7 @@ import {
 } from "@/lib/payments/schedule-lines"
 import { prisma } from "@/lib/prisma"
 
-import { isTraceablePaymentMethod } from "@/lib/payments/traceability"
+import { deductionOutcome } from "@/lib/payments/traceability"
 import { isMinorAt } from "@/lib/utils/age"
 
 import { MINOR_PAYER_BLOCKER } from "./payer-rules"
@@ -198,6 +198,15 @@ function toInfo(receipt: IssuedReceiptInfo): IssuedReceiptInfo {
   }
 }
 
+function deductionOf(payment: PaymentForReceipt) {
+  return deductionOutcome({
+    // Una ricevuta copre un solo pagamento (payment_id unico)
+    methods: [payment.method],
+    dateOfBirth: payment.athlete.dateOfBirth,
+    paymentDate: payment.paymentDate,
+  })
+}
+
 function buildWarnings(
   payment: PaymentForReceipt,
   payer: { person: Person; source: ReceiptPayerSource },
@@ -219,11 +228,11 @@ function buildWarnings(
     )
   }
 
-  // Il codice fiscale del pagante serve alla detrazione, e la detrazione vale
-  // solo con pagamento tracciabile (stessa regola della dicitura sul PDF).
-  // Su un pagamento in contanti l'avviso segnalerebbe un problema che non
+  // Il codice fiscale del pagante serve alla detrazione: si avvisa solo se la
+  // spesa è detraibile (stessa regola della dicitura sul PDF). Su un pagamento
+  // in contanti, o per un'adulta, l'avviso segnalerebbe un problema che non
   // c'è, e gli avvisi che non servono insegnano a non leggere gli altri.
-  if (!payer.person.fiscalCode && isTraceablePaymentMethod(payment.method)) {
+  if (!payer.person.fiscalCode && deductionOf(payment) === "DEDUCTIBLE") {
     warnings.push(
       "Manca il codice fiscale del pagante: la ricevuta non sarà utilizzabile per la detrazione nel 730.",
     )
@@ -322,6 +331,7 @@ export async function buildIssuePreview(
     feeType: payment.feeType,
     paymentDate: payment.paymentDate,
     paymentMethod: payment.method,
+    deduction: deductionOf(payment),
     lines: buildLines(payment.paymentSchedules) ?? [],
     existing: payment.receipt ? toInfo(payment.receipt) : null,
     payer: {

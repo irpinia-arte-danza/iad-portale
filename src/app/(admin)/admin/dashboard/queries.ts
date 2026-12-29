@@ -12,7 +12,6 @@ import { todayDateOnly } from "@/lib/utils/date-only"
 import { countAthleteSteps } from "../athletes/queries"
 import { getCertificateStatusCounts } from "../medical-certificates/queries"
 import { countReceiptsToDeliver } from "@/lib/receipts/delivery-status"
-import { todayInRome } from "@/lib/receipts/numbering"
 
 import { countPaymentsMissingReceipt } from "../payments/queries"
 import { countParentsWithoutAccess } from "../parents/queries"
@@ -263,9 +262,8 @@ export async function getTodoCounters(): Promise<TodoCounters> {
   ] = await Promise.all([
     getScadenzeKPI(),
     countPaymentsMissingReceipt(),
-    // Anno solare corrente, lo stesso con cui si apre l'elenco Ricevute: il
-    // riquadro e il chip contano le stesse righe
-    countReceiptsToDeliver(todayInRome().getUTCFullYear()),
+    // Di qualunque anno, come l'elenco "Da consegnare" che il riquadro apre
+    countReceiptsToDeliver(),
     countAthleteSteps(),
     getCertificateStatusCounts(),
     countTesseramentoQueue(AffiliationEntity.ENDAS, seasonYear),
@@ -308,8 +306,8 @@ export async function getNavCounters(): Promise<NavCounters> {
       prisma.paymentSchedule.count({
         where: scadenzeWhere({ stato: "IN_RITARDO" }),
       }),
-      // Stesso anno con cui si apre l'elenco Ricevute, come il riquadro
-      countReceiptsToDeliver(todayInRome().getUTCFullYear()),
+      // Di qualunque anno, come il riquadro e l'elenco
+      countReceiptsToDeliver(),
       getCertificateStatusCounts(),
       countTesseramentoQueue(AffiliationEntity.ENDAS, seasonYear),
     ])

@@ -16,7 +16,13 @@ const CURRENCY_IT = new Intl.NumberFormat("it-IT", {
   useGrouping: true,
 })
 
+// Tutte le date si formattano sul giorno di Roma, mai su quello della
+// macchina: Vercel gira in UTC (§17.10), e fra mezzanotte e l'una (le due
+// d'estate) scriverebbe il giorno prima. Le date di calendario a mezzanotte
+// UTC (§17.40) danno lo stesso giorno nei due fusi. Attenzione al contrario:
+// una fine giornata calcolata sul server (23:59 UTC) a Roma è già domani.
 const DATE_SHORT_IT = new Intl.DateTimeFormat("it-IT", {
+  timeZone: "Europe/Rome",
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
@@ -35,22 +41,26 @@ const DATE_LONG_IT = new Intl.DateTimeFormat("it-IT", {
 })
 
 const DATE_ISO = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Rome",
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 })
 
 const MONTH_ISO = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Rome",
   year: "numeric",
   month: "2-digit",
 })
 
 const MONTH_LABEL_IT = new Intl.DateTimeFormat("it-IT", {
+  timeZone: "Europe/Rome",
   month: "short",
   year: "2-digit",
 })
 
 const MONTH_FULL_IT = new Intl.DateTimeFormat("it-IT", {
+  timeZone: "Europe/Rome",
   month: "long",
   year: "numeric",
 })

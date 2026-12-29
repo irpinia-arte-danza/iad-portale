@@ -11,7 +11,6 @@ import {
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { isTraceablePaymentMethod } from "@/lib/payments/traceability"
 import { receiptPreviewPdfHref } from "@/lib/receipts/types"
 import { PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
@@ -117,7 +116,6 @@ export function ReceiptIssuePanel({
   // preview | issuing
   const { preview } = state
   const issuing = state.phase === "issuing"
-  const traceable = isTraceablePaymentMethod(preview.paymentMethod)
   const methodLabel = PAYMENT_METHOD_LABELS[preview.paymentMethod]
   const previewHref = receiptPreviewPdfHref(preview.paymentId)
 
@@ -173,11 +171,18 @@ export function ReceiptIssuePanel({
         </div>
       ) : null}
 
-      {traceable ? (
+      {preview.deduction === "DEDUCTIBLE" ? (
         <p className="flex gap-2 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           Pagamento tracciabile ({methodLabel}) → la ricevuta riporta la
           dicitura di detraibilità.
+        </p>
+      ) : preview.deduction !== "NOT_TRACEABLE" ? (
+        <p className="flex gap-2 rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-100">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+          {preview.deduction === "ADULT"
+            ? "Non detraibile: allieva maggiorenne"
+            : "Non detraibile: allieva sotto i 5 anni"}
         </p>
       ) : (
         <p className="flex gap-2 rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-100">
