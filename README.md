@@ -107,9 +107,9 @@ npm run db:studio               # ispeziona i dati (GUI)
 ```
 
 Le variabili esportate nel terminale vincono su `.env.local`, che può puntare
-alla produzione. `db:migrate` controlla `DATABASE_URL` e `DIRECT_URL` e si ferma
-se l'host non è `localhost` o `127.0.0.1` (`scripts/guard-local-db.mjs`);
-`db:seed` e `db:studio` non hanno questo controllo.
+alla produzione. `db:migrate` e `db:seed` controllano `DATABASE_URL` e
+`DIRECT_URL` e si fermano se l'host non è `localhost` o `127.0.0.1`
+(`scripts/guard-local-db.mjs`); `db:studio` non ha questo controllo.
 
 ### 4. Avvia dev server
 
@@ -164,7 +164,7 @@ npm run db:migrate -- --name x  # crea migration da modifica schema (solo DB loc
 npm run db:deploy         # applica migrations pendenti (prod)
 npm run db:generate       # rigenera client Prisma
 npm run db:studio         # GUI ispezione DB
-npm run db:seed           # esegui seed
+npm run db:seed           # esegui seed (solo DB locale)
 
 npx shadcn@latest add [component]  # aggiungi componente shadcn
 ```

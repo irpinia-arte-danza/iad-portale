@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest"
 
 import { guardProblems, nonLocalReason } from "../../scripts/guard-local-db.mjs"
 
-// I comandi che scrivono lo schema non partono contro un database remoto.
+// I comandi che scrivono schema o dati di prova non partono contro un
+// database remoto.
 
 const LOCALHOST = "postgresql://postgres:segreta@localhost:5432/iad_dev"
 const LOOPBACK = "postgresql://postgres@127.0.0.1:5433/iad_dev"
@@ -74,11 +75,17 @@ describe("script di package.json", () => {
     readFileSync(join(process.cwd(), "package.json"), "utf8"),
   ) as { scripts: Record<string, string> }
 
-  it("i comandi che scrivono lo schema passano dalla guardia, tranne db:deploy", () => {
+  it("i comandi che scrivono nel database passano dalla guardia, tranne db:deploy", () => {
     const writers = Object.entries(scripts).filter(([, command]) =>
-      /prisma (migrate (dev|reset|deploy|resolve)|db (push|execute))/.test(command),
+      /prisma (migrate (dev|reset|deploy|resolve)|db (push|execute|seed))/.test(command),
     )
-    expect(writers.map(([name]) => name).sort()).toEqual(["db:deploy", "db:migrate"])
-    expect(scripts["db:migrate"]).toContain("node scripts/guard-local-db.mjs prisma")
+    expect(writers.map(([name]) => name).sort()).toEqual([
+      "db:deploy",
+      "db:migrate",
+      "db:seed",
+    ])
+    for (const name of ["db:migrate", "db:seed"]) {
+      expect(scripts[name], name).toContain("node scripts/guard-local-db.mjs prisma")
+    }
   })
 })

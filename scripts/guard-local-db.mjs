@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────
-// Guardia dei comandi Prisma che scrivono lo schema: li lascia partire solo
-// contro un Postgres locale.
+// Guardia dei comandi Prisma che scrivono nel database (schema con db:migrate,
+// dati di prova con db:seed): li lascia partire solo contro un Postgres locale.
 //
 //   dotenv -e .env.local -- node scripts/guard-local-db.mjs prisma migrate dev
 //
@@ -69,13 +69,13 @@ function main() {
     console.error(
       [
         "",
-        "✖ Comando fermato: modifica lo schema e il database non è locale.",
+        "✖ Comando fermato: scrive nel database, e questo non è locale.",
         ...problems.map((p) => `  - ${p}`),
         "",
         "  Si lavora su un Postgres locale (localhost o 127.0.0.1), per esempio:",
         '    export DATABASE_URL="postgresql://postgres@localhost:5432/iad_dev"',
         '    export DIRECT_URL="$DATABASE_URL"',
-        "    npm run db:migrate -- --name nome_della_modifica",
+        "    npm run db:migrate -- --name nome_della_modifica   (oppure db:seed)",
         "",
         "  Le variabili esportate vincono su .env.local.",
         "  Per applicare in produzione le migration già riviste: npm run db:deploy",
