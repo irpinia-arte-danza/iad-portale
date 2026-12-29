@@ -95,7 +95,12 @@ export function TwoChannelReminderDialog({
   previewLabel = "Anteprima (primo destinatario)",
 }: Props) {
   const phone = preview?.recipientPhone ?? null
-  const waHref = whatsappHref(phone, whatsappText)
+  // Il link c'è solo quando numero e testo sono quelli definitivi: mentre
+  // l'anteprima si carica restano quelli del modello di prima
+  const waHref =
+    phone && whatsappText.trim() && !isLoadingPreview && !previewError
+      ? whatsappHref(phone, whatsappText)
+      : null
   const activeChannel: ReminderChannel = isBulk ? "EMAIL" : channel
 
   return (
@@ -206,7 +211,14 @@ export function TwoChannelReminderDialog({
             )}
           </div>
 
-          {activeChannel === "WHATSAPP" ? (
+          {activeChannel === "WHATSAPP" && previewError ? (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+            >
+              {previewError}
+            </div>
+          ) : activeChannel === "WHATSAPP" ? (
             <div className="space-y-2">
               <Label htmlFor="whatsapp-text">
                 Messaggio per {preview?.recipientName ?? "la famiglia"}
@@ -235,17 +247,30 @@ export function TwoChannelReminderDialog({
             Annulla
           </Button>
           {activeChannel === "WHATSAPP" ? (
-            <Button asChild disabled={!waHref}>
-              <a
-                href={waHref ?? "#"}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={onWhatsappOpened}
-              >
-                <MessageCircle className="h-4 w-4" />
+            waHref ? (
+              <Button asChild>
+                <a
+                  href={waHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={onWhatsappOpened}
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Apri WhatsApp
+                </a>
+              </Button>
+            ) : (
+              // Un tasto vero e non un link spento: `disabled` su un <a> non
+              // ferma il tocco, e la traccia partiva senza messaggio
+              <Button disabled>
+                {isLoadingPreview ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <MessageCircle className="h-4 w-4" />
+                )}
                 Apri WhatsApp
-              </a>
-            </Button>
+              </Button>
+            )
           ) : (
             <Button onClick={onSendEmail} disabled={isSending || !canSendEmail}>
               {isSending ? (

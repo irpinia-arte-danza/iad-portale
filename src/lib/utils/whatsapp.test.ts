@@ -14,6 +14,25 @@ describe("numero per WhatsApp", () => {
     expect(whatsappNumber("393331234567")).toBe("393331234567")
   })
 
+  it("391, 392, 393 sono inizi di cellulare, non il prefisso", () => {
+    expect(whatsappNumber("391 1234567")).toBe("393911234567")
+    expect(whatsappNumber("392 1234567")).toBe("393921234567")
+    expect(whatsappNumber("393 1234567")).toBe("393931234567")
+    expect(whatsappNumber("349 1234567")).toBe("393491234567")
+    expect(whatsappHref("392 1234567")).toBe("https://wa.me/393921234567")
+  })
+
+  it("con +39 o 0039 davanti non si aggiunge niente", () => {
+    expect(whatsappNumber("+39 392 1234567")).toBe("393921234567")
+    expect(whatsappNumber("(+39) 392 1234567")).toBe("393921234567")
+    expect(whatsappNumber("0039 392 1234567")).toBe("393921234567")
+    expect(whatsappNumber("39 392 1234567")).toBe("393921234567")
+  })
+
+  it("un prefisso estero scritto col + resta il suo", () => {
+    expect(whatsappNumber("+41 79 123 45 67")).toBe("41791234567")
+  })
+
   it("senza numero non c'è link", () => {
     expect(whatsappNumber(null)).toBeNull()
     expect(whatsappNumber("")).toBeNull()

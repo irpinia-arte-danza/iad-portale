@@ -18,12 +18,16 @@ import {
   REMINDER_TEMPLATE_CATEGORIES,
 } from "@/lib/resend/template-usage"
 import { requireAdmin } from "@/lib/auth/require-admin"
-import { resolveCommunicationRecipient } from "@/lib/communications/recipient"
+import {
+  resolveCommunicationContact,
+  resolveCommunicationRecipient,
+} from "@/lib/communications/recipient"
 import { academicYearSlashLabel } from "@/lib/fees/association-fee"
 import { renderTemplate } from "@/lib/resend/render-template"
 import { sendBatch, type BatchItem } from "@/lib/resend/send-batch"
 import { groupByPayer } from "@/lib/scadenze/payer-grouping"
 import { reminderWhatsappText } from "@/lib/scadenze/reminder-text"
+import { reminderBlocker } from "@/lib/scadenze/still-due"
 import { FEE_TYPE_LABELS } from "@/lib/schemas/payment"
 import { uuidSchema } from "@/lib/schemas/common"
 import { formatEuro, formatMeseIt } from "@/lib/utils/format"
@@ -123,7 +127,11 @@ export async function getScadenzeCSVData(
 
   const emailAggregates = await prisma.emailLog.groupBy({
     by: ["paymentScheduleId"],
-    where: { paymentScheduleId: { in: scheduleIds } },
+    where: {
+      paymentScheduleId: { in: scheduleIds },
+      // Un invio fallito non è un sollecito: la famiglia non ha ricevuto nulla
+      status: { not: EmailStatus.FAILED },
+    },
     _count: { _all: true },
     _max: { sentAt: true },
   })
@@ -236,10 +244,16 @@ export type ReminderPreview = {
   warning?: string
 }
 
+// Il motivo torna come dato e non come eccezione: in produzione Next nasconde
+// il testo degli errori lanciati dalle server action
+export type ReminderPreviewResult =
+  | { ok: true; preview: ReminderPreview }
+  | { ok: false; error: string }
+
 export async function previewReminder(
   scheduleId: string,
   templateSlug: string,
-): Promise<ReminderPreview> {
+): Promise<ReminderPreviewResult> {
   await requireAdmin()
 
   const schedule = await prisma.paymentSchedule.findFirst({
@@ -250,18 +264,22 @@ export async function previewReminder(
   })
 
   if (!schedule) {
-    throw new Error("Scadenza non trovata")
+    return { ok: false, error: "Scadenza non trovata" }
   }
+  // La pagina può essere vecchia: lo stato vale quello di adesso
+  const blocker = reminderBlocker(schedule.status)
+  if (blocker) return { ok: false, error: blocker }
+
   const athlete = schedule.courseEnrollment?.athlete ?? schedule.athlete
   if (!athlete) {
-    throw new Error("Scadenza non collegata a un'allieva")
+    return { ok: false, error: "Scadenza non collegata a un'allieva" }
   }
 
-  const parent = athlete.parentRelations[0]?.parent ?? null
+  // Genitore, oppure l'allieva se è maggiorenne e non ne ha: mai i recapiti
+  // di una minorenne
+  const contact = resolveCommunicationContact(athlete)
   const athleteName = `${athlete.firstName} ${athlete.lastName}`
-  const recipientName = parent
-    ? `${parent.firstName} ${parent.lastName}`
-    : athleteName
+  const recipientName = contact?.name ?? athleteName
 
   const vars = {
     genitore_nome: recipientName,
@@ -282,24 +300,25 @@ export async function previewReminder(
 
   const rendered = await renderTemplate(templateSlug, vars)
 
-  let warning: string | undefined
-  if (!parent) {
-    warning = "Nessun genitore collegato: questa scadenza verrà saltata."
-  } else if (!parent.email) {
-    warning = "Genitore senza email: questa scadenza verrà saltata."
-  }
+  // Lo stesso controllo dell'invio: l'avviso dice quello che succederà
+  const resolved = resolveCommunicationRecipient(athlete)
 
   return {
-    scheduleId: schedule.id,
-    recipientEmail: parent?.email ?? athlete.email ?? null,
-    recipientPhone: parent?.phone ?? athlete.phone ?? null,
-    recipientName,
-    athleteName,
-    subject: rendered.subject,
-    bodyHtml: rendered.bodyHtml,
-    bodyText: rendered.bodyText,
-    whatsappText: reminderWhatsappText(rendered),
-    warning,
+    ok: true,
+    preview: {
+      scheduleId: schedule.id,
+      recipientEmail: contact?.email ?? null,
+      recipientPhone: contact?.phone ?? null,
+      recipientName,
+      athleteName,
+      subject: rendered.subject,
+      bodyHtml: rendered.bodyHtml,
+      bodyText: rendered.bodyText,
+      whatsappText: reminderWhatsappText(rendered),
+      warning: resolved.ok
+        ? undefined
+        : `${resolved.message}. L'email non partirà.`,
+    },
   }
 }
 
@@ -310,23 +329,31 @@ export async function previewReminder(
  * messaggio già scritto. Che poi il messaggio sia partito non lo sappiamo —
  * wa.me apre WhatsApp e lì il gestionale non vede più niente — ed è lo stesso
  * motivo per cui la ricevuta condivisa si traccia così (RECEIPT_SHARED).
+ *
+ * Se nel frattempo la rata è stata incassata non registra niente, e torna il
+ * motivo da mostrare.
  */
 export async function recordWhatsappReminder(
   scheduleId: string,
-): Promise<{ ok: boolean }> {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(scheduleId)
-  if (!idParsed.success) return { ok: false }
+  if (!idParsed.success) return { ok: false, error: "Scadenza non valida" }
 
   const schedule = await prisma.paymentSchedule.findFirst({
     where: withActiveCourseOrAssociationScheduleFilter({ id: idParsed.data }),
     include: SCHEDULE_INCLUDE,
   })
-  if (!schedule) return { ok: false }
+  if (!schedule) return { ok: false, error: "Scadenza non trovata" }
+  const blocker = reminderBlocker(schedule.status)
+  if (blocker) return { ok: false, error: blocker }
 
   const athlete = schedule.courseEnrollment?.athlete ?? schedule.athlete
-  const parent = athlete?.parentRelations[0]?.parent ?? null
+  const contact = athlete ? resolveCommunicationContact(athlete) : null
+  if (!contact?.phone) {
+    return { ok: false, error: "Nessun telefono a cui scrivere" }
+  }
 
   await prisma.auditLog.create({
     data: {
@@ -341,11 +368,7 @@ export async function recordWhatsappReminder(
         athleteId: athlete?.id ?? null,
         // Il nome di chi si è scelto di contattare, non il numero: a cosa è
         // servito si capisce, i dati di contatto restano in anagrafica
-        destinatario: parent
-          ? `${parent.firstName} ${parent.lastName}`
-          : athlete
-            ? `${athlete.firstName} ${athlete.lastName}`
-            : null,
+        destinatario: contact.name,
         periodo: reminderPeriod(schedule),
       },
     },
@@ -383,10 +406,11 @@ export async function sendReminderBatch(
     }
   }
 
+  // Senza filtro sullo stato: le rate incassate nel frattempo si saltano qui
+  // sotto dicendo perché, invece di sparire dal riepilogo
   const schedules = await prisma.paymentSchedule.findMany({
     where: withActiveCourseOrAssociationScheduleFilter({
       id: { in: scheduleIds },
-      status: ScheduleStatus.DUE,
     }),
     orderBy: { dueDate: "asc" },
     include: SCHEDULE_INCLUDE,
@@ -425,6 +449,19 @@ export async function sendReminderBatch(
   for (const s of schedules) {
     const athlete = s.courseEnrollment?.athlete ?? s.athlete
     if (!athlete) continue // stage, saggio, costumi: fuori dai solleciti
+
+    const blocker = reminderBlocker(s.status)
+    if (blocker) {
+      results.push({
+        scheduleId: s.id,
+        recipientEmail: "",
+        recipientName: `${athlete.firstName} ${athlete.lastName}`,
+        status: "SKIPPED",
+        error: blocker,
+      })
+      continue
+    }
+
     // Il genitore collegato, oppure l'allieva stessa se non ne ha. I solleciti
     // di pagamento non guardano l'interruttore delle comunicazioni: resta
     // com'era.

@@ -94,11 +94,22 @@ export function SendReminderDialog({
   useEffect(() => {
     if (!open || !templateSlug || scheduleIds.length === 0) return
 
-    const firstId = scheduleIds[0]
     setPreviewError(null)
     startLoadingPreview(async () => {
       try {
-        const p = await previewReminder(firstId, templateSlug)
+        // La prima ancora da pagare: in un gruppo una rata incassata nel
+        // frattempo non deve fermare le altre (l'invio la salta da sé)
+        let result = await previewReminder(scheduleIds[0], templateSlug)
+        for (const id of scheduleIds.slice(1)) {
+          if (result.ok) break
+          result = await previewReminder(id, templateSlug)
+        }
+        if (!result.ok) {
+          setPreview(null)
+          setPreviewError(result.error)
+          return
+        }
+        const p = result.preview
         setPreview(p)
         setWhatsappText(p.whatsappText)
         // Canale predefinito: WhatsApp se c'è il numero. È il canale che
@@ -130,7 +141,13 @@ export function SendReminderDialog({
         if (sent > 0) parts.push(`${sent} inviate`)
         if (failed > 0) parts.push(`${failed} fallite`)
         if (skipped > 0) parts.push(`${skipped} saltate`)
-        const summaryText = parts.join(" · ") || "Nessuna email inviata"
+        // Una rata sola saltata: si dice perché, non «1 saltate»
+        const onlyReason =
+          response.results.length === 1 && skipped === 1
+            ? response.results[0].error
+            : undefined
+        const summaryText =
+          onlyReason ?? (parts.join(" · ") || "Nessuna email inviata")
 
         if (sent > 0 && failed === 0 && skipped === 0) {
           toast.success(summaryText)
@@ -163,7 +180,10 @@ export function SendReminderDialog({
     // La traccia parte qui e non aspetta: il link si apre comunque, e la
     // riga si aggiorna quando il server ha registrato
     void recordWhatsappReminder(scheduleId).then((result) => {
-      if (result.ok) router.refresh()
+      // Rifiutata: la rata è stata incassata mentre il messaggio era aperto.
+      // La chat è già davanti, il messaggio no: si avvisa di non mandarlo.
+      if (!result.ok) toast.error(`${result.error} Non mandare il messaggio.`)
+      router.refresh()
     })
     onSent?.()
     onOpenChange(false)

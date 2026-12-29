@@ -136,7 +136,12 @@ export default async function ScadenzePage({ searchParams }: PageProps) {
               counts={counts}
             />
             <ScadenzeSearch defaultValue={search ?? ""} />
-            <ScadenzeList scadenze={scadenze} />
+            {/* La chiave azzera la selezione quando cambia l'elenco: non deve
+                restare spuntata una rata che non si vede più */}
+            <ScadenzeList
+              key={[stato, courseId, academicYearId, search].join("|")}
+              scadenze={scadenze}
+            />
           </div>
         </ScheduleSettleProvider>
       </ResourceContent>

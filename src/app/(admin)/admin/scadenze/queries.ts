@@ -1,5 +1,6 @@
 import {
   AuditAction,
+  EmailStatus,
   PaymentStatus,
   Prisma,
   ScheduleStatus,
@@ -228,7 +229,11 @@ export async function getScadenze(
   const emailLogs =
     scheduleIds.length > 0
       ? await prisma.emailLog.findMany({
-          where: { paymentScheduleId: { in: scheduleIds } },
+          where: {
+            paymentScheduleId: { in: scheduleIds },
+            // Gli invii falliti non contano: nessuno li ha ricevuti
+            status: { not: EmailStatus.FAILED },
+          },
           select: { paymentScheduleId: true, sentAt: true },
         })
       : []

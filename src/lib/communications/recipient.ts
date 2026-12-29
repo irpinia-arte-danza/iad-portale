@@ -62,8 +62,8 @@ function fullName(p: { firstName: string; lastName: string }): string {
   return `${p.firstName} ${p.lastName}`.trim()
 }
 
-function cleaned(email: string | null | undefined): string | null {
-  const value = email?.trim()
+function cleaned(contact: string | null | undefined): string | null {
+  const value = contact?.trim()
   return value && value.length > 0 ? value : null
 }
 
@@ -131,5 +131,50 @@ export function resolveCommunicationRecipient(
       parentId: null,
       isAthlete: true,
     },
+  }
+}
+
+export type CommunicationContact = {
+  name: string
+  email: string | null
+  phone: string | null
+  // null quando il contatto è l'allieva stessa
+  parentId: string | null
+  isAthlete: boolean
+}
+
+/**
+ * Chi si contatta per un'allieva, anche quando manca un recapito: stessa
+ * regola di resolveCommunicationRecipient, per i canali che non sono l'email
+ * (WhatsApp vuole il telefono) e per mostrare cosa manca.
+ *
+ * Il genitore collegato, se c'è, con i SUOI recapiti e basta: se non ha il
+ * telefono non si ripiega su quello della figlia. Senza genitori l'allieva,
+ * solo se maggiorenne. Altrimenti null: non c'è nessuno a cui scrivere.
+ */
+export function resolveCommunicationContact(
+  athlete: Omit<RecipientAthlete, "parentRelations"> & {
+    phone: string | null
+    parentRelations: { parent: RecipientParent & { phone: string | null } }[]
+  },
+  at: Date = new Date(),
+): CommunicationContact | null {
+  const parent = athlete.parentRelations[0]?.parent ?? null
+  if (parent) {
+    return {
+      name: fullName(parent),
+      email: cleaned(parent.email),
+      phone: cleaned(parent.phone),
+      parentId: parent.id,
+      isAthlete: false,
+    }
+  }
+  if (isMinorAt(athlete.dateOfBirth, at)) return null
+  return {
+    name: fullName(athlete),
+    email: cleaned(athlete.email),
+    phone: cleaned(athlete.phone),
+    parentId: null,
+    isAthlete: true,
   }
 }
