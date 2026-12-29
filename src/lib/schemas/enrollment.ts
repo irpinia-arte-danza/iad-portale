@@ -18,6 +18,9 @@ export const enrollmentCreateSchema = z.object({
   // Solo con "REDUCED": importo in centesimi, maggiore di zero (il tetto è il
   // contributo del corso, controllato dalla action)
   firstMonthAmountCents: z.number().int().positive().optional(),
+  // Rate dei mesi già pagati su un altro corso: nascono non dovute. Quali
+  // sono lo ricalcola la action (src/lib/fees/already-paid-months.ts)
+  waivePaidMonths: z.boolean().optional(),
 }).refine(
   (v) => v.firstMonth !== "REDUCED" || (v.firstMonthAmountCents ?? 0) > 0,
   { message: "Indica l'importo ridotto", path: ["firstMonthAmountCents"] },

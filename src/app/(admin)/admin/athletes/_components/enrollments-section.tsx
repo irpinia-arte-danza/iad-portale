@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 
+import { paidMonths } from "@/lib/fees/already-paid-months"
 import { COURSE_TYPE_LABELS } from "@/lib/schemas/course"
 
 import type { AthleteEnrollment } from "../queries"
@@ -80,6 +81,9 @@ export function EnrollmentsSection({
             currentAcademicYear={currentAcademicYear}
             hasAssociationFee={hasAssociationFee}
             enrolledCourseIds={activeCourseIdsForYear}
+            paidMonths={paidMonths(
+              enrollments.filter((e) => e.academicYear.isCurrent),
+            )}
           />
         </div>
       </CardHeader>
