@@ -592,6 +592,8 @@ export async function sendStageInvites(
     where: {
       templateSlug: "stage-invite",
       milestoneKey: `STAGE_INVITE:${stage.id}`,
+      // Un invio fallito si può riprovare: la famiglia non ha ricevuto nulla
+      status: { not: EmailStatus.FAILED },
     },
     select: { athleteId: true, parentId: true },
   })

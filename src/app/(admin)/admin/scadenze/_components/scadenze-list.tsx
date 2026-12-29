@@ -57,10 +57,15 @@ export function ScadenzeList({ scadenze }: ScadenzeListProps) {
   const selectedTotal = selectedRows.reduce((sum, s) => sum + s.amountCents, 0)
   const selectedFamilies = countPayers(payerItems(selectedRows))
 
-  const allChecked = scadenze.length > 0 && selected.size === scadenze.length
+  // Si lavora solo sulle righe che si vedono: `selected` può contenere ancora
+  // una rata appena incassata, che dall'elenco è uscita
+  const selectedIds = selectedRows.map((s) => s.id)
+
+  const allChecked =
+    scadenze.length > 0 && selectedRows.length === scadenze.length
   const headerChecked: boolean | "indeterminate" = allChecked
     ? true
-    : selected.size > 0
+    : selectedRows.length > 0
       ? "indeterminate"
       : false
 
@@ -166,7 +171,7 @@ export function ScadenzeList({ scadenze }: ScadenzeListProps) {
         ))}
       </ul>
 
-      {selected.size > 0 && (
+      {selectedRows.length > 0 && (
         <div className="sticky bottom-4 z-10 mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-lg border bg-background/95 p-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
             <span className="text-sm font-medium">
@@ -179,7 +184,7 @@ export function ScadenzeList({ scadenze }: ScadenzeListProps) {
           <div className="flex items-center gap-2">
             <Button
               className="h-11 flex-1 sm:flex-none"
-              onClick={() => openReminderFor(Array.from(selected))}
+              onClick={() => openReminderFor(selectedIds)}
             >
               Anteprima e sollecita {selectedFamilies}{" "}
               {selectedFamilies === 1 ? "famiglia" : "famiglie"}
@@ -188,7 +193,7 @@ export function ScadenzeList({ scadenze }: ScadenzeListProps) {
               variant="outline"
               size="icon"
               className="h-11 w-11"
-              onClick={() => exportCsv(Array.from(selected))}
+              onClick={() => exportCsv(selectedIds)}
               disabled={isExporting}
               aria-label="Esporta la selezione in CSV"
             >

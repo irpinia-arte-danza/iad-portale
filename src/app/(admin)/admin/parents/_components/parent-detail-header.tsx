@@ -23,6 +23,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { whatsappHref } from "@/lib/utils/whatsapp"
 
 import { softDeleteParent } from "../actions"
 import { ParentForm } from "./parent-form"
@@ -48,23 +49,13 @@ interface ParentDetailHeaderProps {
   }
 }
 
-function sanitizePhoneForWhatsapp(phone: string): string {
-  const digits = phone.replace(/\D+/g, "")
-  if (digits.length === 0) return ""
-  if (digits.startsWith("00")) return digits.slice(2)
-  if (digits.startsWith("39")) return digits
-  return `39${digits}`
-}
-
 export function ParentDetailHeader({ parent }: ParentDetailHeaderProps) {
   const router = useRouter()
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
-  const whatsappNumber = parent.phone
-    ? sanitizePhoneForWhatsapp(parent.phone)
-    : ""
+  const whatsapp = whatsappHref(parent.phone)
 
   function handleDelete() {
     startTransition(async () => {
@@ -89,10 +80,10 @@ export function ParentDetailHeader({ parent }: ParentDetailHeaderProps) {
             </a>
           </Button>
         )}
-        {whatsappNumber && (
+        {whatsapp && (
           <Button variant="outline" size="sm" asChild>
             <a
-              href={`https://wa.me/${whatsappNumber}`}
+              href={whatsapp}
               target="_blank"
               rel="noopener noreferrer"
             >
