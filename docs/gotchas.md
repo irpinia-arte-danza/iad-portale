@@ -328,6 +328,8 @@ Regole:
 
 Limite noto: la traccia del proxy (`.next/server/middleware.js.nft.json`) viene scritta **fuori** dal passaggio che applica queste esclusioni, quindi nessuna chiave la intercetta (provate `**/*`, `*`, `middleware`, `proxy`, `/middleware`, `/proxy` su Next 16.2.4) e resta a ~80 MB. Come verificare dopo ogni modifica: `rm -rf .next && npm run build`, poi rileggere i `.nft.json` e controllare che nessuna funzione contenga i file esclusi e che tutte contengano ancora il motore nativo e `library.js`. Prova definitiva: nascondere i file esclusi dal disco e far girare i flussi veri (ricevuta, anteprima, timbro, lettura PDF, query) — se qualcuno li aprisse, si romperebbe. Scoperto: audit dimensione funzioni, 5 ottobre 2026.
 
+Ricontrollato il 29 dicembre 2026 passando da Next 16.3.8 a **16.4.5**: le esclusioni valgono ancora (nessuna delle 61 funzioni contiene i file esclusi, tutte quelle che usano Prisma hanno motore e `library.js`), mediana da 24,7 a 24,3 MB, massimo da 32,9 a 32,6. La traccia del proxy resta fuori dalle esclusioni, a ~84 MB.
+
 ---
 
 ## PDF / Export
