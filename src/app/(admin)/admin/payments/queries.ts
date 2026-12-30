@@ -25,6 +25,8 @@ type ListFilters = {
   status?: PaymentStatus
   // Solo i pagamenti che aspettano una ricevuta
   missingReceipt?: boolean
+  // Un pagamento solo: ci arriva il link di un incasso già registrato
+  id?: string
   limit?: number
   offset?: number
 }
@@ -80,6 +82,7 @@ export async function listPayments(filters: ListFilters = {}) {
     feeType,
     status,
     missingReceipt,
+    id,
     limit = DEFAULT_LIMIT,
     offset = 0,
   } = filters
@@ -95,6 +98,7 @@ export async function listPayments(filters: ListFilters = {}) {
     })
   }
   if (status) conditions.push({ status })
+  if (id) conditions.push({ id })
   const byName = nameSearchWhere(search ?? "")
   if (byName) conditions.push({ athlete: byName })
   const where: Prisma.PaymentWhereInput = { AND: conditions }

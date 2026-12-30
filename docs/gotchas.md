@@ -68,6 +68,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.54 Le regole di Supabase Auth con un secondo fattore collegato (nomi, aal2, sessioni chiuse) e quando non risponde
   - §17.56 Solleciti: solo rate scadute, chi resta fuori, anni in Scadenze
   - §17.57 File privati: sostituire, aprire, cancellare
+  - §17.58 Incassi e spese inviati due volte: la chiave di idempotenza
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -238,7 +239,7 @@ Applicato a `src/lib/resend/client.ts`. Stesso pattern preventivo per ogni SDK n
 
 **§17.53 Server action dal browser: `callAction` + `useActionPending`, mai nude e mai con `useTransition`**: una server action chiamata nuda, quando cade la rete, rilancia l'errore: dentro una transizione porta via la pagina con i dati scritti, fuori lascia la rotella accesa. `callAction` (`src/lib/actions/call-action.ts`) restituisce sempre un esito; `src/lib/actions/call-sites.test.ts` rifiuta le chiamate nude. Cose misurate con Next 16.3, che dal codice non si vedono:
 - **`useTransition` non si spegne se la richiesta resta appesa.** Next mette ogni action nello stato del router, nella stessa transizione: dopo il timeout il messaggio compare ma `isPending` resta `true`. Per questo c'è `useActionPending`. Dopo un `router.push` si torna `"leaving"`, altrimenti il tasto si riaccende sulla pagina vecchia.
-- **Le action sono in coda.** Se la prima è appesa, un secondo tentativo aspetta che finisca: se poi la prima arriva in fondo, partono tutte e due. Il messaggio «controlla se è già stato salvato» riduce il rischio di doppioni, non lo toglie.
+- **Le action sono in coda.** Se la prima è appesa, un secondo tentativo aspetta che finisca: se poi la prima arriva in fondo, partono tutte e due. Il messaggio «controlla se è già stato salvato» riduce il rischio di doppioni, non lo toglie. Per incassi e spese lo toglie la chiave di idempotenza (§17.58).
 - **In produzione il testo degli errori lanciati non arriva al browser**, il `digest` sì: `UserFacingError` porta lì il suo messaggio. Mai metterci dati personali o tecnici.
 - **`error.tsx` non copre il `layout.tsx` accanto** (serve quello del livello sopra, `src/app/error.tsx`) né `src/proxy.ts`: con il database irraggiungibile il proxy risponde «Internal Server Error» prima di ogni pagina.
 
@@ -474,6 +475,12 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Aprire**: un `<a target="_blank">` verso `/documenti/[kind]/[id]` (`documentHref`), mai `window.open` dopo un'attesa: Safari su iPad lo blocca. La route sta fuori dalle aree per ruolo, così chi non ha diritto riceve 404 e non un rimando del proxy. Regole in `findDocumentPath`.
 - **Cancellare**: `removeStorageFiles` torna `{ removed, error }`. Supabase risponde ok anche se il file non c'era: `removed` conta solo quelli tolti davvero. Nell'audit va quell'esito.
 - **Stato aggiornato dopo un'attesa** (la foto che si riduce): `onChange((current) => …)`, mai `{ ...value }` catturato prima.
+
+**§17.58 Incassi e spese inviati due volte: la chiave di idempotenza** (dicembre 2026, seguito della §17.53): dopo il timeout il pagamento può essere già salvato, e un secondo invio di un pagamento libero creava un doppione.
+- **La chiave** (`useIdempotencyKey`) nasce con il modulo, non cambia se si cambia un campo e si rinnova solo a salvataggio riuscito. Sta in `idempotency_key`, unica, su `payments` e `expenses`; vuota sulle righe di prima. Un punto nuovo da cui si incassa usa `PaymentForm`, non una chiamata sua a `registerPayment`.
+- **Stessa chiave, stessi dati** → successo con la riga già salvata, e si va alla ricevuta. **Dati diversi** → niente scritto, avviso con il link. Il confronto è `isSamePayment`: un campo nuovo del modulo va aggiunto anche lì, altrimenti cambiarlo passa per un tentativo identico.
+- **Il controllo si ripete dopo ogni esito negativo**, non solo su P2002: con due invii insieme il secondo può leggere le scadenze quando il primo le ha già chiuse, e direbbe «già pagata».
+- **Non copre** la finestra chiusa e riaperta dopo un timeout: è un modulo nuovo, con una chiave nuova. Con una scadenza spuntata il server rifiuta comunque; un pagamento libero va cercato prima in Pagamenti.
 
 ---
 

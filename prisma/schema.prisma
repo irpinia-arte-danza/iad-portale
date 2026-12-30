@@ -729,6 +729,10 @@ model Payment {
   notes          String?
   reversalReason String? @map("reversal_reason")
 
+  // La stessa per ogni tentativo dello stesso modulo: due invii, una riga
+  // (§17.58). Vuota sui pagamenti di prima.
+  idempotencyKey String? @unique @map("idempotency_key") @db.Uuid
+
   // Ricevuta collegata
   receipt            Receipt?
   // Una consegna di denaro può chiudere più scadenze della stessa allieva
@@ -857,6 +861,9 @@ model Expense {
   academicYear AcademicYear? @relation(fields: [academicYearId], references: [id])
 
   notes String?
+
+  // Come su Payment (§17.58)
+  idempotencyKey String? @unique @map("idempotency_key") @db.Uuid
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)

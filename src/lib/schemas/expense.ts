@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { ExpenseType, PaymentMethod } from "@prisma/client"
 
-import { isNotInFuture } from "./common"
+import { idempotencyKeySchema, isNotInFuture } from "./common"
 
 const EXPENSE_TYPE_VALUES = [
   "RENT",
@@ -35,7 +35,8 @@ export const EXPENSE_TYPE_LABELS: Record<ExpenseType, string> = {
   OTHER: "Altro",
 }
 
-export const expenseCreateSchema = z.object({
+// I campi del modulo. La chiave non è un campo: la aggiunge chi invia
+export const expenseFormSchema = z.object({
   type: z.enum(EXPENSE_TYPE_VALUES, { message: "Tipo spesa non valido" }),
   method: z.enum(PAYMENT_METHOD_VALUES, { message: "Metodo non valido" }),
   amountEur: z
@@ -62,7 +63,12 @@ export const expenseCreateSchema = z.object({
     .optional(),
 })
 
-export const expenseUpdateSchema = expenseCreateSchema
+export const expenseCreateSchema = expenseFormSchema.extend({
+  idempotencyKey: idempotencyKeySchema,
+})
 
+export const expenseUpdateSchema = expenseFormSchema
+
+export type ExpenseFormValues = z.infer<typeof expenseFormSchema>
 export type ExpenseCreateValues = z.infer<typeof expenseCreateSchema>
 export type ExpenseUpdateValues = z.infer<typeof expenseUpdateSchema>

@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { FeeType, PaymentMethod } from "@prisma/client"
 
-import { isNotInFuture, uuidSchema } from "./common"
+import { idempotencyKeySchema, isNotInFuture, uuidSchema } from "./common"
 
 const FEE_TYPE_VALUES = [
   "ASSOCIATION",
@@ -65,7 +65,8 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   OTHER: "Altro",
 }
 
-export const paymentCreateSchema = z.object({
+// I campi del modulo. La chiave non è un campo: la aggiunge chi invia
+export const paymentFormSchema = z.object({
   athleteId: uuidSchema,
   parentId: z.string().uuid().optional().or(z.literal("")),
   // Scadenze che il pagamento chiude: anche più d'una, una sola ricevuta.
@@ -91,6 +92,10 @@ export const paymentCreateSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 })
 
+export const paymentCreateSchema = paymentFormSchema.extend({
+  idempotencyKey: idempotencyKeySchema,
+})
+
 export const paymentUpdateSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 })
@@ -103,6 +108,7 @@ export const paymentReverseSchema = z.object({
     .max(500, "Motivo troppo lungo (max 500 caratteri)"),
 })
 
+export type PaymentFormValues = z.infer<typeof paymentFormSchema>
 export type PaymentCreateValues = z.infer<typeof paymentCreateSchema>
 export type PaymentUpdateValues = z.infer<typeof paymentUpdateSchema>
 export type PaymentReverseValues = z.infer<typeof paymentReverseSchema>

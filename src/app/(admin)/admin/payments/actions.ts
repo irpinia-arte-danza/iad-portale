@@ -11,7 +11,7 @@ import {
   releasePaymentLinks,
   reversePaymentCore,
 } from "@/lib/payments/register-payment"
-import type { ActionResult } from "@/lib/schemas/common"
+import type { ActionResult, KeyedActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
 import {
   paymentCreateSchema,
@@ -73,7 +73,7 @@ export async function getPaymentDetail(
 // Regole in src/lib/payments/register-payment.ts.
 export async function registerPayment(
   values: PaymentCreateValues,
-): Promise<ActionResult<{ id: string; warnings: string[] }>> {
+): Promise<KeyedActionResult<{ id: string; warnings: string[] }>> {
   const { userId } = await requireAdmin()
 
   const parsed = paymentCreateSchema.safeParse(values)
@@ -86,7 +86,13 @@ export async function registerPayment(
 
   try {
     const result = await registerPaymentCore(parsed.data, { userId })
-    if (!result.ok) return result
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.error,
+        existingId: result.existingPaymentId,
+      }
+    }
 
     revalidatePath("/admin/payments")
     revalidatePath("/admin/scadenze")

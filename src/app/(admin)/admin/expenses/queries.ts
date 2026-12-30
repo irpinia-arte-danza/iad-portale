@@ -7,6 +7,8 @@ type ListFilters = {
   search?: string
   type?: ExpenseType
   method?: PaymentMethod
+  // Una spesa sola: ci arriva il link di una spesa già registrata
+  id?: string
   limit?: number
   offset?: number
 }
@@ -33,6 +35,7 @@ export async function listExpenses(filters: ListFilters = {}) {
     search,
     type,
     method,
+    id,
     limit = DEFAULT_LIMIT,
     offset = 0,
   } = filters
@@ -41,6 +44,7 @@ export async function listExpenses(filters: ListFilters = {}) {
     deletedAt: null,
     ...(type ? { type } : {}),
     ...(method ? { method } : {}),
+    ...(id ? { id } : {}),
     ...(search && search.trim().length > 0
       ? {
           OR: [
