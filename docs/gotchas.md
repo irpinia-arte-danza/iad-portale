@@ -74,6 +74,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.61 Home della famiglia: quanto deve adesso, e cosa resta di una maggiorenne
   - §17.62 Ricevute per il commercialista: quadratura, anno, testo in Excel
   - §17.63 Modifiche non salvate, messaggi in alto, testi a schermo
+  - §17.64 Solleciti per famiglia: un messaggio, tutte le rate
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -470,7 +471,7 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 
 **§17.56 Solleciti: solo rate scadute, e il numero sul tasto è quello delle email** (dicembre 2026, audit UX U17-U25):
 - **«Sollecita» passa sempre da `canRemind`** (`src/lib/scadenze/still-due.ts`): rata scaduta e non di stage, saggio o costumi (l'invio non li conosce, vedi `withActiveCourseOrAssociationScheduleFilter`). Il server ricontrolla con `reminderBlocker`, che ora vuole anche `dueDate`.
-- **Chi resta fuori lo decide `resolveReminderTarget`**, usata sia da `planReminderBatch` (tasto ed elenco prima dell'invio) sia da `sendReminderBatch`. Non contare le famiglie nel browser: il numero divergerebbe.
+- **Chi resta fuori lo decide `resolveReminderTarget`**, usata sia da `loadReminder` (tasto ed elenco prima dell'invio) sia da `sendReminderBatch`. Non contare le famiglie nel browser: il numero divergerebbe.
 - **Scadenze si apre su «In ritardo» di tutti gli anni accademici.** Menu e dashboard contano senza anno: con l'anno corrente preimpostato, a settembre le rate di giugno sparirebbero dall'elenco ma non dal contatore.
 - **`scadenzeWhere({ stato: "NON_SOLLECITATE" })` vuole gli id già sollecitati**: i WhatsApp stanno in `AuditLog`, che non ha una relazione con le rate, quindi non si possono escludere dentro una sola `where`.
 
@@ -520,6 +521,13 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Motivo di un'email non inviata o respinta**: `src/lib/email/failure-reason.ts` riduce il testo di Resend a cinque etichette, già sul server. Il testo grezzo resta in `EmailLog.errorMessage`; il webhook ci salva anche il `subType` del rifiuto.
 - **Tema, lingua e colori** (`users.theme_preference`, `locale_preference`, `brand_settings.primary_color`, `secondary_color`): le colonne ci sono, nessuno le legge né le scrive.
 - **Mai un enum a schermo**: etichette da `EMAIL_STATUS_LABELS`, `EXPENSE_TYPE_LABELS`, `COURSE_TYPE_LABELS`.
+
+**§17.64 Solleciti per famiglia: un messaggio, tutte le rate** (dicembre 2026, audit UX U10, tecnico M31):
+- **Il testo lo compone solo `composeReminder`** (`src/lib/scadenze/reminder-message.ts`): nel browser per anteprima e WhatsApp, sul server per l'email con le rate rilette. Non comporre altrove, o anteprima e invio tornano a divergere.
+- **I modelli salvati parlano di una rata sola.** Con più rate le frasi di partenza («il contributo di {mese}», «risulta», «Importo:») passano al plurale in `pluralizeTemplate`, senza migration; una frase riscritta dall'admin resta com'è. Senza `{elenco_rate}` l'elenco va in fondo, prima dell'`<hr>` della firma.
+- **La famiglia è chi riceve** (`resolveCommunicationContact`), non chi è collegato: una figlia per cui paga l'altro genitore non entra nel messaggio.
+- **Dalla riga (`FAMILY`) sono spuntate tutte le rate in ritardo, dalla selezione (`GIVEN`) solo le scelte**; nel gruppo chi ne ha altre viene nominato, non aggiunto.
+- **Tracce**: una riga di `EmailLog` o di `AuditLog` per rata, lette da `loadReminderTraces`. `recordWhatsappReminder` rifiuta tutto se anche una sola rata non si sollecita più: il messaggio già aperto è sbagliato.
 
 ---
 

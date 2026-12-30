@@ -18,7 +18,7 @@ import { callAction } from "@/lib/actions/call-action"
 import { logError } from "@/lib/logging/log-error"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 
-import { getScadenzeCSVData } from "../actions"
+import { getScadenzeCSVData, type ReminderPreselect } from "../actions"
 import type { ScadenzaWithDetails, ScadenzeStatoFilter } from "../queries"
 import { ScadenzaRow } from "./scadenza-row"
 import { SendReminderDialog } from "./send-reminder-dialog"
@@ -49,7 +49,11 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
   const openSettle = useOpenScheduleSettle()
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [isExporting, startExportTransition] = useActionPending()
-  const [reminderIds, setReminderIds] = useState<string[]>([])
+  // Dalla riga: tutta la famiglia già spuntata. Dalla selezione: solo le scelte
+  const [reminder, setReminder] = useState<{
+    ids: string[]
+    preselect: ReminderPreselect
+  }>({ ids: [], preselect: "FAMILY" })
   const [reminderOpen, setReminderOpen] = useState(false)
   // Un dialog solo per tutta la lista, non uno per riga (§17.38)
   const [amountTarget, setAmountTarget] = useState<ScadenzaWithDetails | null>(
@@ -89,9 +93,9 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
     })
   }
 
-  function openReminderFor(ids: string[]) {
+  function openReminderFor(ids: string[], preselect: ReminderPreselect) {
     if (ids.length === 0) return
-    setReminderIds(ids)
+    setReminder({ ids, preselect })
     setReminderOpen(true)
   }
 
@@ -184,7 +188,7 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
             keepReminderSpace={remindableIds.length > 0}
             selected={selected.has(s.id)}
             onSelectedChange={(checked) => toggleOne(s.id, checked)}
-            onSollecita={() => openReminderFor([s.id])}
+            onSollecita={() => openReminderFor([s.id], "FAMILY")}
             onEditAmount={() => setAmountTarget(s)}
             onIncassa={() =>
               openSettle({
@@ -215,7 +219,7 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
           <div className="flex items-center gap-2">
             <Button
               className="h-11 flex-1 sm:flex-none"
-              onClick={() => openReminderFor(selectedIds)}
+              onClick={() => openReminderFor(selectedIds, "GIVEN")}
             >
               Anteprima e sollecita
             </Button>
@@ -245,7 +249,8 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
       <SendReminderDialog
         open={reminderOpen}
         onOpenChange={setReminderOpen}
-        scheduleIds={reminderIds}
+        scheduleIds={reminder.ids}
+        preselect={reminder.preselect}
         onSent={() => setSelected(new Set())}
       />
 

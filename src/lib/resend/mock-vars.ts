@@ -13,6 +13,7 @@ export const MOCK_TEMPLATE_VARS: TemplateVars = {
   importo: "50,00 €",
   data_scadenza: "15/10/2025",
   mese: "Ottobre 2025",
+  elenco_rate: "Elena Rossi • ottobre 2025: 50,00 €",
   corso_nome: "Hip Hop Giovanissimi",
   tipo_quota: "Contributo mensile",
   data_pagamento: "03/10/2025",
@@ -43,6 +44,11 @@ export const TEMPLATE_VAR_GROUPS: TemplateVarGroup[] = [
       { key: "mese", description: "Mese e anno (Ottobre 2025)" },
       { key: "tipo_quota", description: "Causale (Contributo mensile, Stage, ...)" },
       { key: "corso_nome", description: "Nome del corso" },
+      {
+        key: "elenco_rate",
+        description:
+          "Solleciti: le rate divise per allieva. Se manca, con più rate va in fondo",
+      },
     ],
   },
   {

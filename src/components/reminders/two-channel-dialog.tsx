@@ -185,7 +185,7 @@ export function TwoChannelReminderDialog({
                     ) : null}
                   </div>
                   <div>
-                    <span className="text-muted-foreground">Allieva:</span>{" "}
+                    <span className="text-muted-foreground">Per:</span>{" "}
                     {preview.athleteName}
                   </div>
                   <div>

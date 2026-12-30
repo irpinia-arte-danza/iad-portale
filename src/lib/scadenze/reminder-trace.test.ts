@@ -27,14 +27,14 @@ describe("storia dei solleciti", () => {
     expect(summary.count).toBe(2)
     expect(summary.last?.channel).toBe("WHATSAPP")
     expect(reminderSummaryLabel(summary, OGGI)).toBe(
-      "Sollecitata 2 volte · ultima 28/09/2026 su WhatsApp",
+      "Sollecitata il 28/09/2026 (WhatsApp) · 2 volte",
     )
   })
 
   it("una volta sola, per email", () => {
     const summary = summarizeReminders([t("2026-09-20T10:00:00.000Z", "EMAIL")])
     expect(reminderSummaryLabel(summary, OGGI)).toBe(
-      "Sollecitata 1 volta · ultima 20/09/2026 per email",
+      "Sollecitata il 20/09/2026 (email)",
     )
   })
 
@@ -49,7 +49,7 @@ describe("storia dei solleciti", () => {
   it("un sollecito di oggi si dice «oggi», anche a tarda sera", () => {
     const summary = summarizeReminders([t("2026-10-06T21:30:00.000Z", "WHATSAPP")])
     expect(reminderSummaryLabel(summary, OGGI)).toBe(
-      "Sollecitata 1 volta · ultima oggi su WhatsApp",
+      "Sollecitata oggi (WhatsApp)",
     )
   })
 })

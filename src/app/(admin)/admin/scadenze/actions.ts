@@ -25,9 +25,9 @@ import {
   resolveCommunicationRecipient,
 } from "@/lib/communications/recipient"
 import { academicYearSlashLabel } from "@/lib/fees/association-fee"
-import { renderTemplate } from "@/lib/resend/render-template"
+import { getActiveTemplate } from "@/lib/resend/render-template"
 import { sendBatch, type BatchItem } from "@/lib/resend/send-batch"
-import { groupByPayer } from "@/lib/scadenze/payer-grouping"
+import { groupByPayer, payerKey } from "@/lib/scadenze/payer-grouping"
 import {
   formatList,
   leftOutLabel,
@@ -35,11 +35,26 @@ import {
   type LeftOutReason,
   type PlanPerson,
 } from "@/lib/scadenze/reminder-plan"
-import { reminderWhatsappText } from "@/lib/scadenze/reminder-text"
-import { reminderBlocker } from "@/lib/scadenze/still-due"
+import {
+  composeReminder,
+  type ReminderRate,
+  type ReminderTemplateText,
+} from "@/lib/scadenze/reminder-message"
+import {
+  REMINDER_CHANNEL_LABEL,
+  summarizeReminders,
+  type ReminderChannel,
+  type ReminderSummary,
+} from "@/lib/scadenze/reminder-trace"
+import {
+  loadReminderSummaries,
+  loadReminderTraces,
+} from "@/lib/scadenze/reminder-traces"
+import { reminderBlock, reminderBlocker } from "@/lib/scadenze/still-due"
 import { FEE_TYPE_LABELS } from "@/lib/schemas/payment"
 import { uuidSchema } from "@/lib/schemas/common"
-import { formatEuro, formatMeseIt } from "@/lib/utils/format"
+import { todayDateOnly } from "@/lib/utils/date-only"
+import { formatDateShort, formatEuro, formatMeseIt } from "@/lib/utils/format"
 import { withActiveCourseOrAssociationScheduleFilter } from "@/lib/queries/active-schedule-filter"
 
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
@@ -107,7 +122,8 @@ function reminderPeriod(schedule: {
   if (schedule.feeType === "ASSOCIATION") {
     return `iscrizione ${academicYearSlashLabel(schedule.academicYear.label)}`
   }
-  return formatMeseIt(schedule.dueDate)
+  // Minuscolo: sta dentro una frase, «il contributo di novembre 2026»
+  return formatMeseIt(schedule.dueDate).toLowerCase()
 }
 
 export async function getScadenzeCSVData(
@@ -128,25 +144,8 @@ export async function getScadenzeCSVData(
     include: SCHEDULE_INCLUDE,
   })
 
-  const emailAggregates = await prisma.emailLog.groupBy({
-    by: ["paymentScheduleId"],
-    where: {
-      paymentScheduleId: { in: scheduleIds },
-      // Un invio fallito non è un sollecito: la famiglia non ha ricevuto nulla
-      status: { not: EmailStatus.FAILED },
-    },
-    _count: { _all: true },
-    _max: { sentAt: true },
-  })
-
-  const emailMap = new Map<string, { count: number; lastSent: Date | null }>()
-  for (const agg of emailAggregates) {
-    if (!agg.paymentScheduleId) continue
-    emailMap.set(agg.paymentScheduleId, {
-      count: agg._count._all,
-      lastSent: agg._max.sentAt,
-    })
-  }
+  // Email partite e chat di WhatsApp aperte, come nell'elenco
+  const traces = await loadReminderTraces(schedules.map((s) => s.id))
 
   const today = startOfUTCToday()
 
@@ -160,17 +159,21 @@ export async function getScadenzeCSVData(
     "Scadenza",
     "Giorni ritardo",
     "Ultimo sollecito",
-    "Email inviate",
+    "Canale",
+    "Solleciti email",
+    "Solleciti WhatsApp",
   ]
 
   const rows = schedules.flatMap((s) => {
     const athlete = s.courseEnrollment?.athlete ?? s.athlete
     if (!athlete) return []
 
-    const parent = athlete.parentRelations[0]?.parent ?? null
-    // Chi riceverebbe il sollecito: il genitore, o l'allieva se non ne ha
-    const contact = resolveCommunicationRecipient(athlete)
-    const email = emailMap.get(s.id)
+    // Chi riceve il sollecito, con il nome anche quando manca l'email
+    const contact = resolveCommunicationContact(athlete)
+    const own = traces.get(s.id) ?? []
+    const { last } = summarizeReminders(own)
+    const count = (channel: ReminderChannel) =>
+      String(own.filter((t) => t.channel === channel).length)
 
     const dueUTC = new Date(
       Date.UTC(
@@ -186,15 +189,17 @@ export async function getScadenzeCSVData(
     return [
       [
         `${athlete.lastName} ${athlete.firstName}`,
-        contact.ok ? contact.recipient.name : "—",
-        contact.ok ? contact.recipient.email : "",
-        parent?.phone ?? "",
+        contact?.name ?? "—",
+        contact?.email ?? "",
+        contact?.phone ?? "",
         s.courseEnrollment?.course.name ?? s.notes ?? "—",
         formatEuro(s.amountCents),
         DATE_IT.format(s.dueDate),
         String(giorniRitardo),
-        email?.lastSent ? DATE_IT.format(email.lastSent) : "",
-        String(email?.count ?? 0),
+        last ? formatDateShort(last.at) : "",
+        last ? REMINDER_CHANNEL_LABEL[last.channel] : "",
+        count("EMAIL"),
+        count("WHATSAPP"),
       ],
     ]
   })
@@ -202,10 +207,9 @@ export async function getScadenzeCSVData(
   return { headers, rows }
 }
 
-export type ReminderTemplateOption = {
+export type ReminderTemplateOption = ReminderTemplateText & {
   slug: string
   name: string
-  subject: string
   category: EmailCategory
 }
 
@@ -225,160 +229,13 @@ export async function listReminderTemplates(): Promise<ReminderTemplateOption[]>
       slug: true,
       name: true,
       subject: true,
+      bodyHtml: true,
+      bodyText: true,
       category: true,
     },
   })
 
   return templates
-}
-
-export type ReminderPreview = {
-  scheduleId: string
-  recipientEmail: string | null
-  // Serve a comporre il link di WhatsApp: il messaggio lo manda Giuseppina
-  recipientPhone: string | null
-  recipientName: string
-  athleteName: string
-  subject: string
-  bodyHtml: string
-  bodyText: string | null
-  // Lo stesso testo del modello, in chiaro, da mandare su WhatsApp
-  whatsappText: string
-  warning?: string
-}
-
-// Il motivo torna come dato e non come eccezione: in produzione Next nasconde
-// il testo degli errori lanciati dalle server action
-export type ReminderPreviewResult =
-  | { ok: true; preview: ReminderPreview }
-  | { ok: false; error: string }
-
-export async function previewReminder(
-  scheduleId: string,
-  templateSlug: string,
-): Promise<ReminderPreviewResult> {
-  await requireAdmin()
-
-  const schedule = await prisma.paymentSchedule.findFirst({
-    where: withActiveCourseOrAssociationScheduleFilter({
-      id: scheduleId,
-    }),
-    include: SCHEDULE_INCLUDE,
-  })
-
-  if (!schedule) {
-    return { ok: false, error: "Scadenza non trovata" }
-  }
-  // La pagina può essere vecchia: lo stato vale quello di adesso
-  const blocker = reminderBlocker(schedule)
-  if (blocker) return { ok: false, error: blocker }
-
-  const athlete = schedule.courseEnrollment?.athlete ?? schedule.athlete
-  if (!athlete) {
-    return { ok: false, error: "Scadenza non collegata a un'allieva" }
-  }
-
-  // Genitore, oppure l'allieva se è maggiorenne e non ne ha: mai i recapiti
-  // di una minorenne
-  const contact = resolveCommunicationContact(athlete)
-  const athleteName = `${athlete.firstName} ${athlete.lastName}`
-  const recipientName = contact?.name ?? athleteName
-
-  const vars = {
-    genitore_nome: recipientName,
-    allieva_nome: athleteName,
-    importo: formatEuro(schedule.amountCents),
-    data_scadenza: schedule.dueDate.toLocaleDateString("it-IT", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    }),
-    mese: reminderPeriod(schedule),
-    corso_nome: schedule.courseEnrollment?.course.name ?? "",
-    tipo_quota: FEE_TYPE_LABELS[schedule.feeType] ?? "",
-    // Anche con una rata sola: l'anteprima deve mostrare quello che il
-    // destinatario leggerà, e l'invio riempie sempre questa variabile
-    elenco_rate: `${athleteName} — ${reminderPeriod(schedule)}: ${formatEuro(schedule.amountCents)}`,
-  }
-
-  const rendered = await renderTemplate(templateSlug, vars)
-
-  // Lo stesso controllo dell'invio: l'avviso dice quello che succederà
-  const resolved = resolveCommunicationRecipient(athlete)
-
-  return {
-    ok: true,
-    preview: {
-      scheduleId: schedule.id,
-      recipientEmail: contact?.email ?? null,
-      recipientPhone: contact?.phone ?? null,
-      recipientName,
-      athleteName,
-      subject: rendered.subject,
-      bodyHtml: rendered.bodyHtml,
-      bodyText: rendered.bodyText,
-      whatsappText: reminderWhatsappText(rendered),
-      warning: resolved.ok
-        ? undefined
-        : `${resolved.message}. L'email non partirà.`,
-    },
-  }
-}
-
-/**
- * Sollecito aperto su WhatsApp.
- *
- * Non invia niente: registra che la chat è stata aperta dal gestionale con il
- * messaggio già scritto. Che poi il messaggio sia partito non lo sappiamo —
- * wa.me apre WhatsApp e lì il gestionale non vede più niente — ed è lo stesso
- * motivo per cui la ricevuta condivisa si traccia così (RECEIPT_SHARED).
- *
- * Se nel frattempo la rata è stata incassata non registra niente, e torna il
- * motivo da mostrare.
- */
-export async function recordWhatsappReminder(
-  scheduleId: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { userId } = await requireAdmin()
-
-  const idParsed = uuidSchema.safeParse(scheduleId)
-  if (!idParsed.success) return { ok: false, error: "Scadenza non valida" }
-
-  const schedule = await prisma.paymentSchedule.findFirst({
-    where: withActiveCourseOrAssociationScheduleFilter({ id: idParsed.data }),
-    include: SCHEDULE_INCLUDE,
-  })
-  if (!schedule) return { ok: false, error: "Scadenza non trovata" }
-  const blocker = reminderBlocker(schedule)
-  if (blocker) return { ok: false, error: blocker }
-
-  const athlete = schedule.courseEnrollment?.athlete ?? schedule.athlete
-  const contact = athlete ? resolveCommunicationContact(athlete) : null
-  if (!contact?.phone) {
-    return { ok: false, error: "Nessun telefono a cui scrivere" }
-  }
-
-  await prisma.auditLog.create({
-    data: {
-      userId,
-      action: AuditAction.REMINDER_WHATSAPP_OPENED,
-      entityType: "PaymentSchedule",
-      entityId: idParsed.data,
-      changes: {
-        // La stessa azione traccia anche le richieste del certificato: le
-        // distingue l'ambito (le righe vecchie, senza, sono contributi)
-        ambito: REQUEST_SCOPE_CONTRIBUTION,
-        athleteId: athlete?.id ?? null,
-        // Il nome di chi si è scelto di contattare, non il numero: a cosa è
-        // servito si capisce, i dati di contatto restano in anagrafica
-        destinatario: contact.name,
-        periodo: reminderPeriod(schedule),
-      },
-    },
-  })
-
-  revalidatePath("/admin/scadenze")
-  return { ok: true }
 }
 
 export type SendReminderResult = {
@@ -403,6 +260,13 @@ export type SendReminderBatchResponse = {
   transportError?: string
 }
 
+// L'id a parità di data: l'elenco in anteprima e quello inviato hanno lo
+// stesso ordine
+const SCHEDULE_ORDER = [
+  { dueDate: "asc" },
+  { id: "asc" },
+] satisfies Prisma.PaymentScheduleOrderByWithRelationInput[]
+
 type ReminderSchedule = Prisma.PaymentScheduleGetPayload<{
   include: typeof SCHEDULE_INCLUDE
 }>
@@ -416,23 +280,44 @@ async function findReminderSchedules(
     where: withActiveCourseOrAssociationScheduleFilter({
       id: { in: scheduleIds },
     }),
-    orderBy: { dueDate: "asc" },
+    orderBy: SCHEDULE_ORDER,
     include: SCHEDULE_INCLUDE,
   })
 }
 
-type ResolvedReminder = {
-  scheduleId: string
-  athleteId: string
-  athleteName: string
+type ReminderAthlete = Prisma.AthleteGetPayload<{
+  select: typeof SCHEDULE_ATHLETE_SELECT
+}>
+
+type ResolvedReminder = ReminderRate & {
   parentId: string | null
   recipientEmail: string
   recipientName: string
-  periodo: string
-  amountCents: number
-  dueDate: Date
-  courseName: string
-  feeTypeLabel: string
+}
+
+function toRate(s: ReminderSchedule, athlete: ReminderAthlete): ReminderRate {
+  return {
+    scheduleId: s.id,
+    athleteId: athlete.id,
+    athleteName: `${athlete.firstName} ${athlete.lastName}`,
+    periodo: reminderPeriod(s),
+    amountCents: s.amountCents,
+    dueDate: s.dueDate,
+    courseName: s.courseEnrollment?.course.name ?? "",
+    feeTypeLabel: FEE_TYPE_LABELS[s.feeType] ?? "",
+  }
+}
+
+const athleteOf = (s: ReminderSchedule): ReminderAthlete | null =>
+  s.courseEnrollment?.athlete ?? s.athlete
+
+// La famiglia di una rata, con la regola di recipient.ts: chi riceve
+function familyKey(athlete: ReminderAthlete): string {
+  return payerKey({
+    scheduleId: "",
+    parentId: resolveCommunicationContact(athlete)?.parentId ?? null,
+    athleteId: athlete.id,
+  })
 }
 
 // Usata sia per dire quante email partiranno sia per mandarle: i due numeri
@@ -448,7 +333,7 @@ function splitReminders(schedules: ReminderSchedule[]) {
   const everyone: PlanPerson[] = []
 
   for (const s of schedules) {
-    const athlete = s.courseEnrollment?.athlete ?? s.athlete
+    const athlete = athleteOf(s)
     if (!athlete) continue // stage, saggio, costumi: fuori dai solleciti
     everyone.push(athlete)
 
@@ -464,51 +349,260 @@ function splitReminders(schedules: ReminderSchedule[]) {
     }
 
     sendable.push({
-      scheduleId: s.id,
-      athleteId: athlete.id,
-      athleteName: `${athlete.firstName} ${athlete.lastName}`,
+      ...toRate(s, athlete),
       parentId: target.recipient.parentId,
       recipientEmail: target.recipient.email,
       recipientName: target.recipient.name,
-      periodo: reminderPeriod(s),
-      amountCents: s.amountCents,
-      dueDate: s.dueDate,
-      courseName: s.courseEnrollment?.course.name ?? "",
-      feeTypeLabel: FEE_TYPE_LABELS[s.feeType] ?? "",
     })
   }
 
   return { sendable, leftOut, leftOutText: leftOutLabel(leftOut, everyone) }
 }
 
-export type ReminderPlan = {
-  // Una per famiglia: quante ne partono davvero
-  emails: number
-  leftOut: string | null
-  // La rata da mostrare in anteprima: la prima che parte
-  previewScheduleId: string | null
+/**
+ * Tutte le rate in ritardo delle famiglie date, rilette adesso. «Famiglia» è
+ * chi riceve: una figlia per cui paga l'altro genitore resta fuori.
+ */
+async function findOverdueOf(
+  athletes: ReminderAthlete[],
+): Promise<ReminderSchedule[]> {
+  const keys = new Set(athletes.map(familyKey))
+  const parentIds = athletes.flatMap((a) =>
+    a.parentRelations.map((r) => r.parent.id),
+  )
+  const athlete: Prisma.AthleteWhereInput = {
+    OR: [
+      { id: { in: athletes.map((a) => a.id) } },
+      { parentRelations: { some: { parentId: { in: parentIds } } } },
+    ],
+  }
+  const rows = await prisma.paymentSchedule.findMany({
+    where: withActiveCourseOrAssociationScheduleFilter({
+      status: { in: [ScheduleStatus.DUE, ScheduleStatus.OVERDUE] },
+      dueDate: { lt: todayDateOnly() },
+      OR: [{ courseEnrollment: { athlete } }, { athlete }],
+    }),
+    orderBy: SCHEDULE_ORDER,
+    include: SCHEDULE_INCLUDE,
+  })
+  return rows.filter((s) => {
+    const owner = athleteOf(s)
+    return owner && !reminderBlock(s) && keys.has(familyKey(owner))
+  })
 }
 
-/** Prima di un sollecito di gruppo: quante email partono, e chi resta fuori */
-export async function planReminderBatch(
+export type FamilyRate = ReminderRate & { reminders: ReminderSummary }
+
+export type ReminderFamily = {
+  recipientName: string
+  recipientEmail: string | null
+  // Serve a comporre il link di WhatsApp: il messaggio lo manda Giuseppina
+  recipientPhone: string | null
+  // Perché l'email non può partire, se non può
+  warning?: string
+  rates: FamilyRate[]
+}
+
+// FAMILY: tutte le rate in ritardo già spuntate. GIVEN: solo quelle scelte
+export type ReminderPreselect = "FAMILY" | "GIVEN"
+
+export type ReminderSetup =
+  | {
+      kind: "FAMILY"
+      family: ReminderFamily
+      checkedIds: string[]
+      // Rate scelte che nel frattempo non si sollecitano più
+      leftOut: string | null
+    }
+  | {
+      kind: "GROUP"
+      // Una per famiglia: quante ne partono davvero
+      emails: number
+      leftOut: string | null
+      // Famiglie che hanno altre rate in ritardo, non scelte
+      notChosen: string | null
+      // La prima che riceve, con le rate che le arrivano
+      family: ReminderFamily | null
+    }
+
+async function toFamily(
+  athlete: ReminderAthlete,
+  rates: ReminderRate[],
+): Promise<ReminderFamily> {
+  // Genitore, oppure l'allieva se è maggiorenne e non ne ha: mai i recapiti
+  // di una minorenne
+  const contact = resolveCommunicationContact(athlete)
+  // Lo stesso controllo dell'invio: l'avviso dice quello che succederà
+  const resolved = resolveCommunicationRecipient(athlete)
+  const reminders = await loadReminderSummaries(rates.map((r) => r.scheduleId))
+  return {
+    recipientName: contact?.name ?? `${athlete.firstName} ${athlete.lastName}`,
+    recipientEmail: contact?.email ?? null,
+    recipientPhone: contact?.phone ?? null,
+    warning: resolved.ok
+      ? undefined
+      : `${resolved.message}. L'email non partirà.`,
+    rates: rates.map((r) => ({ ...r, reminders: reminders[r.scheduleId] })),
+  }
+}
+
+const ratesOf = (schedules: ReminderSchedule[]): ReminderRate[] =>
+  schedules.flatMap((s) => {
+    const athlete = athleteOf(s)
+    return athlete ? [toRate(s, athlete)] : []
+  })
+
+/**
+ * Cosa si sollecita, riletto dal database: una famiglia con le sue rate da
+ * spuntare, oppure un gruppo di famiglie da avvisare per email.
+ *
+ * Il motivo di un rifiuto torna come dato e non come eccezione: in produzione
+ * Next nasconde il testo degli errori lanciati dalle server action.
+ */
+export async function loadReminder(
   scheduleIds: string[],
-): Promise<{ ok: true; plan: ReminderPlan } | { ok: false; error: string }> {
+  preselect: ReminderPreselect,
+): Promise<{ ok: true; setup: ReminderSetup } | { ok: false; error: string }> {
   await requireAdmin()
 
-  const ids = uuidSchema.array().safeParse(scheduleIds)
+  const ids = uuidSchema.array().min(1).safeParse(scheduleIds)
   if (!ids.success) return { ok: false, error: "Scadenze non valide" }
 
-  const { sendable, leftOutText } = splitReminders(
-    await findReminderSchedules(ids.data),
-  )
+  const selected = await findReminderSchedules(ids.data)
+  if (selected.length === 0) return { ok: false, error: "Scadenza non trovata" }
+
+  // La pagina può essere vecchia: lo stato vale quello di adesso
+  const open = selected.filter((s) => !reminderBlock(s))
+  const people = open.flatMap((s) => athleteOf(s) ?? [])
+  if (people.length === 0) {
+    return {
+      ok: false,
+      error: reminderBlocker(selected[0]) ?? "Scadenza non collegata a un'allieva",
+    }
+  }
+
+  const overdue = await findOverdueOf(people)
+
+  if (new Set(people.map(familyKey)).size === 1) {
+    const rates = ratesOf(overdue)
+    const chosen = new Set(open.map((s) => s.id))
+    return {
+      ok: true,
+      setup: {
+        kind: "FAMILY",
+        family: await toFamily(people[0], rates),
+        checkedIds: rates
+          .map((r) => r.scheduleId)
+          .filter((id) => preselect === "FAMILY" || chosen.has(id)),
+        leftOut: splitReminders(selected.filter((s) => reminderBlock(s)))
+          .leftOutText,
+      },
+    }
+  }
+
+  const { sendable, leftOutText } = splitReminders(selected)
+  const groups = groupByPayer(sendable)
+  const chosen = new Set(ids.data)
+  const notChosen = groups.flatMap((group) => {
+    const count = overdue.filter((s) => {
+      const athlete = athleteOf(s)
+      return athlete && !chosen.has(s.id) && familyKey(athlete) === group.key
+    }).length
+    return count > 0
+      ? [`${group.items[0].recipientName} (${count === 1 ? "1 rata" : `${count} rate`})`]
+      : []
+  })
+  const first = groups[0]
+  const firstIds = new Set(first?.items.map((i) => i.scheduleId))
+  const firstRows = selected.filter((s) => firstIds.has(s.id))
+  const firstAthlete = firstRows[0] ? athleteOf(firstRows[0]) : null
   return {
     ok: true,
-    plan: {
-      emails: groupByPayer(sendable).length,
+    setup: {
+      kind: "GROUP",
+      emails: groups.length,
       leftOut: leftOutText,
-      previewScheduleId: sendable[0]?.scheduleId ?? null,
+      notChosen: notChosen.length > 0 ? formatList(notChosen) : null,
+      family: firstAthlete
+        ? await toFamily(firstAthlete, ratesOf(firstRows))
+        : null,
     },
   }
+}
+
+/**
+ * Sollecito aperto su WhatsApp, una traccia per ogni rata del messaggio.
+ *
+ * Non invia niente: registra che la chat è stata aperta dal gestionale con il
+ * messaggio già scritto. Che poi il messaggio sia partito non lo sappiamo —
+ * wa.me apre WhatsApp e lì il gestionale non vede più niente — ed è lo stesso
+ * motivo per cui la ricevuta condivisa si traccia così (RECEIPT_SHARED).
+ *
+ * Se nel frattempo anche una sola rata non si sollecita più, il messaggio è
+ * sbagliato: non registra niente e torna il motivo da mostrare.
+ */
+export async function recordWhatsappReminder(
+  scheduleIds: string[],
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { userId } = await requireAdmin()
+
+  const ids = uuidSchema.array().min(1).safeParse(scheduleIds)
+  if (!ids.success) return { ok: false, error: "Scadenza non valida." }
+
+  const schedules = await findReminderSchedules(ids.data)
+  if (schedules.length !== new Set(ids.data).size) {
+    return { ok: false, error: "Una delle rate non c'è più." }
+  }
+
+  const blocked = schedules.filter((s) => reminderBlock(s))
+  if (blocked.length > 0) {
+    if (schedules.length === 1) {
+      return { ok: false, error: reminderBlocker(blocked[0]) ?? "" }
+    }
+    const names = ratesOf(blocked).map((r) => `${r.periodo} di ${r.athleteName}`)
+    return {
+      ok: false,
+      error: `Nel frattempo ${formatList(names)} ${names.length === 1 ? "non è più" : "non sono più"} da sollecitare.`,
+    }
+  }
+
+  const people = schedules.flatMap((s) => athleteOf(s) ?? [])
+  if (new Set(people.map(familyKey)).size !== 1) {
+    return { ok: false, error: "Le rate non sono della stessa famiglia." }
+  }
+  const contact = resolveCommunicationContact(people[0])
+  if (!contact?.phone) {
+    return { ok: false, error: "Nessun telefono a cui scrivere." }
+  }
+
+  await prisma.auditLog.createMany({
+    data: ratesOf(schedules).map((rate) => ({
+      userId,
+      action: AuditAction.REMINDER_WHATSAPP_OPENED,
+      entityType: "PaymentSchedule",
+      entityId: rate.scheduleId,
+      changes: {
+        // La stessa azione traccia anche le richieste del certificato: le
+        // distingue l'ambito (le righe vecchie, senza, sono contributi)
+        ambito: REQUEST_SCOPE_CONTRIBUTION,
+        athleteId: rate.athleteId,
+        // Il nome di chi si è scelto di contattare, non il numero: a cosa è
+        // servito si capisce, i dati di contatto restano in anagrafica
+        destinatario: contact.name,
+        periodo: rate.periodo,
+      },
+    })),
+  })
+
+  revalidateReminded(people.map((p) => p.id))
+  return { ok: true }
+}
+
+// Il sollecito si legge in Scadenze e nella scheda di ogni allieva
+function revalidateReminded(athleteIds: string[]) {
+  revalidatePath("/admin/scadenze")
+  revalidatePath("/admin/dashboard")
+  for (const id of new Set(athleteIds)) revalidatePath(`/admin/athletes/${id}`)
 }
 
 export async function sendReminderBatch(
@@ -557,46 +651,23 @@ export async function sendReminderBatch(
   const failedFamilies: string[] = []
 
   const sendable: SendableGroup[] = []
+  let template: ReminderTemplateText | null = null
 
   for (const group of groupByPayer(resolvedItems)) {
     const items = group.items
     const first = items[0]
-    const totalCents = items.reduce((sum, i) => sum + i.amountCents, 0)
-    // La più vicina: è quella che rende urgente il messaggio
-    const earliest = items.reduce((min, i) =>
-      i.dueDate.getTime() < min.dueDate.getTime() ? i : min,
-    )
-    const periodi = [...new Set(items.map((i) => i.periodo))]
-    const allieve = [...new Set(items.map((i) => i.athleteName))]
-
-    const vars = {
-      genitore_nome: first.recipientName,
-      allieva_nome: formatList(allieve),
-      // Con una rata sola è esattamente quello che usciva prima
-      importo: formatEuro(totalCents),
-      data_scadenza: DATE_IT.format(earliest.dueDate),
-      mese: formatList(periodi),
-      corso_nome: first.courseName,
-      tipo_quota: first.feeTypeLabel,
-      // Variabile nuova: i modelli che non la usano restano come sono
-      elenco_rate: items
-        .map(
-          (i) =>
-            `${i.athleteName} — ${i.periodo}: ${formatEuro(i.amountCents)}`,
-        )
-        .join("; "),
-    }
 
     try {
-      const rendered = await renderTemplate(templateSlug, vars)
+      template ??= await getActiveTemplate(templateSlug)
+      const message = composeReminder(template, first.recipientName, items)
       sendable.push({
         items,
         recipientEmail: first.recipientEmail,
         recipientName: first.recipientName,
         parentId: group.parentId,
-        subject: rendered.subject,
-        html: rendered.bodyHtml,
-        text: rendered.bodyText,
+        subject: message.subject,
+        html: message.bodyHtml,
+        text: message.bodyText,
       })
     } catch (err) {
       logError("[scadenze] testo del sollecito", err, { templateSlug })
@@ -685,8 +756,7 @@ export async function sendReminderBatch(
     { sent: 0, failed: 0, skipped: 0 },
   )
 
-  revalidatePath("/admin/scadenze")
-  revalidatePath("/admin/dashboard")
+  revalidateReminded(resolvedItems.map((i) => i.athleteId))
 
   return {
     results,

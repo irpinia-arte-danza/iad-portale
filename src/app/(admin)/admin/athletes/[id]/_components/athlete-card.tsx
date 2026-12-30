@@ -8,6 +8,7 @@ import { athleteAccessEligibility } from "@/lib/auth/athlete-access"
 import { paidMonths } from "@/lib/fees/already-paid-months"
 import { getCertRequestSummaries } from "@/lib/medical-certificates/request-status"
 import { prisma } from "@/lib/prisma"
+import { loadReminderSummaries } from "@/lib/scadenze/reminder-traces"
 import { DAY_OF_WEEK_LABELS } from "@/lib/schemas/course-schedule"
 import { computeAge } from "@/lib/utils/date-helpers"
 import { formatDateShort } from "@/lib/utils/format"
@@ -178,6 +179,7 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
     ...athlete.paymentSchedules,
     ...athlete.enrollments.flatMap((e) => e.paymentSchedules),
   ]
+  const reminders = await loadReminderSummaries(allSchedules.map((s) => s.id))
   const status = athleteStatusStrip({
     certificates: athlete.medicalCertificates,
     cards: athlete.affiliations,
@@ -324,6 +326,7 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
                     lastName: athlete.lastName,
                   }}
                   openSchedules={openSchedules}
+                  reminders={reminders}
                   recentPayments={recentPayments}
                   checklist={checklistCard}
                   courses={coursesOfTheYear}
@@ -333,6 +336,7 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
                 <SchedulesSection
                   enrollments={athlete.enrollments}
                   associationSchedules={athlete.paymentSchedules}
+                  reminders={reminders}
                 />
               ),
               corsi: (

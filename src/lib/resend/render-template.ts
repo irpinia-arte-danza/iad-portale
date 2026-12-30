@@ -12,10 +12,8 @@ export type RenderedTemplate = {
   bodyText: string | null;
 };
 
-export async function renderTemplate(
-  slug: string,
-  vars: TemplateVars,
-): Promise<RenderedTemplate> {
+// Il modello così com'è salvato, da comporre altrove. Lancia se non si può usare
+export async function getActiveTemplate(slug: string) {
   const template = await prisma.emailTemplate.findUnique({
     where: { slug },
   });
@@ -27,6 +25,15 @@ export async function renderTemplate(
   if (!template.isActive) {
     throw new Error(`EmailTemplate is not active: ${slug}`);
   }
+
+  return template;
+}
+
+export async function renderTemplate(
+  slug: string,
+  vars: TemplateVars,
+): Promise<RenderedTemplate> {
+  const template = await getActiveTemplate(slug);
 
   return {
     slug: template.slug,

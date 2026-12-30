@@ -25,6 +25,11 @@ import { receiptPdfHref } from "@/lib/receipts/types"
 import { WaiveScheduleMenu } from "@/app/(admin)/admin/athletes/_components/schedule-waive-actions"
 import { dueLabel } from "@/lib/scadenze/due-label"
 import { splitOpenSchedules } from "@/lib/scadenze/due-now"
+import {
+  NEVER_REMINDED,
+  reminderSummaryLabel,
+  type ReminderSummary,
+} from "@/lib/scadenze/reminder-trace"
 import { canRemind } from "@/lib/scadenze/still-due"
 import { TONE_TEXT } from "@/lib/status/tone"
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
@@ -50,11 +55,13 @@ const METHOD_LABEL: Record<PaymentMethod, string> = {
 
 function OpenScheduleRow({
   schedule: s,
+  reminders,
   now,
   onSettle,
   onRemind,
 }: {
   schedule: OpenScheduleOption
+  reminders: ReminderSummary
   now: Date
   onSettle: () => void
   onRemind: () => void
@@ -81,6 +88,11 @@ function OpenScheduleRow({
         >
           {formatDateShort(s.dueDate)} · {due.text}
         </p>
+        {reminders.last || canRemind(s, now) ? (
+          <p className="text-xs text-muted-foreground">
+            {reminderSummaryLabel(reminders, now)}
+          </p>
+        ) : null}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <span className="mr-auto font-mono text-sm 2xl:mr-0 in-panel:mr-auto">
@@ -123,6 +135,8 @@ function OpenScheduleRow({
 interface AthleteOverviewProps {
   athlete: { id: string; firstName: string; lastName: string }
   openSchedules: OpenScheduleOption[]
+  // Per rata: quando e come è stata sollecitata
+  reminders: Record<string, ReminderSummary>
   recentPayments: AthleteRecentPayment[]
   // Colonna di destra: "Da completare" e i corsi dell'anno
   checklist: React.ReactNode
@@ -132,6 +146,7 @@ interface AthleteOverviewProps {
 export function AthleteOverview({
   athlete,
   openSchedules,
+  reminders,
   recentPayments,
   checklist,
   courses,
@@ -213,6 +228,7 @@ export function AthleteOverview({
                     <OpenScheduleRow
                       key={s.id}
                       schedule={s}
+                      reminders={reminders[s.id] ?? NEVER_REMINDED}
                       now={today}
                       onSettle={() => settle([s])}
                       onRemind={() => setReminderScheduleId(s.id)}
@@ -242,6 +258,7 @@ export function AthleteOverview({
                         <OpenScheduleRow
                           key={s.id}
                           schedule={s}
+                          reminders={reminders[s.id] ?? NEVER_REMINDED}
                           now={today}
                           onSettle={() => settle([s])}
                           onRemind={() => setReminderScheduleId(s.id)}
