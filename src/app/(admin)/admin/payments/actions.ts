@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
   registerPaymentCore,
-  releasePaymentLinks,
+  deletePaymentCore,
   reversePaymentCore,
 } from "@/lib/payments/register-payment"
 import type { ActionResult, KeyedActionResult } from "@/lib/schemas/common"
@@ -170,45 +170,20 @@ export async function deletePayment(
     return { ok: false, error: "Identificativo pagamento non valido" }
   }
 
-  const existing = await prisma.payment.findFirst({
-    where: { id: idParsed.data, deletedAt: null },
-    select: {
-      athleteId: true,
-      receipt: { select: { receiptNumber: true } },
-    },
-  })
-  if (!existing) {
-    return { ok: false, error: "Pagamento non trovato" }
-  }
-  // Numerazione fiscale senza buchi: con una ricevuta emessa (anche
-  // annullata) il pagamento non si elimina, si storna.
-  if (existing.receipt) {
-    return {
-      ok: false,
-      error: `Il pagamento ha la ricevuta n. ${existing.receipt.receiptNumber}: non si può eliminare. Usa «Storna pagamento», che annulla la ricevuta mantenendo il numero.`,
-    }
-  }
-
   try {
-    await prisma.$transaction(async (tx) => {
-      // Tutte le scadenze e le iscrizioni del pagamento tornano da pagare
-      await releasePaymentLinks(tx, idParsed.data)
-      await tx.payment.update({
-        where: { id: idParsed.data },
-        data: { deletedAt: new Date() },
-      })
-    })
+    const result = await deletePaymentCore(idParsed.data)
+    if (!result.ok) return result
 
     await logAudit({
       userId,
       action: "PAYMENT_DELETE",
       entityType: "Payment",
       entityId: idParsed.data,
-      changes: { athleteId: existing.athleteId },
+      changes: { athleteId: result.athleteId },
     })
     revalidatePath("/admin/payments")
     revalidatePath("/admin/scadenze")
-    revalidatePath(athletePath(existing.athleteId))
+    revalidatePath(athletePath(result.athleteId))
     return { ok: true }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }

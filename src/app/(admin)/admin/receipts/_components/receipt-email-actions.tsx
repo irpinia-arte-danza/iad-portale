@@ -1,7 +1,8 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useState } from "react"
-import { Download, HandCoins, Loader2, Mail, Printer, RefreshCw } from "lucide-react"
+import { Download, HandCoins, Loader2, Mail, Pencil, Printer, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import type { ReceiptStatus } from "@prisma/client"
 
@@ -24,6 +25,7 @@ import {
 } from "@/lib/receipts/receipt-email"
 import { NEVER_SHARED, shareStateLabel } from "@/lib/receipts/receipt-share"
 import { receiptPdfDownloadHref, receiptPdfHref } from "@/lib/receipts/types"
+import { TONE_TEXT } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
 import { formatDateShort } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
@@ -46,6 +48,7 @@ const NOTHING_YET: ReceiptDeliveryInfo = {
   email: NEVER_SENT,
   share: NEVER_SHARED,
   handDeliveredAt: null,
+  recipient: { email: null, profileHref: null },
 }
 
 type Props = {
@@ -53,8 +56,6 @@ type Props = {
   receiptNumber: string
   athleteName: string
   status: ReceiptStatus
-  payerName: string | null
-  payerEmail: string | null
 }
 
 // Stato dell'invio e azioni sulla singola ricevuta: subito dopo l'emissione e
@@ -79,8 +80,6 @@ export function ReceiptEmailActions({
   receiptNumber,
   athleteName,
   status,
-  payerName,
-  payerEmail,
 }: Props) {
   const [info, setInfo] = useState<ReceiptDeliveryInfo | null>(null)
   const [sending, setSending] = useState(false)
@@ -88,7 +87,11 @@ export function ReceiptEmailActions({
   const [marking, setMarking] = useState(false)
   const canShareFiles = useFileShareSupport()
 
-  const blocker = receiptEmailBlocker({ status, payerName, payerEmail })
+  const recipient = info?.recipient ?? null
+  const blocker = receiptEmailBlocker({
+    status,
+    recipientEmail: recipient?.email ?? null,
+  })
 
   useEffect(() => {
     let alive = true
@@ -144,9 +147,23 @@ export function ReceiptEmailActions({
   // Riga a sé: dice quel poco che si sa di una condivisione, cioè che il
   // documento è uscito di qui e quando. Mai al posto dello stato di invio.
   const shared = info ? shareStateLabel(info.share) : null
+  const bounced = status === "CANCELLED" ? null : (email?.bounced ?? null)
+  // La scheda del pagante, quando è lì che si sblocca l'invio: manca l'email,
+  // o si rimanderebbe allo stesso indirizzo che l'ha respinta
+  const stillBounces = bounced !== null && bounced.recipient === recipient?.email
+  const fixHref =
+    status !== "CANCELLED" && (stillBounces || recipient?.email === null)
+      ? recipient?.profileHref
+      : null
 
   return (
     <div className="space-y-2">
+      {bounced ? (
+        <p className={cn("text-xs", TONE_TEXT.block)}>
+          Email tornata indietro il {formatDateShort(bounced.at)} da{" "}
+          {bounced.recipient}: {bounced.reason}
+        </p>
+      ) : null}
       <p className="text-xs text-muted-foreground">
         {email === null
           ? "…"
@@ -156,8 +173,18 @@ export function ReceiptEmailActions({
               ? `Inviata il ${formatDateShort(email.lastSentAt!)} a ${email.lastRecipient}${
                   email.sendCount > 1 ? ` · ${email.sendCount} invii` : ""
                 }`
-              : `Non ancora inviata${payerEmail ? ` · ${payerEmail}` : ""}`}
+              : bounced
+                ? `Il prossimo invio va a ${recipient?.email}`
+                : `Non ancora inviata · ${recipient?.email}`}
       </p>
+      {fixHref ? (
+        <Button asChild variant="outline" className="h-11">
+          <Link href={fixHref}>
+            <Pencil className="h-4 w-4" />
+            {stillBounces ? "Correggi l'email" : "Aggiungi l'email"}
+          </Link>
+        </Button>
+      ) : null}
       {shared ? (
         <p className="text-xs text-muted-foreground">{shared}</p>
       ) : null}

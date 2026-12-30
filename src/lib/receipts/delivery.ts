@@ -7,7 +7,8 @@ import { formatDateShort } from "@/lib/utils/format"
 // La ricevuta è arrivata alla famiglia?
 //
 // Tre modi, e valgono tutti e tre:
-// • email inviata — EmailLog con esito non fallito;
+// • email inviata — EmailLog con esito né fallito né tornato indietro: una
+//   ricevuta respinta dalla casella del pagante non è consegnata;
 // • condivisa dal gestionale — il foglio di condivisione di iOS (#17): si sa
 //   che è uscita da qui, non a chi è arrivata;
 // • consegnata a mano — Giuseppina l'ha stampata e data allo sportello, e lo
@@ -28,11 +29,15 @@ export type DeliveryInput = {
   emailSentAt: Date | null
   sharedAt: Date | null
   handDeliveredAt: Date | null
+  // C'è un invio tornato indietro (emailSentAt non lo conta)
+  emailBounced: boolean
 }
 
 export type DeliveryState = {
   cancelled: boolean
   delivered: boolean
+  // Da consegnare perché l'email è tornata indietro
+  bounced: boolean
   // Come e quando è uscita l'ultima volta; null se non è mai uscita
   last: { at: Date; channel: DeliveryChannel } | null
 }
@@ -54,7 +59,13 @@ export function deliveryState(input: DeliveryInput): DeliveryState {
           t.at.getTime() > latest.at.getTime() ? t : latest,
         )
 
-  return { cancelled, delivered: traces.length > 0, last }
+  const delivered = traces.length > 0
+  return {
+    cancelled,
+    delivered,
+    bounced: input.emailBounced && !delivered && !cancelled,
+    last,
+  }
 }
 
 // Da consegnare: valida e mai uscita da qui in nessuno dei tre modi
@@ -68,12 +79,13 @@ const CHANNEL_LABEL: Record<DeliveryChannel, string> = {
   HAND: "Consegnata a mano",
 }
 
-// Il tono è quello condiviso: da consegnare = ambra, tutto il resto neutro.
+// Il tono è quello condiviso: da consegnare = ambra, email tornata indietro =
+// rosso, tutto il resto neutro.
 // L'annullata si distingue nel testo ("Annullata"), non con un colore suo:
 // non è uno stato da sistemare, è una ricevuta chiusa.
 export type DeliveryTone = StatusTone
 
-// "Inviata il 28/09/2026" · "Da consegnare" · "Annullata"
+// "Inviata il 28/09/2026" · "Da consegnare" · "Email tornata indietro" · "Annullata"
 export function deliveryLabel(state: DeliveryState): {
   text: string
   tone: DeliveryTone
@@ -81,10 +93,12 @@ export function deliveryLabel(state: DeliveryState): {
   const tone = statusTone({
     kind: "receipt",
     toDeliver: isToDeliver(state),
+    bounced: state.bounced,
     cancelled: state.cancelled,
   })
 
   if (state.cancelled) return { text: "Annullata", tone }
+  if (state.bounced) return { text: "Email tornata indietro", tone }
   if (!state.last) return { text: "Da consegnare", tone }
   return {
     text: `${CHANNEL_LABEL[state.last.channel]} il ${formatDateShort(state.last.at)}`,

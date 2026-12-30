@@ -15,13 +15,15 @@ import {
 } from "./receipt-email"
 import { loadReceiptForPdf, receiptPdfFileName } from "./receipt-document"
 import { ReceiptArchiveError, readReceiptPdf } from "./receipt-pdf-store"
+import { getReceiptRecipient } from "./receipt-recipient"
 import { logError } from "@/lib/logging/log-error"
 
 // ─────────────────────────────────────────────────────────────────────────
 // Invio della ricevuta per email, con il PDF in allegato.
 //
-// - il destinatario è SOLO il pagante congelato sulla ricevuta (payerEmail):
-//   mai un indirizzo ricavato adesso dal pagamento, mai gli altri genitori
+// - il destinatario è SOLO il pagante congelato sulla ricevuta: mai una
+//   persona ricavata adesso dal pagamento, mai gli altri genitori. L'indirizzo
+//   lo decide recipientEmail (receipt-email.ts)
 // - l'allegato è il file archiviato, identico a quello emesso; se manca si
 //   genera e si archivia prima di mandare (stessa regola di /ricevute/[id])
 // - ogni invio lascia una riga in EmailLog (anche fallito) e, se riuscito,
@@ -71,11 +73,15 @@ export async function sendReceiptEmailCore(params: {
     return { ok: false, code: "NOT_FOUND", error: "Ricevuta non trovata" }
   }
 
-  const blocker = receiptEmailBlocker(receipt)
+  const { email } = await getReceiptRecipient(receipt.id)
+  const blocker = receiptEmailBlocker({
+    status: receipt.status,
+    recipientEmail: email,
+  })
   if (blocker) return { ok: false, code: "BLOCKED", error: blocker }
 
   // receiptEmailBlocker ha già escluso il caso senza email
-  const recipient = receipt.payerEmail!.trim()
+  const recipient = email!
 
   let pdf: Uint8Array
   try {

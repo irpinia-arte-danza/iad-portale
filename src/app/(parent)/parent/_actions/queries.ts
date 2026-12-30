@@ -339,7 +339,8 @@ export async function getMyPayments(scope: PortalScope) {
           : [],
       // … e intestata a chi guarda: l'altro genitore vede il pagamento, non
       // la ricevuta
-      receipt: mine
+      // … e solo se l'allieva non è nel Cestino: la route risponde 410
+      receipt: mine && p.athlete.deletedAt === null
         ? {
             id: validReceipt.id,
             receiptNumber: validReceipt.receiptNumber,

@@ -10,6 +10,7 @@ import {
 
 import { associationFeeDescription } from "@/lib/fees/association-fee"
 import { notesArePrinted } from "@/lib/payments/collection-form"
+import { lockPayment } from "@/lib/payments/lock-payment"
 import {
   SCHEDULE_LINE_SELECT,
   compareScheduleLines,
@@ -21,7 +22,7 @@ import { prisma } from "@/lib/prisma"
 import { deductionOutcome } from "@/lib/payments/traceability"
 import { isMinorAt } from "@/lib/utils/age"
 
-import { MINOR_PAYER_BLOCKER } from "./payer-rules"
+import { MINOR_PAYER_BLOCKER, NO_PAYER_EMAIL_WARNING } from "./payer-rules"
 import { composeAddress } from "./person-data"
 import { feeTypeToReceiptCategory, todayInRome } from "./numbering"
 import { formatReceiptNumber } from "./numbering-config"
@@ -217,6 +218,8 @@ function buildWarnings(
   const warnings: string[] = []
   const payerName = fullName(payer.person)
 
+  if (!payer.person.email?.trim()) warnings.push(NO_PAYER_EMAIL_WARNING)
+
   // Con un genitore segnato come pagante la ricevuta va a lui, ed è giusta: un
   // avviso a ogni incasso si impara a non leggerlo
   if (payer.source === "GUARDIAN") {
@@ -361,6 +364,9 @@ export async function issueReceiptCore(params: {
   try {
     const result = await prisma.$transaction(
       async (tx): Promise<IssueReceiptResult> => {
+        // Prima il lock, poi la lettura: uno storno in corso si aspetta, e lo
+        // stato che si legge qui non cambia più fino al commit
+        await lockPayment(tx, params.paymentId)
         const payment = await loadPayment(tx, params.paymentId)
         if (!payment) return { ok: false, error: "Pagamento non trovato" }
 

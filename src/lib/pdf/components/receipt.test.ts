@@ -52,6 +52,18 @@ async function testo(data: Partial<ReceiptData>): Promise<string> {
   return text.toLowerCase()
 }
 
+describe("nomi con lettere straniere", () => {
+  it("escono interi, in tondo e in grassetto", async () => {
+    const nome = "Ștefan Wałęsa Noël Hoxhaj-Çela Đorđe Žižek Lupuțiu"
+    const text = await testo({ payerName: nome, athleteName: `Allieva ${nome}` })
+    // Il testo è letto dal PDF: con Helvetica uscivano altri segni
+    for (const parola of nome.toLowerCase().split(" ")) {
+      expect(text).toContain(parola)
+    }
+    for (const lettera of "șțłëçđž") expect(text).toContain(lettera)
+  })
+})
+
 describe("dicitura di detraibilità sul PDF", () => {
   it("minorenne con pagamento tracciabile: c'è", async () => {
     expect(await testo({})).toContain("detraibile")

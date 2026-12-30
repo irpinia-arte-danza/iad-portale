@@ -36,6 +36,8 @@ describe("matcher del proxy", () => {
     expect(isProxiedPath("/placeholder-logo.svg")).toBe(false)
     expect(isProxiedPath("/img/logo.png")).toBe(false)
     expect(isProxiedPath("/fonts/geist.woff2")).toBe(false)
+    // Il carattere dei PDF generati nel browser
+    expect(isProxiedPath("/fonts/Geist-Regular.ttf")).toBe(false)
     expect(isProxiedPath("/_next/static/chunks/a.js")).toBe(false)
     expect(isProxiedPath("/api/cron/reminders")).toBe(false)
   })

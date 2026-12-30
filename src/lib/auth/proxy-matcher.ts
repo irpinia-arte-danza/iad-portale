@@ -27,6 +27,7 @@ export const STATIC_EXTENSIONS = [
   "txt",
   "xml",
   "woff2",
+  "ttf",
 ] as const
 
 // Copia identica di `config.matcher[0]` in src/proxy.ts

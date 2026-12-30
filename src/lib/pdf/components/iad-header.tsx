@@ -1,5 +1,6 @@
 import { Image, StyleSheet, Text, View } from "@react-pdf/renderer"
 
+import { PDF_FONT_BOLD } from "../fonts"
 import { pdfColors } from "../styles"
 
 const styles = StyleSheet.create({
@@ -15,7 +16,7 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
   },
   logoText: {
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     fontSize: 18,
     color: pdfColors.accent,
     letterSpacing: 2,

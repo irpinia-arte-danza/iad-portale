@@ -43,15 +43,22 @@ export class ReceiptArchiveError extends Error {
   }
 }
 
-// <anno di emissione>/<numero con "/" → "-">.pdf, es. 2026/IAD-2026-27-045-S.pdf
+// <anno di emissione>/<numero con "/" → "-">-<inizio dell'id>.pdf, per esempio
+// 2026/IAD-2026-27-045-S-3f9a1c04.pdf
+//
+// Il pezzo dell'id rende il nome unico: con il solo numero, dopo un ripristino
+// del database o un contatore riportato indietro, una ricevuta nuova trovava
+// il file di un'altra e lo prendeva per suo. Vale solo per i file nuovi: quelli
+// già archiviati si leggono dal percorso salvato in receipts.pdf_path.
 export function receiptPdfPath(receipt: {
+  id: string
   receiptNumber: string
   issueDate: Date
 }): string {
   const name = receipt.receiptNumber
     .replace(/\//g, "-")
     .replace(/[^A-Za-z0-9._-]/g, "_")
-  return `${receipt.issueDate.getUTCFullYear()}/${name}.pdf`
+  return `${receipt.issueDate.getUTCFullYear()}/${name}-${receipt.id.slice(0, 8)}.pdf`
 }
 
 async function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {

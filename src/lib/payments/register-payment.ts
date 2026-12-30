@@ -25,6 +25,7 @@ import {
   planCollection,
   rowDirection,
 } from "./collection-plan"
+import { lockPayment } from "./lock-payment"
 import { isSamePayment } from "./payment-replay"
 import {
   SCHEDULE_LINE_SELECT,
@@ -522,24 +523,27 @@ export async function reversePaymentCore(params: {
   userId: string
   reason: string
 }): Promise<ReversePaymentResult> {
-  const existing = await prisma.payment.findFirst({
-    where: { id: params.paymentId, deletedAt: null },
-    select: {
-      athleteId: true,
-      status: true,
-      paymentSchedules: { select: SCHEDULE_LINE_SELECT },
-    },
-  })
-  if (!existing) return { ok: false, error: "Pagamento non trovato" }
-  if (existing.status === PaymentStatus.REVERSED) {
-    return { ok: false, error: "Pagamento già stornato" }
-  }
+  return prisma.$transaction(async (tx): Promise<ReversePaymentResult> => {
+    // Prima il lock, poi la lettura: un'emissione in corso si aspetta, e la
+    // sua ricevuta viene annullata qui sotto
+    await lockPayment(tx, params.paymentId)
+    const existing = await tx.payment.findFirst({
+      where: { id: params.paymentId, deletedAt: null },
+      select: {
+        athleteId: true,
+        status: true,
+        paymentSchedules: { select: SCHEDULE_LINE_SELECT },
+      },
+    })
+    if (!existing) return { ok: false, error: "Pagamento non trovato" }
+    if (existing.status === PaymentStatus.REVERSED) {
+      return { ok: false, error: "Pagamento già stornato" }
+    }
 
-  const reopenedSchedules = [...existing.paymentSchedules]
-    .sort(compareScheduleLines)
-    .map(describeScheduleAdmin)
+    const reopenedSchedules = [...existing.paymentSchedules]
+      .sort(compareScheduleLines)
+      .map(describeScheduleAdmin)
 
-  const cancelledReceiptNumber = await prisma.$transaction(async (tx) => {
     // Tutte le scadenze del pagamento tornano da pagare
     await releasePaymentLinks(tx, params.paymentId)
 
@@ -552,7 +556,7 @@ export async function reversePaymentCore(params: {
     })
 
     // Ricevuta emessa → annullata, con numero e data di emissione invariati
-    const cancelled = await cancelReceiptForPayment(tx, {
+    const cancelledReceiptNumber = await cancelReceiptForPayment(tx, {
       paymentId: params.paymentId,
       userId: params.userId,
       reason: params.reason,
@@ -566,19 +570,53 @@ export async function reversePaymentCore(params: {
         entityId: params.paymentId,
         changes: {
           reason: params.reason,
-          cancelledReceiptNumber: cancelled,
+          cancelledReceiptNumber,
           reopenedSchedules,
         },
       },
     })
 
-    return cancelled
+    return {
+      ok: true,
+      athleteId: existing.athleteId,
+      cancelledReceiptNumber,
+      reopenedSchedules,
+    }
   })
+}
 
-  return {
-    ok: true,
-    athleteId: existing.athleteId,
-    cancelledReceiptNumber,
-    reopenedSchedules,
-  }
+export type DeletePaymentResult =
+  | { ok: true; athleteId: string }
+  | { ok: false; error: string }
+
+// Nel Cestino, solo se non è mai nata una ricevuta: numerazione fiscale senza
+// buchi, con una ricevuta emessa (anche annullata) il pagamento si storna.
+export async function deletePaymentCore(
+  paymentId: string,
+): Promise<DeletePaymentResult> {
+  return prisma.$transaction(async (tx): Promise<DeletePaymentResult> => {
+    await lockPayment(tx, paymentId)
+    const existing = await tx.payment.findFirst({
+      where: { id: paymentId, deletedAt: null },
+      select: {
+        athleteId: true,
+        receipt: { select: { receiptNumber: true } },
+      },
+    })
+    if (!existing) return { ok: false, error: "Pagamento non trovato" }
+    if (existing.receipt) {
+      return {
+        ok: false,
+        error: `Il pagamento ha la ricevuta n. ${existing.receipt.receiptNumber}: non si può eliminare. Usa «Storna pagamento», che annulla la ricevuta mantenendo il numero.`,
+      }
+    }
+
+    // Tutte le scadenze e le iscrizioni del pagamento tornano da pagare
+    await releasePaymentLinks(tx, paymentId)
+    await tx.payment.update({
+      where: { id: paymentId },
+      data: { deletedAt: new Date() },
+    })
+    return { ok: true, athleteId: existing.athleteId }
+  })
 }

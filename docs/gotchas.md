@@ -76,6 +76,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.63 Modifiche non salvate, messaggi in alto, testi a schermo
   - §17.64 Solleciti per famiglia: un messaggio, tutte le rate
   - §17.65 iPad: riquadri che chiedono conferma, campo euro, misure per il dito
+  - §17.66 Ricevute: il lock sul pagamento, chi la riceve, il font dei PDF
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -536,6 +537,13 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Mai due componenti diversi secondo la larghezza** (Dialog sopra 1024, Sheet sotto): girando l'iPad React smonta il modulo. Usare `FormPanel`, che cambia solo con il CSS.
 - **Importi solo con `EuroInput`**: `type="number"` con la virgola dà valore vuoto, e un `onChange` che traduce vuoto in 0 cancella quello che si scrive. Il punto seguito da tre cifre separa le migliaia.
 - **Il dito si riconosce con `pointer-coarse`, non dalla larghezza**: le misure stanno nei componenti di `ui/` e vincono su `md:` e `lg:`. `src/test/form-containers.test.ts` controlla riquadri e campi euro.
+
+**§17.66 Ricevute: il lock sul pagamento, chi la riceve, il font dei PDF** (dicembre 2026, audit tecnico M17, M19, M20, M22, B3, B10):
+- **Emissione, storno ed eliminazione chiamano `lockPayment` come prima riga della transazione**, e rileggono lo stato dopo. Un controllo fatto prima del lock non vale niente: è così che nasceva una ricevuta valida su un pagamento stornato. Una nuova azione che cambia lo stato di un pagamento fa lo stesso. Test in `issue-and-reverse.test.ts`.
+- **Un'email tornata indietro non consegna**: `NOT_ARRIVED` in `delivery-status.ts` vale per la riga, il chip, la dashboard e il menu. Se poi la ricevuta esce in un altro modo (nuovo invio, condivisione, a mano) torna consegnata.
+- **A chi si manda lo decide `recipientEmail`** (`receipt-email.ts`): l'indirizzo congelato; quello che la stessa persona ha oggi in anagrafica solo se il congelato manca o è tornato indietro. Mai l'altro genitore. `payerEmail` da solo non dice se la ricevuta si può inviare.
+- **La finestra della ricevuta in Pagamenti vive in `payments/layout.tsx`** (`useIssueReceipt`), non nella riga: con «Senza ricevuta» la riga sparisce appena emessa, e all'ultima sparisce l'elenco (stesso problema di §17.38).
+- **I PDF usano Geist, da `src/lib/pdf/fonts.ts`**: `PDF_FONT` e `PDF_FONT_BOLD`, mai `"Helvetica"`, che non scrive ș ț ł ë ę. Non c'è il corsivo: `fontStyle: "italic"` farebbe fallire la generazione. I file sono in `public/fonts`; sul server arrivano con `outputFileTracingIncludes`, quindi **una route nuova che genera PDF fuori da `/admin`, `/ricevute` e `/api` va aggiunta lì**, o funziona in locale e si rompe su Vercel. I due TTF **non hanno glifi composti** (scomposti con fontTools, `DecomposingRecordingPen`): con quelli originali una «D» letta la prima volta come pezzo di «Đ» restava senza codice nella cache di fontkit, e nei PDF successivi non si trovava né copiava. Anche i timbri «ANNULLATA» e «ANTEPRIMA» sono una pagina trasparente di react-pdf (`receipt-stamp.tsx`), che pdf-lib appoggia sopra il file: pdf-lib da solo scrive solo WinAnsi, e nel motivo dello storno le lettere straniere diventavano «?».
 
 ---
 

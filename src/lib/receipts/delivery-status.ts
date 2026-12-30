@@ -18,14 +18,24 @@ const DELIVERY_ACTIONS = [
   AuditAction.RECEIPT_DELIVERED_BY_HAND,
 ]
 
+// Un'email non partita o tornata indietro non consegna niente. Una sola
+// definizione per lo stato della riga e per il contatore.
+const NOT_ARRIVED: EmailStatus[] = [EmailStatus.FAILED, EmailStatus.BOUNCED]
+
 type Traces = {
   email: Map<string, Date>
+  bounced: Set<string>
   share: Map<string, Date>
   hand: Map<string, Date>
 }
 
 async function loadTraces(receiptIds: string[]): Promise<Traces> {
-  const empty: Traces = { email: new Map(), share: new Map(), hand: new Map() }
+  const empty: Traces = {
+    email: new Map(),
+    bounced: new Set(),
+    share: new Map(),
+    hand: new Map(),
+  }
   if (receiptIds.length === 0) return empty
 
   const [emails, audits] = await Promise.all([
@@ -35,7 +45,7 @@ async function loadTraces(receiptIds: string[]): Promise<Traces> {
         templateSlug: RECEIPT_EMAIL_TEMPLATE_SLUG,
         status: { not: EmailStatus.FAILED },
       },
-      select: { receiptId: true, sentAt: true },
+      select: { receiptId: true, sentAt: true, status: true },
       orderBy: { sentAt: "desc" },
     }),
     prisma.auditLog.findMany({
@@ -51,7 +61,12 @@ async function loadTraces(receiptIds: string[]): Promise<Traces> {
 
   const traces = empty
   for (const log of emails) {
-    if (!log.receiptId || traces.email.has(log.receiptId)) continue
+    if (!log.receiptId) continue
+    if (NOT_ARRIVED.includes(log.status)) {
+      traces.bounced.add(log.receiptId)
+      continue
+    }
+    if (traces.email.has(log.receiptId)) continue
     traces.email.set(log.receiptId, log.sentAt)
   }
   for (const row of audits) {
@@ -76,6 +91,7 @@ export async function getDeliveryStates(
       emailSentAt: traces.email.get(receipt.id) ?? null,
       sharedAt: traces.share.get(receipt.id) ?? null,
       handDeliveredAt: traces.hand.get(receipt.id) ?? null,
+      emailBounced: traces.bounced.has(receipt.id),
     })
   }
   return states
@@ -111,7 +127,7 @@ export async function receiptIdsToDeliver(): Promise<string[]> {
       where: {
         receiptId: { in: ids },
         templateSlug: RECEIPT_EMAIL_TEMPLATE_SLUG,
-        status: { not: EmailStatus.FAILED },
+        status: { notIn: NOT_ARRIVED },
       },
       select: { receiptId: true },
       distinct: ["receiptId"],

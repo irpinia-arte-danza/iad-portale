@@ -13,6 +13,7 @@ const NONE: DeliveryInput = {
   emailSentAt: null,
   sharedAt: null,
   handDeliveredAt: null,
+  emailBounced: false,
 }
 const d = (iso: string) => new Date(`${iso}T10:00:00.000Z`)
 
@@ -31,6 +32,34 @@ describe("quando una ricevuta è consegnata", () => {
     const state = deliveryState({ ...NONE, emailSentAt: d("2026-09-28") })
     expect(isToDeliver(state)).toBe(false)
     expect(deliveryLabel(state).text).toBe("Inviata il 28/09/2026")
+  })
+
+  it("email tornata indietro: di nuovo da consegnare, in rosso", () => {
+    const state = deliveryState({ ...NONE, emailBounced: true })
+    expect(isToDeliver(state)).toBe(true)
+    expect(deliveryLabel(state)).toEqual({
+      text: "Email tornata indietro",
+      tone: "block",
+    })
+  })
+
+  it("tornata indietro e poi consegnata in un altro modo: a posto", () => {
+    const state = deliveryState({
+      ...NONE,
+      emailBounced: true,
+      handDeliveredAt: d("2026-09-29"),
+    })
+    expect(isToDeliver(state)).toBe(false)
+    expect(deliveryLabel(state)).toEqual({
+      text: "Consegnata a mano il 29/09/2026",
+      tone: "neutral",
+    })
+  })
+
+  it("tornata indietro e poi annullata: resta annullata", () => {
+    const state = deliveryState({ ...NONE, emailBounced: true, status: "CANCELLED" })
+    expect(isToDeliver(state)).toBe(false)
+    expect(deliveryLabel(state).text).toBe("Annullata")
   })
 
   it("condivisa dal gestionale", () => {
@@ -63,7 +92,7 @@ describe("quando una ricevuta è consegnata", () => {
 
   it("vale l'ultima uscita, qualunque sia il modo", () => {
     const state = deliveryState({
-      status: "VALID",
+      ...NONE,
       emailSentAt: d("2026-09-20"),
       sharedAt: d("2026-09-28"),
       handDeliveredAt: d("2026-09-25"),

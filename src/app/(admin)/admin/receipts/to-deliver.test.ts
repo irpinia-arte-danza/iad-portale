@@ -69,10 +69,19 @@ vi.mock("@/lib/prisma", () => {
         }),
       },
       emailLog: {
-        findMany: async ({ where }: { where: { receiptId: { in: string[] } } }) =>
+        findMany: async ({
+          where,
+        }: {
+          where: {
+            receiptId: { in: string[] }
+            status: { not?: string; notIn?: string[] }
+          }
+        }) =>
           db.emails.filter(
             (e) =>
-              where.receiptId.in.includes(e.receiptId) && e.status !== "FAILED",
+              where.receiptId.in.includes(e.receiptId) &&
+              e.status !== where.status.not &&
+              !where.status.notIn?.includes(e.status),
           ),
       },
       auditLog: {
@@ -93,6 +102,10 @@ vi.mock("@/lib/prisma", () => {
 vi.mock("@/lib/auth/require-admin", () => ({ requireAdmin: async () => ({}) }))
 vi.mock("@/lib/receipts/receipt-email-status", () => ({
   getReceiptEmailStates: async () => ({}),
+}))
+vi.mock("@/lib/receipts/receipt-recipient", () => ({
+  getReceiptRecipients: async (ids: string[]) =>
+    Object.fromEntries(ids.map((id) => [id, { email: "a@example.it", profileHref: null }])),
 }))
 vi.mock("../athletes/queries", () => ({
   countAthleteSteps: async () => ({ guardian: 0, course: 0, email: 0, privacy: 0 }),
@@ -163,6 +176,20 @@ describe("oggi è il 5 gennaio 2027", () => {
 
     expect((await getTodoCounters()).ricevuteDaConsegnare).toBe(2)
     expect((await getNavCounters())["/admin/receipts"]?.count).toBe(2)
+  })
+
+  it("email tornata indietro: di nuovo da consegnare, contatore +1, e lo dice", async () => {
+    db.emails[0].status = "BOUNCED"
+    const list = await listReceipts({ year: 2027, stato: "da-consegnare" })
+    expect(ids(list.items)).toContain("dic-consegnata")
+    expect(list.counts["da-consegnare"]).toBe(3)
+    expect((await getTodoCounters()).ricevuteDaConsegnare).toBe(3)
+    expect((await getNavCounters())["/admin/receipts"]?.count).toBe(3)
+    const row = list.items.find((r) => r.id === "dic-consegnata")
+    expect(row?.deliveryLabel).toEqual({
+      text: "Email tornata indietro",
+      tone: "block",
+    })
   })
 
   it("«Da consegnare» non cambia scegliendo un altro anno", async () => {

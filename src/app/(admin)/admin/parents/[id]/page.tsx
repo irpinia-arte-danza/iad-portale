@@ -51,10 +51,18 @@ const ATHLETE_STATUS_VARIANTS: Record<
 
 interface PageProps {
   params: Promise<{ id: string }>
+  // ?modifica=1: dai link «Aggiungi email» delle ricevute
+  searchParams: Promise<{ modifica?: string }>
 }
 
-export default async function ParentDetailPage({ params }: PageProps) {
-  const resolvedParams = await params
+export default async function ParentDetailPage({
+  params,
+  searchParams,
+}: PageProps) {
+  const [resolvedParams, { modifica }] = await Promise.all([
+    params,
+    searchParams,
+  ])
   const [parent, emailLog] = await Promise.all([
     getParentById(resolvedParams.id),
     getParentEmailLog(resolvedParams.id),
@@ -78,7 +86,9 @@ export default async function ParentDetailPage({ params }: PageProps) {
           { label: nome },
         ]}
         title={nome}
-        action={<ParentDetailHeader parent={parent} />}
+        action={
+          <ParentDetailHeader parent={parent} startEditing={modifica === "1"} />
+        }
       />
       <ResourceContent>
         <AccessStatusCard

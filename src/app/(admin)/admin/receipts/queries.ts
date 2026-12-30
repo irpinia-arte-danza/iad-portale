@@ -16,6 +16,10 @@ import {
   type ReceiptEmailState,
 } from "@/lib/receipts/receipt-email"
 import { getReceiptEmailStates } from "@/lib/receipts/receipt-email-status"
+import {
+  getReceiptRecipients,
+  type ReceiptRecipient,
+} from "@/lib/receipts/receipt-recipient"
 import { prisma } from "@/lib/prisma"
 import {
   frozenNameSearchWhere,
@@ -65,8 +69,6 @@ const receiptListItem = Prisma.validator<Prisma.ReceiptDefaultArgs>()({
     issueDate: true,
     status: true,
     payerName: true,
-    // Destinatario congelato: decide se la ricevuta è inviabile
-    payerEmail: true,
     athleteName: true,
     amountCents: true,
     cancelledAt: true,
@@ -95,6 +97,8 @@ export type ReceiptListRow = ReceiptListItem & {
   athleteListName: string | null
   payerListName: string | null
   emailState: ReceiptEmailState
+  // A chi si manda, e dove si aggiunge o si corregge l'email del pagante
+  recipient: ReceiptRecipient
   // Motivo per cui non si può inviare (annullata, pagante senza email); null
   // se si può. Decide anche cosa è selezionabile per l'invio multiplo.
   emailBlocker: string | null
@@ -170,9 +174,10 @@ export async function listReceipts(filters: ReceiptListFilters) {
     ...new Set(items.flatMap((r) => (r.payerId ? [r.payerId] : []))),
   ]
 
-  const [emailStates, deliveryStates, payers] = await Promise.all([
+  const [emailStates, deliveryStates, recipients, payers] = await Promise.all([
     getReceiptEmailStates(items.map((r) => r.id)),
     getDeliveryStates(items.map((r) => ({ id: r.id, status: r.status }))),
+    getReceiptRecipients(items.map((r) => r.id)),
     // Niente FK su payerId (la ricevuta si conserva 10 anni, il genitore
     // può sparire): una query sola e quello che manca resta congelato
     payerIds.length === 0
@@ -198,7 +203,11 @@ export async function listReceipts(filters: ReceiptListFilters) {
         r.payerName,
       ),
       emailState: emailStates[r.id],
-      emailBlocker: receiptEmailBlocker(r),
+      recipient: recipients[r.id],
+      emailBlocker: receiptEmailBlocker({
+        status: r.status,
+        recipientEmail: recipients[r.id].email,
+      }),
       delivery,
       deliveryLabel: deliveryLabel(delivery),
     }

@@ -12,6 +12,10 @@ import {
 import { getReceiptEmailState } from "@/lib/receipts/receipt-email-status"
 import type { ReceiptEmailState } from "@/lib/receipts/receipt-email"
 import type { ReceiptShareState } from "@/lib/receipts/receipt-share"
+import {
+  getReceiptRecipient,
+  type ReceiptRecipient,
+} from "@/lib/receipts/receipt-recipient"
 import { getReceiptShareState } from "@/lib/receipts/receipt-share-status"
 import { prisma } from "@/lib/prisma"
 import {
@@ -102,6 +106,7 @@ export type ReceiptDeliveryInfo = {
   share: ReceiptShareState
   // Consegnata a mano: data dell'ultima volta che è stata segnata
   handDeliveredAt: Date | null
+  recipient: ReceiptRecipient
 }
 
 // Come la ricevuta è uscita dal gestionale: per email (si sa a chi) e per
@@ -115,7 +120,7 @@ export async function getReceiptDeliveryInfo(
   const idParsed = uuidSchema.safeParse(receiptId)
   if (!idParsed.success) return null
 
-  const [email, share, hand] = await Promise.all([
+  const [email, share, hand, recipient] = await Promise.all([
     getReceiptEmailState(idParsed.data),
     getReceiptShareState(idParsed.data),
     prisma.auditLog.findFirst({
@@ -127,8 +132,9 @@ export async function getReceiptDeliveryInfo(
       select: { createdAt: true },
       orderBy: { createdAt: "desc" },
     }),
+    getReceiptRecipient(idParsed.data),
   ])
-  return { email, share, handDeliveredAt: hand?.createdAt ?? null }
+  return { email, share, handDeliveredAt: hand?.createdAt ?? null, recipient }
 }
 
 /**

@@ -27,8 +27,7 @@ import { formatDateShort, formatEuro } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 
 import { ReceiptEmailActions } from "../../receipts/_components/receipt-email-actions"
-import { ReceiptIssueDialog } from "../../receipts/_components/receipt-issue-dialog"
-import { useReceiptIssue } from "../../receipts/_components/use-receipt-issue"
+import { useIssueReceipt } from "./receipt-issue-provider"
 import { getPaymentDetail } from "../actions"
 import type { PaymentWithRelations } from "../queries"
 
@@ -71,7 +70,7 @@ export function PaymentDetailSheet({
   const [payment, setPayment] = useState<PaymentWithRelations | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
-  const receiptFlow = useReceiptIssue()
+  const issueReceipt = useIssueReceipt()
 
   useEffect(() => {
     if (!open || !paymentId) {
@@ -100,13 +99,6 @@ export function PaymentDetailSheet({
       cancelled = true
     }
   }, [open, paymentId, onOpenChange, reloadToken])
-
-  function closeReceiptFlow() {
-    const issuedNow =
-      receiptFlow.state.phase === "issued" && !receiptFlow.state.alreadyIssued
-    receiptFlow.reset()
-    if (issuedNow) setReloadToken((token) => token + 1)
-  }
 
   return (
     <>
@@ -137,18 +129,16 @@ export function PaymentDetailSheet({
             ) : (
               <PaymentDetailBody
                 payment={payment}
-                onIssueReceipt={() => receiptFlow.begin(payment.id)}
+                onIssueReceipt={() =>
+                  issueReceipt(payment.id, () =>
+                    setReloadToken((token) => token + 1),
+                  )
+                }
               />
             )}
           </div>
         </SheetContent>
       </Sheet>
-
-      <ReceiptIssueDialog
-        state={receiptFlow.state}
-        onConfirm={receiptFlow.confirm}
-        onClose={closeReceiptFlow}
-      />
     </>
   )
 }
@@ -233,8 +223,6 @@ function PaymentDetailBody({
                 `${payment.athlete.firstName} ${payment.athlete.lastName}`.trim()
               }
               status={receipt.status}
-              payerName={receipt.payerName}
-              payerEmail={receipt.payerEmail}
             />
           </>
         ) : isReversed ? (

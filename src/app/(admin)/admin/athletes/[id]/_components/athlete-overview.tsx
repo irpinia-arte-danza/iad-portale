@@ -318,8 +318,6 @@ export function AthleteOverview({
                             receiptNumber={p.receipt.receiptNumber}
                             athleteName={`${athlete.firstName} ${athlete.lastName}`}
                             status={p.receipt.status}
-                            payerName={p.receipt.payerName}
-                            payerEmail={p.receipt.payerEmail}
                           />
                         </div>
                       ) : (

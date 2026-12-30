@@ -50,6 +50,10 @@ const GRID = cn(
   "xl:[grid-template-areas:'sel_numero_allieva_pagante_importo_stato_azioni']",
 )
 
+// Col dito 44 px di altezza, il minimo del progetto
+const EMAIL_LINK_CLASS =
+  "inline-flex items-center underline underline-offset-2 pointer-coarse:min-h-11"
+
 interface ReceiptRowProps {
   receipt: ReceiptListRow
   showYear: boolean
@@ -68,7 +72,8 @@ export function ReceiptRow({
   onAnnulla,
 }: ReceiptRowProps) {
   const cancelled = r.delivery.cancelled
-  const noEmail = !cancelled && !r.payerEmail?.trim()
+  const noEmail = !cancelled && r.recipient.email === null
+  const profileHref = r.recipient.profileHref
 
   return (
     <li
@@ -124,17 +129,22 @@ export function ReceiptRow({
             <Badge variant="secondary" className="mr-1 font-normal">
               Senza email
             </Badge>
-            da dare a mano ·{" "}
-            {r.payment?.athleteId ? (
-              <Link
-                href={`/admin/athletes/${r.payment.athleteId}?tab=anagrafica`}
-                className="underline underline-offset-2"
-              >
-                aggiungi email
+            {/* Aggiunta l'email alla scheda del pagante, la ricevuta si invia */}
+            {profileHref ? (
+              <Link href={profileHref} className={EMAIL_LINK_CLASS}>
+                Aggiungi email
               </Link>
             ) : (
-              "aggiungi email in anagrafica"
+              "da dare a mano"
             )}
+          </p>
+        ) : r.delivery.bounced &&
+          profileHref &&
+          r.emailState.bounced?.recipient === r.recipient.email ? (
+          <p className="text-xs text-muted-foreground">
+            <Link href={profileHref} className={EMAIL_LINK_CLASS}>
+              Correggi email
+            </Link>
           </p>
         ) : null}
       </div>
