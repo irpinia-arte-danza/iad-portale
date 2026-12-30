@@ -1,7 +1,6 @@
 "use client"
 
 import { createContext, useContext, useState, type ReactNode } from "react"
-import type { PaymentMethod } from "@prisma/client"
 
 import type {
   AthleteWithFormRelations,
@@ -22,9 +21,6 @@ import {
 // provider la riceve come default), nell'elenco Scadenze cambia a ogni riga.
 export type SettleTarget = SettleSchedule & {
   athlete?: { id: string; firstName: string; lastName: string }
-  // Rate da spuntare: vedi SettleSchedule.selection
-  // Ultimo metodo usato dalla famiglia: precompila il form
-  defaultMethod?: PaymentMethod | null
 }
 
 type OpenScheduleSettle = (target: SettleTarget) => void
@@ -85,7 +81,6 @@ export function ScheduleSettleProvider({
           athleteId={athlete.id}
           athleteFirstName={athlete.firstName}
           athleteLastName={athlete.lastName}
-          defaultMethod={target.defaultMethod ?? null}
           athletesForPaymentForm={athletesForPaymentForm}
           openSchedulesByAthlete={openSchedulesByAthlete}
         />

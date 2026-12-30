@@ -65,15 +65,16 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   OTHER: "Altro",
 }
 
-// I campi del modulo. La chiave non è un campo: la aggiunge chi invia
-export const paymentFormSchema = z.object({
+const paymentFields = z.object({
   athleteId: uuidSchema,
   parentId: z.string().uuid().optional().or(z.literal("")),
   // Scadenze che il pagamento chiude: anche più d'una, una sola ricevuta.
-  // Vuoto = pagamento libero (es. lezione di prova).
+  // Vuoto = pagamento libero (es. lezione di prova), e va detto con
+  // freePayment: un mese dimenticato non deve passare per un «Altro».
   paymentScheduleIds: z
     .array(uuidSchema)
     .max(24, "Troppe scadenze in un solo pagamento"),
+  freePayment: z.boolean().optional(),
   // Con scadenze spuntate lo ricalcola il server dalla prima scadenza
   feeType: z.enum(FEE_TYPE_VALUES, { message: "Causale non valida" }),
   method: z.enum(PAYMENT_METHOD_VALUES, { message: "Metodo non valido" }),
@@ -92,9 +93,34 @@ export const paymentFormSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 })
 
-export const paymentCreateSchema = paymentFormSchema.extend({
-  idempotencyKey: idempotencyKeySchema,
-})
+type PaymentFields = z.infer<typeof paymentFields>
+
+function checkFreePayment(
+  values: PaymentFields,
+  ctx: z.core.$RefinementCtx<PaymentFields>,
+): void {
+  if (values.paymentScheduleIds.length > 0) return
+  if (!values.freePayment) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["paymentScheduleIds"],
+      message: "Spunta i contributi da incassare, oppure «Non è un contributo in elenco»",
+    })
+  } else if (values.feeType === "OTHER" && !values.notes) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["notes"],
+      message: "Scrivi la descrizione: è quella stampata sulla ricevuta",
+    })
+  }
+}
+
+// I campi del modulo. La chiave non è un campo: la aggiunge chi invia
+export const paymentFormSchema = paymentFields.superRefine(checkFreePayment)
+
+export const paymentCreateSchema = paymentFields
+  .extend({ idempotencyKey: idempotencyKeySchema })
+  .superRefine(checkFreePayment)
 
 export const paymentUpdateSchema = z.object({
   notes: z.string().trim().max(500).optional(),

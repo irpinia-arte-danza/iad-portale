@@ -75,7 +75,6 @@ function scadenzeRow(status: ScheduleStatus) {
         athlete: { id: "a1", firstName: "Mia", lastName: "Rossi" },
         contact: { name: "Anna Alfa", email: "anna@prova.local", phone: null, isAthlete: false, parentId: "p1" },
         courseEnrollmentId: "e1",
-        lastMethod: null,
         course: { id: "c1", name: "Classico 1", monthlyFeeCents: 4000 },
         academicYear: { id: "y1", label: "2026/2027" },
         reminders: { emailCount: 0, whatsappCount: 0, lastAt: null } as never,

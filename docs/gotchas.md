@@ -69,6 +69,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.56 Solleciti: solo rate scadute, chi resta fuori, anni in Scadenze
   - §17.57 File privati: sostituire, aprire, cancellare
   - §17.58 Incassi e spese inviati due volte: la chiave di idempotenza
+  - §17.59 Modulo di incasso: nota o descrizione, piede fisso e tastiera iPad
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -481,6 +482,12 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Stessa chiave, stessi dati** → successo con la riga già salvata, e si va alla ricevuta. **Dati diversi** → niente scritto, avviso con il link. Il confronto è `isSamePayment`: un campo nuovo del modulo va aggiunto anche lì, altrimenti cambiarlo passa per un tentativo identico.
 - **Il controllo si ripete dopo ogni esito negativo**, non solo su P2002: con due invii insieme il secondo può leggere le scadenze quando il primo le ha già chiuse, e direbbe «già pagata».
 - **Non copre** la finestra chiusa e riaperta dopo un timeout: è un modulo nuovo, con una chiave nuova. Con una scadenza spuntata il server rifiuta comunque; un pagamento libero va cercato prima in Pagamenti.
+
+**§17.59 Modulo di incasso: nota o descrizione, piede fisso e tastiera iPad** (dicembre 2026):
+- **`Payment.notes` ha due significati.** Con delle scadenze collegate è una nota interna; in un pagamento libero è la descrizione **stampata sulla ricevuta**. La regola è `notesArePrinted` (`src/lib/payments/collection-form.ts`), usata da ricevuta, modulo ed etichette. Passando da un caso all'altro il modulo svuota il campo, o la nota interna finirebbe in ricevuta.
+- **Senza scadenze serve `freePayment`**, controllato anche dal server: un mese dimenticato non passa per un «Altro».
+- **Le scadenze del modulo sono fotografate all'apertura.** Dopo un timeout la pagina dietro si aggiorna e toglie le righe già pagate: senza la fotografia non si potrebbe riprovare con gli stessi dati (§17.58).
+- **Tastiera iPad**: non rimpicciolisce la pagina, la copre; lo dice solo `visualViewport` (`useKeyboardViewport`). La finestra non deve animare l'altezza (`transition-none`), o lo scorrimento verso il campo parte troppo presto e non fa niente.
 
 ---
 

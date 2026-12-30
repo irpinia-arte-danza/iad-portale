@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { MoreHorizontal, Pencil, Trash2, Wallet } from "lucide-react"
 import { toast } from "sonner"
-import type { FeeType, PaymentMethod } from "@prisma/client"
+import type { FeeType } from "@prisma/client"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -61,7 +61,6 @@ interface AthleteHeaderActionsProps {
   pdf: { data: AthleteForPDF; brand: BrandForPDF | null } | null
   // Rate aperte: con una sola, "Incassa" la spunta già
   openSchedules: OpenSchedule[]
-  lastMethod: PaymentMethod | null
 }
 
 export function AthleteHeaderActions({
@@ -69,7 +68,6 @@ export function AthleteHeaderActions({
   linkedParents,
   pdf,
   openSchedules,
-  lastMethod,
 }: AthleteHeaderActionsProps) {
   const router = useRouter()
   const openSettle = useOpenScheduleSettle()
@@ -94,8 +92,8 @@ export function AthleteHeaderActions({
 
   function incassa() {
     openSettle({
-      // Con una rata sola è quella; con zero o più d'una si apre il form
-      // sull'allieva e la scelta la fa Giuseppina
+      // Con una rata sola è quella; con più d'una il form parte da quelle in
+      // ritardo
       id: single?.id ?? "",
       feeType: single?.feeType ?? "OTHER",
       courseEnrollmentId: single?.courseEnrollmentId ?? null,
@@ -108,7 +106,6 @@ export function AthleteHeaderActions({
         firstName: athlete.firstName,
         lastName: athlete.lastName,
       },
-      defaultMethod: lastMethod,
     })
   }
 

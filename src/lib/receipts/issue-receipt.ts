@@ -9,6 +9,7 @@ import {
 } from "@prisma/client"
 
 import { associationFeeDescription } from "@/lib/fees/association-fee"
+import { notesArePrinted } from "@/lib/payments/collection-form"
 import {
   SCHEDULE_LINE_SELECT,
   compareScheduleLines,
@@ -166,9 +167,11 @@ function buildDescription(payment: PaymentForReceipt): string | null {
     return associationFeeDescription(payment.academicYear.label)
   }
 
-  if (!schedule) return payment.notes ?? null
+  if (schedule) return describeSchedule(schedule)
 
-  return describeSchedule(schedule)
+  return notesArePrinted({ feeType: payment.feeType, scheduleCount: 0 })
+    ? payment.notes
+    : null
 }
 
 // Una ricevuta intestata a una minorenne non serve a nessuno per il 730:
@@ -214,11 +217,9 @@ function buildWarnings(
   const warnings: string[] = []
   const payerName = fullName(payer.person)
 
-  if (payer.source === "PRIMARY_PAYER") {
-    warnings.push(
-      `Il pagamento non indica il pagante: la ricevuta sarà intestata a ${payerName}, segnato come genitore che paga i contributi.`,
-    )
-  } else if (payer.source === "GUARDIAN") {
+  // Con un genitore segnato come pagante la ricevuta va a lui, ed è giusta: un
+  // avviso a ogni incasso si impara a non leggerlo
+  if (payer.source === "GUARDIAN") {
     warnings.push(
       `Il pagamento non indica il pagante e nessun genitore è segnato come "paga i contributi": la ricevuta sarà intestata a ${payerName}.`,
     )

@@ -22,6 +22,8 @@ interface PaymentRowActionsProps {
     id: string
     status: PaymentStatus
     notes: string | null
+    // La descrizione di un pagamento libero, stampata sulla ricevuta
+    notesPrinted: boolean
     athleteName: string
     receipt: {
       id: string
@@ -74,7 +76,7 @@ export function PaymentRowActions({
         : []),
     {
       key: "notes",
-      label: "Modifica note",
+      label: payment.notesPrinted ? "Modifica descrizione" : "Modifica note",
       icon: Pencil,
       separatorBefore: true,
       onSelect: () => setEditOpen(true),
@@ -117,6 +119,8 @@ export function PaymentRowActions({
         payment={{
           id: payment.id,
           notes: payment.notes,
+          notesPrinted: payment.notesPrinted,
+          hasReceipt: receipt !== null,
           athleteName: payment.athleteName,
         }}
       />

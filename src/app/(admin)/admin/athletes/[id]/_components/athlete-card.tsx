@@ -29,7 +29,6 @@ import { SchedulesSection } from "../../_components/schedules-section"
 import {
   getAthleteById,
   getAthleteForPDF,
-  getAthleteLastPaymentMethod,
   getAthleteRecentPayments,
 } from "../../queries"
 import { AthleteAccessSection } from "./athlete-access-section"
@@ -81,7 +80,6 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
     athletesForPaymentForm,
     emailLog,
     openSchedulesByAthlete,
-    lastMethod,
     recentPayments,
     certRequests,
   ] = await Promise.all([
@@ -110,7 +108,6 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
     listAthletesWithRelations(),
     getAthleteEmailLog(resolvedParams.id),
     listOpenSchedulesByAthlete(resolvedParams.id),
-    getAthleteLastPaymentMethod(resolvedParams.id),
     getAthleteRecentPayments(resolvedParams.id, 3),
     getCertRequestSummaries([resolvedParams.id]),
   ])
@@ -302,7 +299,6 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
               dueDate: s.dueDate,
               amountCents: s.amountCents,
             }))}
-            lastMethod={lastMethod}
           />
         }
       >
@@ -327,7 +323,6 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
                   }}
                   openSchedules={openSchedules}
                   recentPayments={recentPayments}
-                  lastMethod={lastMethod}
                   checklist={checklistCard}
                   courses={coursesOfTheYear}
                 />
