@@ -605,23 +605,6 @@ export type AthletePDFPayload = {
   brand: BrandForPDF | null
 }
 
-/**
- * Ultimo metodo usato dalla famiglia: precompila l'incasso dalla scheda,
- * come fa l'elenco Scadenze. Chi paga in contanti paga in contanti anche il
- * mese dopo.
- */
-export async function getAthleteLastPaymentMethod(
-  athleteId: string,
-): Promise<PaymentMethod | null> {
-  await requireAdmin()
-  const last = await prisma.payment.findFirst({
-    where: { athleteId, deletedAt: null, status: PaymentStatus.PAID },
-    orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
-    select: { method: true },
-  })
-  return last?.method ?? null
-}
-
 export type AthleteRecentPayment = {
   id: string
   paymentDate: Date

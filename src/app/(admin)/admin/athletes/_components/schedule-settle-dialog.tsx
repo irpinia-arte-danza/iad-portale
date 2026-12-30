@@ -1,21 +1,20 @@
 "use client"
 
 import { useState } from "react"
-import type { FeeType, PaymentMethod } from "@prisma/client"
+import type { FeeType } from "@prisma/client"
 
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import type { PaymentFormValues } from "@/lib/schemas/payment"
 
 import type {
   AthleteWithFormRelations,
   OpenScheduleOption,
 } from "../../payments/queries"
+import { CollectionDialogContent } from "../../payments/_components/collection-dialog"
 import { PaymentForm } from "../../payments/_components/payment-form"
 import { ReceiptIssuePanel } from "../../receipts/_components/receipt-issue-panel"
 import { useReceiptIssue } from "../../receipts/_components/use-receipt-issue"
@@ -29,8 +28,8 @@ export type SettleSchedule = {
   dueDate: Date
   amountCents: number
   // Rate da spuntare all'apertura. Assente = solo questa, com'è sempre stato
-  // dalla riga di una scadenza. Vuota = nessuna, e la scelta la fa chi
-  // incassa (è il caso di "Incassa" in testa alla scheda).
+  // dalla riga di una scadenza. Vuota = quelle in ritardo (è il caso di
+  // "Incassa" in testa alla scheda).
   selection?: { id: string; amountCents: number }[]
 }
 
@@ -43,9 +42,6 @@ interface ScheduleSettleDialogProps {
   athleteId: string
   athleteFirstName: string
   athleteLastName: string
-  // Ultimo metodo usato dalla famiglia: una casella in meno da toccare allo
-  // sportello. Assente nella scheda allieva, che resta com'era.
-  defaultMethod?: PaymentMethod | null
   athletesForPaymentForm: AthleteWithFormRelations[]
   openSchedulesByAthlete: Record<string, OpenScheduleOption[]>
   onSuccess?: () => void
@@ -61,29 +57,14 @@ function formatDate(date: Date): string {
 
 // Stesso form di /admin/payments con la scadenza cliccata già spuntata: le
 // altre scadenze aperte dell'allieva si possono aggiungere allo stesso incasso.
-function paymentDefaults(
-  schedule: SettleSchedule,
-  athleteId: string,
-  defaultMethod?: PaymentMethod | null,
-): Partial<PaymentFormValues> {
-  const selection =
-    schedule.selection ??
-    (schedule.id
-      ? [{ id: schedule.id, amountCents: schedule.amountCents }]
-      : [])
-  const totalCents = selection.reduce((sum, s) => sum + s.amountCents, 0)
-
-  return {
-    athleteId,
-    paymentScheduleIds: selection.map((s) => s.id),
-    scheduleAmountsEur: Object.fromEntries(
-      selection.map((s) => [s.id, s.amountCents / 100]),
-    ),
-    feeType: schedule.feeType,
-    amountEur: totalCents / 100,
-    paymentDate: new Date(),
-    ...(defaultMethod ? { method: defaultMethod } : {}),
+// undefined = nessuna scelta, e il form parte dai ritardi.
+function initialScheduleIds(schedule: SettleSchedule): string[] | undefined {
+  if (schedule.selection) {
+    return schedule.selection.length > 0
+      ? schedule.selection.map((s) => s.id)
+      : undefined
   }
+  return schedule.id ? [schedule.id] : undefined
 }
 
 export function ScheduleSettleDialog({
@@ -93,7 +74,6 @@ export function ScheduleSettleDialog({
   athleteId,
   athleteFirstName,
   athleteLastName,
-  defaultMethod,
   athletesForPaymentForm,
   openSchedulesByAthlete,
   onSuccess,
@@ -112,7 +92,7 @@ export function ScheduleSettleDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <CollectionDialogContent>
         {registered ? (
           <>
             <DialogHeader>
@@ -140,7 +120,7 @@ export function ScheduleSettleDialog({
               <DialogDescription>
                 {athleteLastName} {athleteFirstName}
                 {schedule.selection && schedule.selection.length === 0
-                  ? ". Spunta le scadenze da incassare, oppure registra un pagamento libero."
+                  ? ". I contributi in ritardo sono già spuntati."
                   : schedule.selection && schedule.selection.length > 1
                     ? `. ${schedule.selection.length} scadenze già spuntate: una sola ricevuta.`
                     : ` — ${schedule.courseName} — scadenza ${formatDate(schedule.dueDate)}. Puoi spuntare altre scadenze aperte per incassarle insieme, con una sola ricevuta.`}
@@ -150,7 +130,8 @@ export function ScheduleSettleDialog({
             <PaymentForm
               athletes={athletesForPaymentForm}
               openSchedulesByAthlete={openSchedulesByAthlete}
-              defaultValues={paymentDefaults(schedule, athleteId, defaultMethod)}
+              initialAthleteId={athleteId}
+              initialScheduleIds={initialScheduleIds(schedule)}
               onSuccess={(paymentId) => {
                 setRegistered(true)
                 onSuccess?.()
@@ -159,7 +140,7 @@ export function ScheduleSettleDialog({
             />
           </>
         )}
-      </DialogContent>
+      </CollectionDialogContent>
     </Dialog>
   )
 }

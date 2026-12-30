@@ -4,7 +4,6 @@ import { redirect } from "next/navigation"
 import { ReceiptText } from "lucide-react"
 import { FeeType, PaymentStatus } from "@prisma/client"
 
-import { prisma } from "@/lib/prisma"
 import { FEE_TYPE_LABELS } from "@/lib/schemas/payment"
 import { uuidSchema } from "@/lib/schemas/common"
 
@@ -100,22 +99,6 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
       listOpenSchedulesByAthlete(),
     ])
 
-  // Ultimo metodo della famiglia: chi paga in contanti paga in contanti
-  // anche il mese dopo, e una casella già giusta è una in meno da toccare
-  const lastMethod = incassaAthleteId.success
-    ? (
-        await prisma.payment.findFirst({
-          where: {
-            athleteId: incassaAthleteId.data,
-            deletedAt: null,
-            status: PaymentStatus.PAID,
-          },
-          orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
-          select: { method: true },
-        })
-      )?.method ?? null
-    : null
-
   const activeFilters: ActiveFilter[] = []
   if (feeType) {
     activeFilters.push({ label: FEE_TYPE_LABELS[feeType], param: "feeType" })
@@ -150,11 +133,7 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
           <PaymentCreateDialog
             athletes={athletes}
             openSchedulesByAthlete={openSchedulesByAthlete}
-            preselect={
-              incassaAthleteId.success
-                ? { athleteId: incassaAthleteId.data, method: lastMethod }
-                : null
-            }
+            preselectedAthleteId={incassaAthleteId.data}
           />
         }
       />

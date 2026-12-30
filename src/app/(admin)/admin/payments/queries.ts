@@ -1,5 +1,6 @@
 import {
   AthleteStatus,
+  type PaymentMethod,
   FeeType,
   PaymentStatus,
   Prisma,
@@ -216,28 +217,45 @@ const athleteWithFormRelations = Prisma.validator<Prisma.AthleteDefaultArgs>()({
           select: { id: true, firstName: true, lastName: true },
         },
       },
-      orderBy: [{ isPrimaryPayer: "desc" }],
+      orderBy: [
+        { isPrimaryPayer: "desc" },
+        { isPrimaryContact: "desc" },
+        { createdAt: "asc" },
+      ],
+    },
+    payments: {
+      where: { deletedAt: null, status: PaymentStatus.PAID },
+      orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
+      take: 1,
+      select: { method: true },
     },
   },
 })
 
-export type AthleteWithFormRelations = Prisma.AthleteGetPayload<
-  typeof athleteWithFormRelations
->
+export type AthleteWithFormRelations = Omit<
+  Prisma.AthleteGetPayload<typeof athleteWithFormRelations>,
+  "payments"
+> & {
+  // Metodo dell'ultimo incasso: nel modulo è solo un promemoria
+  lastMethod: PaymentMethod | null
+}
 
 export async function listAthletesWithRelations(): Promise<
   AthleteWithFormRelations[]
 > {
   await requireAdmin()
 
-  return prisma.athlete.findMany({
-    where: {
-      deletedAt: null,
-      status: { in: [AthleteStatus.ACTIVE, AthleteStatus.TRIAL] },
-    },
+  // Anche sospese e ritirate: i mesi già frequentati restano da incassare, e
+  // Scadenze le elenca
+  const athletes = await prisma.athlete.findMany({
+    where: { deletedAt: null },
     ...athleteWithFormRelations,
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
   })
+  return athletes.map(({ payments, ...athlete }) => ({
+    ...athlete,
+    lastMethod: payments[0]?.method ?? null,
+  }))
 }
 
 export type OpenScheduleOption = {

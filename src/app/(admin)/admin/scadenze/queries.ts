@@ -1,11 +1,9 @@
 import {
   AuditAction,
   EmailStatus,
-  PaymentStatus,
   Prisma,
   ScheduleStatus,
   type FeeType,
-  type PaymentMethod,
 } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
@@ -69,8 +67,6 @@ export type ScadenzaWithDetails = {
   } | null
   // Serve al dialog "Incassa" per spuntare la rata giusta
   courseEnrollmentId: string | null
-  // Ultimo metodo usato dalla famiglia: precompila l'incasso
-  lastMethod: PaymentMethod | null
   // null per la quota associativa, che non è legata a un corso
   course: {
     id: string
@@ -316,35 +312,6 @@ export async function getScadenze(
     addTrace(row.entityId, { at: row.createdAt, channel: "WHATSAPP" })
   }
 
-  // Ultimo metodo usato da ciascuna allieva: precompila "Incassa". Chi paga
-  // in contanti paga in contanti anche il mese dopo.
-  const athleteIds = [
-    ...new Set(
-      schedules.flatMap((s) => {
-        const athlete = s.courseEnrollment?.athlete ?? s.athlete
-        return athlete ? [athlete.id] : []
-      }),
-    ),
-  ]
-  const lastPayments =
-    athleteIds.length > 0
-      ? await prisma.payment.findMany({
-          where: {
-            athleteId: { in: athleteIds },
-            deletedAt: null,
-            status: PaymentStatus.PAID,
-          },
-          orderBy: [{ paymentDate: "desc" }, { createdAt: "desc" }],
-          select: { athleteId: true, method: true },
-        })
-      : []
-  const lastMethodByAthlete = new Map<string, PaymentMethod>()
-  for (const payment of lastPayments) {
-    if (!lastMethodByAthlete.has(payment.athleteId)) {
-      lastMethodByAthlete.set(payment.athleteId, payment.method)
-    }
-  }
-
   const today = todayDateOnly()
 
   return schedules.flatMap((s) => {
@@ -379,7 +346,6 @@ export async function getScadenze(
           lastName: athlete.lastName,
         },
         courseEnrollmentId: s.courseEnrollment?.id ?? null,
-        lastMethod: lastMethodByAthlete.get(athlete.id) ?? null,
         contact: parentRel
           ? {
               name: `${parentRel.parent.lastName} ${parentRel.parent.firstName}`,

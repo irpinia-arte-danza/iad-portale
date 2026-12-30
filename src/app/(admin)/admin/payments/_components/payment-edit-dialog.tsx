@@ -38,6 +38,9 @@ interface PaymentEditDialogProps {
   payment: {
     id: string
     notes: string | null
+    // La descrizione di un pagamento libero, stampata sulla ricevuta
+    notesPrinted: boolean
+    hasReceipt: boolean
     athleteName: string
   }
   onSuccess?: () => void
@@ -50,6 +53,7 @@ export function PaymentEditDialog({
   onSuccess,
 }: PaymentEditDialogProps) {
   const [isPending, startTransition] = useActionPending()
+  const { notesPrinted } = payment
 
   const form = useForm<PaymentUpdateValues>({
     resolver: zodResolver(paymentUpdateSchema),
@@ -60,7 +64,9 @@ export function PaymentEditDialog({
     startTransition(async () => {
       const result = await callAction(() => updatePayment(payment.id, values))
       if (result.ok) {
-        toast.success("Note aggiornate")
+        toast.success(
+          notesPrinted ? "Descrizione aggiornata" : "Note aggiornate",
+        )
         onOpenChange(false)
         onSuccess?.()
       } else {
@@ -73,11 +79,18 @@ export function PaymentEditDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Modifica note</DialogTitle>
+          <DialogTitle>
+            {notesPrinted ? "Modifica descrizione" : "Modifica note interne"}
+          </DialogTitle>
           <DialogDescription>
-            Pagamento di {payment.athleteName}. Solo il campo note è
-            modificabile: per correggere altri dati, storna il pagamento e
-            registra quello corretto.
+            Pagamento di {payment.athleteName}.{" "}
+            {!notesPrinted
+              ? "Le note interne non compaiono sulla ricevuta. "
+              : payment.hasReceipt
+                ? "La ricevuta già emessa non cambia. "
+                : ""}
+            Per correggere altri dati, storna il pagamento e registra quello
+            corretto.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -91,11 +104,15 @@ export function PaymentEditDialog({
               name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Note</FormLabel>
+                  <FormLabel>
+                    {notesPrinted
+                      ? "Descrizione (stampata sulla ricevuta)"
+                      : "Note interne"}
+                  </FormLabel>
                   <FormControl>
                     <Textarea
                       rows={4}
-                      placeholder="Note interne sul pagamento…"
+                      placeholder={notesPrinted ? "Es. noleggio body" : undefined}
                       {...field}
                       value={field.value ?? ""}
                     />

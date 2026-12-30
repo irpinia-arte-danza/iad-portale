@@ -3,12 +3,10 @@
 import { usePathname, useRouter } from "next/navigation"
 import { useState } from "react"
 import { Plus } from "lucide-react"
-import type { PaymentMethod } from "@prisma/client"
 
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -18,18 +16,15 @@ import {
 import { ReceiptIssuePanel } from "../../receipts/_components/receipt-issue-panel"
 import { useReceiptIssue } from "../../receipts/_components/use-receipt-issue"
 import type { AthleteWithFormRelations, OpenScheduleOption } from "../queries"
+import { CollectionDialogContent } from "./collection-dialog"
 import { PaymentForm } from "./payment-form"
 
 interface PaymentCreateDialogProps {
   athletes: AthleteWithFormRelations[]
   openSchedulesByAthlete: Record<string, OpenScheduleOption[]>
-  // Incasso che arriva dalla ricerca: allieva già scelta, data di oggi e
-  // ultimo metodo usato dalla famiglia. Il dialog è sempre questo, non uno
-  // nuovo.
-  preselect?: {
-    athleteId: string
-    method: PaymentMethod | null
-  } | null
+  // Incasso che arriva dalla ricerca, con l'allieva già scelta. Il dialog è
+  // sempre questo, non uno nuovo.
+  preselectedAthleteId?: string
   // In dashboard il tasto sta accanto a "Aggiungi allieva" e dice cosa si
   // sta facendo lì: incassare. Nell'elenco Pagamenti resta "Registra
   // pagamento", che è il nome dell'elenco.
@@ -39,14 +34,14 @@ interface PaymentCreateDialogProps {
 export function PaymentCreateDialog({
   athletes,
   openSchedulesByAthlete,
-  preselect,
+  preselectedAthleteId,
   triggerLabel = "Registra pagamento",
 }: PaymentCreateDialogProps) {
   const router = useRouter()
   const pathname = usePathname()
   // Con l'allieva già scelta il dialog è il motivo per cui si è arrivati
   // qui: si apre da solo
-  const [open, setOpen] = useState(Boolean(preselect))
+  const [open, setOpen] = useState(Boolean(preselectedAthleteId))
   const [registered, setRegistered] = useState(false)
   const receipt = useReceiptIssue()
 
@@ -58,7 +53,7 @@ export function PaymentCreateDialog({
       receipt.reset()
       // Via il parametro dall'indirizzo: un refresh non deve riaprire
       // l'incasso di prima
-      if (preselect) router.replace(pathname)
+      if (preselectedAthleteId) router.replace(pathname)
     }
   }
 
@@ -70,7 +65,7 @@ export function PaymentCreateDialog({
           {triggerLabel}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <CollectionDialogContent>
         {registered ? (
           <>
             {/* Scenario sportello: la famiglia è davanti, la ricevuta si emette subito */}
@@ -93,21 +88,13 @@ export function PaymentCreateDialog({
             <DialogHeader>
               <DialogTitle>Registra pagamento</DialogTitle>
               <DialogDescription>
-                Seleziona l&apos;allieva e spunta le scadenze che sta pagando:
-                anche più d&apos;una, con una sola ricevuta. Anno accademico e
-                fiscale sono assegnati automaticamente.
+                I contributi in ritardo sono già spuntati. Anche più mesi
+                insieme, con una sola ricevuta.
               </DialogDescription>
             </DialogHeader>
             <PaymentForm
-              key={preselect?.athleteId ?? "nuovo"}
-              defaultValues={
-                preselect
-                  ? {
-                      athleteId: preselect.athleteId,
-                      ...(preselect.method ? { method: preselect.method } : {}),
-                    }
-                  : undefined
-              }
+              key={preselectedAthleteId ?? "nuovo"}
+              initialAthleteId={preselectedAthleteId}
               athletes={athletes}
               openSchedulesByAthlete={openSchedulesByAthlete}
               onSuccess={(paymentId) => {
@@ -117,7 +104,7 @@ export function PaymentCreateDialog({
             />
           </>
         )}
-      </DialogContent>
+      </CollectionDialogContent>
     </Dialog>
   )
 }

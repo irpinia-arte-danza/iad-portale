@@ -196,7 +196,6 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
                 dueDate: s.dueDate,
                 amountCents: s.amountCents,
                 athlete: s.athlete,
-                defaultMethod: s.lastMethod,
               })
             }
           />

@@ -15,6 +15,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
+import { notesArePrinted } from "@/lib/payments/collection-form"
 import {
   compareScheduleLines,
   describeScheduleAdmin,
@@ -339,7 +340,14 @@ function PaymentDetailBody({
 
       {payment.notes && (
         <div className="border-t pt-4">
-          <h4 className="text-xs text-muted-foreground mb-1">Note</h4>
+          <h4 className="text-xs text-muted-foreground mb-1">
+            {notesArePrinted({
+              feeType: payment.feeType,
+              scheduleCount: payment.paymentSchedules.length,
+            })
+              ? "Descrizione"
+              : "Note interne"}
+          </h4>
           <p className="text-sm whitespace-pre-wrap">{payment.notes}</p>
         </div>
       )}

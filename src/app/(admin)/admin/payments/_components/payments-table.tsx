@@ -8,6 +8,7 @@ import {
   type ListColumn,
 } from "@/components/lists/responsive-list"
 import { Badge } from "@/components/ui/badge"
+import { notesArePrinted } from "@/lib/payments/collection-form"
 import {
   compareScheduleLines,
   describeScheduleAdmin,
@@ -262,6 +263,10 @@ export function PaymentsTable({ payments }: PaymentsTableProps) {
               id: p.id,
               status: p.status,
               notes: p.notes,
+              notesPrinted: notesArePrinted({
+                feeType: p.feeType,
+                scheduleCount: p.paymentSchedules.length,
+              }),
               // Nei dialog si parla di una persona ("il pagamento di Maria
               // Rossi"), non si cerca in un elenco
               athleteName: fullName(p.athlete),

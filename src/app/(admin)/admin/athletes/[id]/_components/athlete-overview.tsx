@@ -124,7 +124,6 @@ interface AthleteOverviewProps {
   athlete: { id: string; firstName: string; lastName: string }
   openSchedules: OpenScheduleOption[]
   recentPayments: AthleteRecentPayment[]
-  lastMethod: PaymentMethod | null
   // Colonna di destra: "Da completare" e i corsi dell'anno
   checklist: React.ReactNode
   courses: React.ReactNode
@@ -134,7 +133,6 @@ export function AthleteOverview({
   athlete,
   openSchedules,
   recentPayments,
-  lastMethod,
   checklist,
   courses,
 }: AthleteOverviewProps) {
@@ -166,7 +164,6 @@ export function AthleteOverview({
         amountCents: s.amountCents,
       })),
       athlete: athleteRef,
-      defaultMethod: lastMethod,
     })
   }
 
