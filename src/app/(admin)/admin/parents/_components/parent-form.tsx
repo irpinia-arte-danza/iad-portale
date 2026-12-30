@@ -1,11 +1,13 @@
 "use client"
 
+import { useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { createParent, updateParent } from "../actions"
+import { LoginEmailDialog, type PendingLoginEmail } from "./login-email-dialog"
 import {
   parentFormSchema,
   type ParentCreateValues,
@@ -72,6 +74,7 @@ export function ParentForm({
 
   const email = useWatch({ control: form.control, name: "email" })
   const { formRef, onInvalid } = useFormErrorGuide(form.control)
+  const [loginEmail, setLoginEmail] = useState<PendingLoginEmail | null>(null)
 
   function onSubmit(values: ParentCreateValues) {
     startTransition(async () => {
@@ -89,12 +92,36 @@ export function ParentForm({
         }
       } else {
         const result = await callAction(() => updateParent(parentId!, values))
+        if ("loginEmail" in result) {
+          setLoginEmail({ change: result.loginEmail, values })
+          return
+        }
         if (result.ok) {
           toast.success("Modifiche salvate")
           onSuccess?.()
         } else {
           toast.error(result.error)
         }
+      }
+    })
+  }
+
+  // Secondo passaggio: l'admin ha letto con quale email entrerà
+  function confirmLoginEmail() {
+    if (!loginEmail) return
+    const { values } = loginEmail
+    startTransition(async () => {
+      const result = await callAction(() =>
+        updateParent(parentId!, values, { loginEmailConfirmed: true }),
+      )
+      setLoginEmail(null)
+      if (result.ok) {
+        toast.success("Modifiche salvate", {
+          description: `Da ora entra con ${values.email}.`,
+        })
+        onSuccess?.()
+      } else {
+        toast.error(result.error)
       }
     })
   }
@@ -110,6 +137,12 @@ export function ParentForm({
         className="space-y-6"
         noValidate
       >
+        <LoginEmailDialog
+          change={loginEmail?.change ?? null}
+          pending={isPending}
+          onConfirm={confirmLoginEmail}
+          onCancel={() => setLoginEmail(null)}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             control={form.control}

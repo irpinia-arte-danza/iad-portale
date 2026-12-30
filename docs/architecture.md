@@ -81,7 +81,7 @@ Supabase Auth con Resend come SMTP custom (bypass limite 2 email/ora nativo).
 - **Inviti e recupero password di genitori e insegnanti non passano più dall'SMTP di Supabase**: il token si genera con `auth.admin.generateLink` (nessuna email inviata da Supabase, nessun rate limit Supabase) e l'email parte da Resend con i template `accesso-portale` e `recupero-password`, tracciata in `EmailLog`. Il link punta a `/auth/confirm` e poi a `/imposta-password`.
 - **Inviti espliciti**: creare un genitore o un insegnante non manda email; l'accesso si invia e reinvia dall'admin. Stato accesso a 4 valori ricavato da `auth.users` + `EmailLog`.
 - **Nessuna creazione di utenti** fuori dall'invito admin: Google sign-in rimosso, `/auth/callback` e `/auth/confirm` non creano utenti.
-- L'SMTP Resend configurato in Supabase resta in uso solo per l'invito admin da Impostazioni.
+- Da dicembre 2026 anche l'invito admin da Impostazioni passa da qui: l'SMTP configurato in Supabase non manda più niente.
 - Durata dei link: "Email OTP Expiration" di Supabase a 86400 secondi (vedi `docs/gotchas.md` §17.35).
 
 ### Motivazione della revisione

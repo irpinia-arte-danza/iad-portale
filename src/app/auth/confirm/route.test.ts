@@ -57,9 +57,27 @@ vi.mock("@/lib/auth/account-state", () => ({
     athleteId: null,
   }),
 }))
-vi.mock("@/lib/prisma", () => ({ prisma: {} }))
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    brandSettings: { findUnique: async () => null },
+    auditLog: {
+      findFirst: async ({ where }: { where: { changes: { equals: string } } }) =>
+        invite && where.changes.equals === inviteDigest("tok-1")
+          ? { changes: { authUserId: "u-ref" }, createdAt: invite.at }
+          : null,
+    },
+  },
+}))
+vi.mock("@/lib/auth/auth-users", () => ({
+  getAuthUsersByIds: async () => new Map([["u-ref", account]]),
+}))
 
-const { POST } = await import("./route")
+// L'invito nell'audit e l'account come lo vede Supabase
+let invite: null | { at: Date } = null
+let account = { hasPassword: false, lastSignInAt: null as Date | null }
+
+const { inviteDigest } = await import("@/lib/auth/used-invite")
+const { GET, POST } = await import("./route")
 
 function confirm(tokenHash: string, type = "invite") {
   const body = new URLSearchParams({ token_hash: tokenHash, type })
@@ -81,6 +99,8 @@ describe("POST /auth/confirm, doppio tap", () => {
   beforeEach(() => {
     auth.validTokens = new Set(["tok-1"])
     auth.browserSession = null
+    invite = null
+    account = { hasPassword: false, lastSignInAt: null }
   })
 
   it("due POST consecutivi con lo stesso token: entrambi a /imposta-password", async () => {
@@ -113,5 +133,46 @@ describe("POST /auth/confirm, doppio tap", () => {
     auth.validTokens.clear()
     auth.browserSession = { userId: "u-ref", amr: [{ method: "invite", timestamp: now - 16 * 60 }] }
     expect(target(await confirm("tok-1"))).toBe("/password-dimenticata?motivo=link-non-valido")
+  })
+})
+
+describe("invito riaperto dopo averlo usato", () => {
+  const LOGIN = "/login?avviso=accesso-gia-attivo"
+  const open = (query = "type=invite") =>
+    GET(new NextRequest(`https://area.test/auth/confirm?token_hash=tok-1&${query}`))
+
+  beforeEach(() => {
+    auth.validTokens = new Set()
+    auth.browserSession = null
+    invite = { at: new Date("2026-10-01T10:00:00Z") }
+    account = { hasPassword: true, lastSignInAt: new Date("2026-10-01T10:05:00Z") }
+  })
+
+  it("al login con l'avviso, aprendo il link e premendo il tasto", async () => {
+    expect(target(await open())).toBe(LOGIN)
+    expect(target(await open("type=recovery&intent=access"))).toBe(LOGIN)
+    expect(target(await confirm("tok-1"))).toBe(LOGIN)
+  })
+
+  it("anche se la sessione del link è ancora fresca: non a un nuovo imposta-password", async () => {
+    auth.browserSession = { userId: "u-ref", amr: [{ method: "invite", timestamp: now }] }
+    expect(target(await confirm("tok-1"))).toBe(LOGIN)
+  })
+
+  it("password mai scelta: resta «link non valido»", async () => {
+    account = { hasPassword: false, lastSignInAt: new Date("2026-10-01T10:05:00Z") }
+    expect((await open()).status).toBe(200)
+    expect(target(await confirm("tok-1"))).toBe("/password-dimenticata?motivo=link-non-valido")
+  })
+
+  it("chi la password l'aveva già (referente invitato di nuovo) usa il link nuovo", async () => {
+    auth.validTokens.add("tok-1")
+    account = { hasPassword: true, lastSignInAt: new Date("2026-09-01T10:00:00Z") }
+    expect((await open()).status).toBe(200)
+    expect(target(await confirm("tok-1"))).toBe("/imposta-password?tipo=benvenuto")
+  })
+
+  it("un link di recupero non è un invito", async () => {
+    expect((await open("type=recovery")).status).toBe(200)
   })
 })

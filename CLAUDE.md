@@ -155,7 +155,7 @@ Vedi `prisma/schema.prisma` per lo schema completo. In sintesi:
 | ORM | **Prisma 6.x** (pin — NON 7.x, vedi 17.2) | Schema-first, type-safe, eccellente DX |
 | Env loading (Prisma CLI) | **dotenv-cli** (wrap script `db:*`, vedi 17.3) | Prisma CLI legge solo `.env`, non `.env.local` |
 | DB | **Supabase Postgres** (Ireland eu-west-1) | Piano Free, GDPR-compliant |
-| Auth | **Supabase Auth** (link di accesso via `auth.admin.generateLink`, inviati con Resend) | Sicurezza gestita + email tracciate in `EmailLog`. SMTP Resend in Supabase resta solo per l'invito admin da Impostazioni |
+| Auth | **Supabase Auth** (link di accesso via `auth.admin.generateLink`, inviati con Resend) | Sicurezza gestita + email tracciate in `EmailLog`. Nessuna email parte più dall'SMTP di Supabase |
 | Storage | **Supabase Storage** | Logo, certificati medici, moduli scansionati, ricevute PDF |
 | Email | **Resend** | Transazionali + notifiche |
 | PDF | **@react-pdf/renderer** | Ricevute, moduli precompilati, export tesseramento |
@@ -353,6 +353,9 @@ Sprint onboarding (settembre 2026). Regole stabili:
 - **Inviti espliciti**: `createParent` e `createTeacher` **non inviano email**. L'accesso si manda con "Invia accesso" / "Reinvia accesso" (singolo da lista o scheda, multiplo dalla lista genitori). Ogni invio genera un link nuovo e invalida il precedente.
 - **Stato accesso a 4 valori**, ricavato senza campi duplicati (`auth.users` + `EmailLog`): Senza email · Mai invitato · Invitato (data) · Attivo (ultimo accesso). Logica in `src/lib/auth/access-status.ts`.
 - **Link personali** (invito e recupero) generati con `auth.admin.generateLink` e inviati con Resend, mai con l'SMTP di Supabase. Destinazione `/auth/confirm`. Dettagli e limiti in `docs/email-system.md`.
+- **Un account, un ruolo**: anche admin e referente si invitano con lo stesso motore (`sendStaffInviteCore`). Un'email già di un genitore, di un'insegnante, di un'allieva o del referente si rifiuta, mai un cambio di ruolo.
+- **Email di un genitore con accesso**: scheda, `users` e Supabase cambiano insieme, dopo una conferma (`src/lib/auth/login-email.ts`).
+- **Tentativi**: 5 su email + IP, 20 sulla sola email, 30 sul solo IP (vedi `docs/gotchas.md` §17.68). «Esci» chiude solo quel dispositivo; il cambio password chiude gli altri.
 - **Impostazione password**: `/imposta-password`, unica per tutti i ruoli (primo accesso e recupero). Finché `app_metadata.password_set` non è `true` (lo scrive solo `setOwnPassword`, con la service role), una sessione nata da un link non apre nessuna area: proxy e `requireXxx()` mandano a `/imposta-password` (regola in `src/lib/auth/password-gate.ts`; chi è entrato con la password passa anche senza flag). `/parent/set-password` e `/teacher/set-password` restano solo come redirect per i link vecchi.
 - **Recupero password**: `/password-dimenticata`, risposta identica per email registrate e non.
 - **Account senza profilo attivo** (utente disattivato, genitore/insegnante nel Cestino, utente senza profilo): `requireXxx()` manda a `/auth/no-access` (logout) → `/accesso-non-attivo`. **Mai** `redirect("/login")`: il proxy rimanda gli autenticati alla dashboard e si crea un loop.

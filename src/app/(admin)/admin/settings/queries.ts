@@ -2,6 +2,7 @@ import { cache } from "react"
 
 import { cardManagersData, type CardManagerRow } from "@/lib/cards/card-managers"
 import { prisma } from "@/lib/prisma"
+import { getAuthUsersByIds } from "@/lib/auth/auth-users"
 import { requireAdmin } from "@/lib/auth/require-admin"
 
 export const getBrandSettings = cache(async () => {
@@ -45,7 +46,7 @@ export const getUserProfile = cache(async (userId: string) => {
 export const getAdminUsers = cache(async () => {
   await requireAdmin()
 
-  return prisma.user.findMany({
+  const users = await prisma.user.findMany({
     where: { role: "ADMIN", deletedAt: null },
     select: {
       id: true,
@@ -57,6 +58,9 @@ export const getAdminUsers = cache(async () => {
     },
     orderBy: { createdAt: "asc" },
   })
+  // Invitato: link mandato, password non ancora scelta
+  const auth = await getAuthUsersByIds(users.map((u) => u.id))
+  return users.map((u) => ({ ...u, invited: !auth.get(u.id)?.hasPassword }))
 })
 
 export type AuditLogRow = {

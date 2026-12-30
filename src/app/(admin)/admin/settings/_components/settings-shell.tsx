@@ -58,6 +58,7 @@ interface SettingsShellProps {
     createdAt: Date
     hasSecondFactor: boolean
     recoveryCodesLeft: number
+    invited: boolean
   }[]
   auditRows: AuditLogRow[]
   cardManagers: CardManagerRow[]

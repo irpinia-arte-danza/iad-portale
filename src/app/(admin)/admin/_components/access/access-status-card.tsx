@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { AlertTriangle } from "lucide-react"
 
 import {
@@ -19,6 +20,10 @@ type Props = {
   kind: AccessProfileKind
   profileId: string
   status: AccessStatus
+  // L'email con cui entra, solo se diversa da quella della scheda
+  loginEmail?: string | null
+  // Il tasto che la rimette uguale
+  loginEmailAction?: ReactNode
 }
 
 function describe(kind: AccessProfileKind, status: AccessStatus): string {
@@ -44,7 +49,13 @@ function describe(kind: AccessProfileKind, status: AccessStatus): string {
   }
 }
 
-export function AccessStatusCard({ kind, profileId, status }: Props) {
+export function AccessStatusCard({
+  kind,
+  profileId,
+  status,
+  loginEmail = null,
+  loginEmailAction,
+}: Props) {
   return (
     <Card>
       <CardHeader>
@@ -67,6 +78,18 @@ export function AccessStatusCard({ kind, profileId, status }: Props) {
               L&apos;ultima email risulta non consegnata: controlla che
               l&apos;indirizzo sia corretto prima di reinviare.
             </p>
+          ) : null}
+          {loginEmail ? (
+            <div className="space-y-2 rounded-md border p-3 text-sm">
+              <p className="break-words">
+                <span className="font-medium">Entra con: {loginEmail}</span>
+                <span className="text-muted-foreground">
+                  {" "}
+                  · è diversa dall&apos;email della scheda
+                </span>
+              </p>
+              {loginEmailAction}
+            </div>
           ) : null}
         </div>
         <SendAccessButton

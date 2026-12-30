@@ -77,6 +77,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.64 Solleciti per famiglia: un messaggio, tutte le rate
   - §17.65 iPad: riquadri che chiedono conferma, campo euro, misure per il dito
   - §17.66 Ricevute: il lock sul pagamento, chi la riceve, il font dei PDF
+  - §17.68 Accessi: tre contatori, due email da tenere uguali, l'invito già usato
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -544,6 +545,14 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **A chi si manda lo decide `recipientEmail`** (`receipt-email.ts`): l'indirizzo congelato; quello che la stessa persona ha oggi in anagrafica solo se il congelato manca o è tornato indietro. Mai l'altro genitore. `payerEmail` da solo non dice se la ricevuta si può inviare.
 - **La finestra della ricevuta in Pagamenti vive in `payments/layout.tsx`** (`useIssueReceipt`), non nella riga: con «Senza ricevuta» la riga sparisce appena emessa, e all'ultima sparisce l'elenco (stesso problema di §17.38).
 - **I PDF usano Geist, da `src/lib/pdf/fonts.ts`**: `PDF_FONT` e `PDF_FONT_BOLD`, mai `"Helvetica"`, che non scrive ș ț ł ë ę. Non c'è il corsivo: `fontStyle: "italic"` farebbe fallire la generazione. I file sono in `public/fonts`; sul server arrivano con `outputFileTracingIncludes`, quindi **una route nuova che genera PDF fuori da `/admin`, `/ricevute` e `/api` va aggiunta lì**, o funziona in locale e si rompe su Vercel. I due TTF **non hanno glifi composti** (scomposti con fontTools, `DecomposingRecordingPen`): con quelli originali una «D» letta la prima volta come pezzo di «Đ» restava senza codice nella cache di fontkit, e nei PDF successivi non si trovava né copiava. Anche i timbri «ANNULLATA» e «ANTEPRIMA» sono una pagina trasparente di react-pdf (`receipt-stamp.tsx`), che pdf-lib appoggia sopra il file: pdf-lib da solo scrive solo WinAnsi, e nel motivo dello storno le lettere straniere diventavano «?».
+
+**§17.68 Accessi: tre contatori, due email da tenere uguali, l'invito già usato** (dicembre 2026, audit tecnico M3, M4, M6, B2):
+- **Tentativi** (`src/lib/auth/login-attempts.ts`, `LOGIN_LIMITS`): 5 su email + IP, 20 sulla sola email, 30 sul solo IP, in 10 minuti; blocco di 15. Con il limite stretto sulla sola email bastavano cinque errori di un estraneo per chiudere fuori l'admin. Contano solo gli errori dopo l'ultimo accesso riuscito **di quella email**: entrare con un account proprio non azzera, sul contatore dell'IP, gli errori fatti sulle email degli altri. «Password dimenticata» resta a 5 richieste per IP.
+- **Per un admin «riuscito» è l'accesso completo.** Il login con la password non registra il successo: lo fanno `verifica-2fa` e `imposta-2fa`. Se lo registrasse, chi conosce la password potrebbe azzerare il conto a ogni login e provare codici senza limite.
+- **L'email con cui si entra sta in `auth.users` e in `users`**; per un genitore c'è anche `parents.email`. Si cambiano insieme da `src/lib/auth/login-email.ts` (prima Supabase, poi il database, e se il database fallisce si torna indietro). `updateParent` senza `loginEmailConfirmed` non salva: risponde con `loginEmail: { from, to }` e il modulo chiede conferma. Le schede già diverse mostrano «Entra con: …» e il tasto per riallinearle. Insegnanti e allieve maggiorenni con accesso proprio non passano ancora da qui.
+- **Un account, un ruolo.** Admin e referente si invitano con `sendStaffInviteCore`: un'email già di un altro ruolo si rifiuta. Per un admin si guardano anche le schede senza accesso, e un admin disattivato non si riattiva con un invito.
+- **Invito già usato**: Supabase cancella il token quando lo consuma, e l'errore è lo stesso di un link scaduto. L'audit dell'invito conserva l'impronta SHA-256 del token e l'account (`used-invite.ts`): se da quell'invito in poi la persona è entrata e ha una password, il link porta a `/login?avviso=accesso-gia-attivo`. I link mandati prima di questa modifica non hanno l'impronta e mostrano ancora «link non valido».
+- **«Esci»** usa `signOut({ scope: "local" })`: senza argomento Supabase chiude tutte le sessioni dell'utente, su ogni dispositivo.
 
 ---
 

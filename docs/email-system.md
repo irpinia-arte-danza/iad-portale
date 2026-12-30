@@ -79,12 +79,14 @@ Scelta del tipo di link: account Supabase mai confermato → `invite` (sovrascri
 ### Template
 | Slug | Categoria | Uso | Variabili |
 |---|---|---|---|
-| `accesso-portale` | `BENVENUTO` | "Invia / Reinvia accesso" admin (genitori e insegnanti) | `destinatario_nome`, `area_nome`, `descrizione_area`, `link_accesso`, `link_recupero`, `asd_nome`, `asd_email` |
+| `accesso-portale` | `BENVENUTO` | "Invia / Reinvia accesso" admin (tutti i ruoli, amministratori compresi) | `destinatario_nome`, `area_nome`, `descrizione_area`, `link_accesso`, `link_recupero`, `asd_nome`, `asd_email` |
 | `recupero-password` | `COMUNICAZIONE` | `/password-dimenticata` | `destinatario_nome`, `link_accesso`, `link_recupero`, `asd_nome`, `asd_email` |
 
 - Seed nella migration `20260915090100_onboarding_access_email_templates` (idempotente, `ON CONFLICT DO NOTHING`)
 - Default identici in `src/lib/auth/access-emails.ts`: usati se il template manca, è disattivato o non contiene più `{link_accesso}` (l'accesso non si blocca per una modifica al template)
 - Valori delle variabili escapati in HTML prima della sostituzione
+- Dopo il rendering l'invito riceve sempre, anche con un modello modificato, la frase «Dopo la prima volta, entra da {portale} con la tua email e la password che scegli» subito sotto il tasto (`login-hint.ts`) e il link all'informativa in fondo (`privacy-footer.ts`)
+- Lo stesso modello serve admin e referente tessere (`sendStaffInviteCore`); un invito già usato porta al login (`used-invite.ts`, gotcha §17.68)
 
 ### milestoneKey e stato accesso
 | milestoneKey | Quando | `parentId` |

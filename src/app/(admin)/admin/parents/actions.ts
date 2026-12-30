@@ -6,7 +6,12 @@ import { Prisma, UserRole } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
 import { sendAccessInviteCore } from "@/lib/auth/access-emails"
-import type { AccessInviteResult } from "@/lib/auth/access-status-types"
+import { normalizeEmail, type AccessInviteResult } from "@/lib/auth/access-status-types"
+import { applyLoginEmail, planParentLoginEmail } from "@/lib/auth/login-email"
+import {
+  loginEmailConfirmation,
+  type LoginEmailConfirmation,
+} from "@/lib/auth/login-email-types"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import type { ActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
@@ -23,6 +28,8 @@ import { logAudit } from "@/lib/audit/log-audit"
 import { changedFields } from "@/lib/audit/changed-fields"
 
 const PARENTS_PATH = "/admin/parents"
+// Nell'audit: è cambiata anche l'email con cui entra
+const LOGIN_EMAIL_FIELD = "loginEmail"
 
 function cleanEmptyStrings<T extends Record<string, unknown>>(data: T): T {
   const cleaned: Record<string, unknown> = {}
@@ -81,8 +88,10 @@ export async function createParent(
 
 export async function updateParent(
   id: string,
-  values: ParentUpdateValues
-): Promise<ActionResult> {
+  values: ParentUpdateValues,
+  // L'admin ha visto con quale email entrerà il genitore e ha detto sì
+  options: { loginEmailConfirmed?: boolean } = {}
+): Promise<ActionResult | LoginEmailConfirmation> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -102,18 +111,83 @@ export async function updateParent(
     if (before?.userId && parsed.data.email === "") {
       return { ok: false, error: PARENT_EMAIL_WITH_ACCESS }
     }
-    await prisma.parent.update({
-      where: { id: idParsed.data, deletedAt: null },
-      data: cleanEmptyStrings(parsed.data),
-    })
+    // Con un accesso, l'email della scheda è anche quella con cui si entra:
+    // cambiano insieme, dopo un sì esplicito (login-email.ts)
+    const accountId = before?.userId ?? null
+    const newEmail = normalizeEmail(parsed.data.email)
+    const login =
+      accountId && newEmail && newEmail !== normalizeEmail(before?.email)
+        ? await planParentLoginEmail(accountId, newEmail)
+        : null
+    if (login && !login.ok) return login
+    const loginChange = login?.change ?? null
+    if (loginChange && options.loginEmailConfirmed !== true) {
+      return loginEmailConfirmation(loginChange)
+    }
+    const save = (tx: Prisma.TransactionClient) =>
+      tx.parent.update({
+        where: { id: idParsed.data, deletedAt: null },
+        data: cleanEmptyStrings(parsed.data),
+      })
+    if (accountId && loginChange) {
+      const failure = await applyLoginEmail(accountId, loginChange, save)
+      if (failure) return { ok: false, error: failure }
+    } else {
+      await save(prisma)
+    }
     await logAudit({
       userId,
       action: "PARENT_UPDATE",
       entityType: "Parent",
       entityId: idParsed.data,
-      changes: { fields: changedFields(before, cleanEmptyStrings(parsed.data)) },
+      changes: {
+        fields: [
+          ...changedFields(before, cleanEmptyStrings(parsed.data)),
+          ...(loginChange ? [LOGIN_EMAIL_FIELD] : []),
+        ],
+      },
     })
     revalidatePath(PARENTS_PATH)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: mapPrismaError(error) }
+  }
+}
+
+// Schede in cui le due email erano già diverse (cambiate prima che andassero
+// insieme): il genitore entra con quella della scheda. La conferma la chiede
+// il tasto, che mostra entrambe.
+export async function alignParentLoginEmail(id: string): Promise<ActionResult> {
+  const { userId } = await requireAdmin()
+
+  const idParsed = uuidSchema.safeParse(id)
+  if (!idParsed.success) {
+    return { ok: false, error: "Identificativo non valido" }
+  }
+
+  try {
+    const parent = await prisma.parent.findFirst({
+      where: { id: idParsed.data, deletedAt: null },
+      select: { userId: true, email: true },
+    })
+    if (!parent?.userId || !parent.email) {
+      return { ok: false, error: "Genitore non trovato" }
+    }
+    const login = await planParentLoginEmail(parent.userId, parent.email)
+    if (!login.ok) return login
+    if (login.change) {
+      const failure = await applyLoginEmail(parent.userId, login.change, async () => {})
+      if (failure) return { ok: false, error: failure }
+      await logAudit({
+        userId,
+        action: "PARENT_UPDATE",
+        entityType: "Parent",
+        entityId: idParsed.data,
+        changes: { fields: [LOGIN_EMAIL_FIELD] },
+      })
+    }
+    revalidatePath(PARENTS_PATH)
+    revalidatePath(`${PARENTS_PATH}/${idParsed.data}`)
     return { ok: true }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }

@@ -7,17 +7,17 @@ import { after } from "next/server"
 import { AuditAction, Prisma, ReceiptCategory } from "@prisma/client"
 
 import { forgetKnownDevice } from "@/lib/auth/admin-logins"
-import { findAuthUserByEmail } from "@/lib/auth/auth-users"
 import {
   currentPasswordIsValid,
   PASSWORD_CHANGED_LOGIN_PATH,
   saveOwnPassword,
 } from "@/lib/auth/change-own-password"
+import { loginEmailTaken, setLoginEmail } from "@/lib/auth/login-email"
 import { adminResetSecondFactor, adminSecondFactor } from "@/lib/auth/mfa"
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/auth/password-policy"
 import { sendSecurityNotice } from "@/lib/auth/security-notice-email"
 import { requireAdmin } from "@/lib/auth/require-admin"
-import { sendCardManagerInviteCore } from "@/lib/auth/access-emails"
+import { sendStaffInviteCore } from "@/lib/auth/access-emails"
 import { logAudit } from "@/lib/audit/log-audit"
 import { uuidSchema } from "@/lib/schemas/common"
 import { prisma } from "@/lib/prisma"
@@ -30,7 +30,6 @@ import {
   resolveAcademicYearAt,
 } from "@/lib/receipts/numbering-context"
 import { createClient } from "@/lib/supabase/server"
-import { createAdminClient } from "@/lib/supabase/admin-client"
 import { discardUnsavedFile } from "@/lib/supabase/remove-files"
 import {
   BRAND_BUCKET,
@@ -369,10 +368,9 @@ const EMAIL_IN_USE_MESSAGE =
 
 // Cambia l'email di accesso in Supabase. null = fatto, altrimenti il messaggio.
 async function updateLoginEmail(userId: string, email: string): Promise<string | null> {
-  const { error } = await createAdminClient().auth.admin.updateUserById(userId, { email })
-  if (!error) return null
-  logError("[settings] login email update failed", { name: "AuthError", code: error.code })
-  if (error.code === "email_exists") return EMAIL_IN_USE_MESSAGE
+  const failure = await setLoginEmail(userId, email)
+  if (!failure) return null
+  if (failure === "taken") return EMAIL_IN_USE_MESSAGE
   return "Non è stato possibile cambiare l'email di accesso: il profilo non è stato modificato. Riprova."
 }
 
@@ -409,14 +407,7 @@ export async function updateProfile(
     // chiamarlo: l'API admin risponde con un errore generico, senza motivo.
     const emailChanged = email !== before.email.toLowerCase()
     if (emailChanged) {
-      const [otherUser, otherLogin] = await Promise.all([
-        prisma.user.findFirst({
-          where: { email: { equals: email, mode: "insensitive" }, NOT: { id: userId } },
-          select: { id: true },
-        }),
-        findAuthUserByEmail(email),
-      ])
-      if (otherUser || (otherLogin && otherLogin.id !== userId)) {
+      if (await loginEmailTaken(userId, email)) {
         return { ok: false, error: EMAIL_IN_USE_MESSAGE }
       }
       const failure = await updateLoginEmail(userId, email)
@@ -502,7 +493,7 @@ export async function changePassword(
 }
 
 // ============================================================================
-// Admin invite (magic link via Supabase service role)
+// Amministratori: invito e reinvio, con lo stesso motore degli altri inviti
 // ============================================================================
 export async function inviteAdmin(
   values: AdminInviteValues,
@@ -518,62 +509,41 @@ export async function inviteAdmin(
   }
 
   const { email, firstName, lastName } = parsed.data
-  const cleanFirst = (firstName ?? "").trim() || null
-  const cleanLast = (lastName ?? "").trim() || null
+  const result = await sendStaffInviteCore({
+    role: "ADMIN",
+    email,
+    firstName: firstName ?? "",
+    lastName: lastName ?? "",
+    adminUserId: userId,
+  })
+  // Anche se l'email non è partita l'account può esserci già: in elenco
+  // compare come invitato, con il tasto per rimandare
+  revalidatePath(SETTINGS_PATH)
+  if (!result.ok) return { ok: false, error: result.error }
+  return { ok: true, data: { email } }
+}
 
-  try {
-    const existing = await prisma.user.findUnique({
-      where: { email },
-      select: { id: true, role: true, deletedAt: true },
-    })
-    if (existing && existing.deletedAt === null && existing.role === "ADMIN") {
-      return { ok: false, error: "Utente già amministratore" }
-    }
-
-    const admin = createAdminClient()
-    const redirectTo = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/login`
-
-    const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-      redirectTo,
-    })
-    if (error || !data?.user) {
-      return { ok: false, error: error?.message ?? "Invite fallito" }
-    }
-
-    await prisma.user.upsert({
-      where: { id: data.user.id },
-      update: {
-        email,
-        role: "ADMIN",
-        firstName: cleanFirst,
-        lastName: cleanLast,
-        isActive: true,
-        deletedAt: null,
-      },
-      create: {
-        id: data.user.id,
-        email,
-        role: "ADMIN",
-        firstName: cleanFirst,
-        lastName: cleanLast,
-        isActive: true,
-      },
-    })
-
-    await logSettingsChange({
-      userId,
-      action: "INVITE_ADMIN",
-      entityType: "User",
-      entityId: data.user.id,
-      changes: { email, firstName: cleanFirst, lastName: cleanLast },
-    })
-
-    revalidatePath(SETTINGS_PATH)
-    return { ok: true, data: { email } }
-  } catch (error) {
-    logError("[settings] inviteAdmin failed", error)
-    return { ok: false, error: userFacingMessage(error) }
-  }
+export async function resendAdminInvite(
+  targetUserId: string,
+): Promise<ActionResult<{ email: string }>> {
+  const { userId } = await requireAdmin()
+  const id = uuidSchema.safeParse(targetUserId)
+  if (!id.success) return { ok: false, error: "Amministratore non trovato" }
+  const user = await prisma.user.findFirst({
+    where: { id: id.data, role: "ADMIN", isActive: true, deletedAt: null },
+    select: { email: true, firstName: true, lastName: true },
+  })
+  if (!user) return { ok: false, error: "Amministratore non trovato" }
+  const result = await sendStaffInviteCore({
+    role: "ADMIN",
+    email: user.email,
+    firstName: user.firstName ?? "",
+    lastName: user.lastName ?? "",
+    adminUserId: userId,
+  })
+  if (!result.ok) return { ok: false, error: result.error }
+  revalidatePath(SETTINGS_PATH)
+  return { ok: true, data: { email: user.email } }
 }
 
 // ============================================================================
@@ -653,7 +623,7 @@ export async function inviteCardManager(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Dati non validi" }
   }
-  const result = await sendCardManagerInviteCore({ ...parsed.data, adminUserId: userId })
+  const result = await sendStaffInviteCore({ role: "CARD_MANAGER", ...parsed.data, adminUserId: userId })
   if (!result.ok) return { ok: false, error: result.error }
   revalidatePath("/admin/settings")
   revalidatePath("/admin/tessere")
@@ -671,7 +641,8 @@ export async function resendCardManagerInvite(
     select: { email: true, firstName: true, lastName: true },
   })
   if (!user) return { ok: false, error: "Referente non trovato" }
-  const result = await sendCardManagerInviteCore({
+  const result = await sendStaffInviteCore({
+    role: "CARD_MANAGER",
     email: user.email,
     firstName: user.firstName ?? "",
     lastName: user.lastName ?? "",
