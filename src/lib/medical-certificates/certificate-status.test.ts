@@ -6,7 +6,7 @@ import {
   CERT_EXPIRY_WARNING_DAYS,
   classifyCert,
   compareByCertificateExpiry,
-  compareLatestCertificate,
+  compareCurrentCertificate,
   CURRENT_CERTIFICATE_ORDER,
   daysUntilExpiry,
 } from "./certificate-status"
@@ -69,23 +69,49 @@ describe("daysUntilExpiry", () => {
   })
 })
 
-describe("il certificato corrente è l'ultimo inserito", () => {
-  const cert = (id: string, expiryDate: Date, createdAt: Date) => ({
+describe("il certificato corrente è quello emesso più di recente", () => {
+  const cert = (id: string, issue: Date, expiryDate: Date, createdAt: Date) => ({
     id,
+    issueDate: issue,
     expiryDate,
     createdAt,
   })
+  const current = (...list: ReturnType<typeof cert>[]) =>
+    [...list].sort(compareCurrentCertificate)[0].id
 
-  it("un anno scritto male non resta in vigore: vale il rinnovo", () => {
-    const wrongYear = cert("2036", dateOnly(2036, 9, 1), dateOnly(2025, 9, 1))
-    const renewed = cert("2027", dateOnly(2027, 9, 1), dateOnly(2026, 8, 20))
+  it("un anno di scadenza scritto male non resta in vigore: vale il rinnovo", () => {
     expect(
-      [wrongYear, renewed].sort(compareLatestCertificate).map((c) => c.id),
-    ).toEqual(["2027", "2036"])
+      current(
+        cert("2036", dateOnly(2025, 8, 1), dateOnly(2036, 8, 1), dateOnly(2025, 8, 1)),
+        cert("rinnovo", dateOnly(2026, 8, 1), dateOnly(2027, 8, 1), dateOnly(2026, 8, 1)),
+      ),
+    ).toBe("rinnovo")
+  })
+
+  it("un certificato vecchio caricato dopo, per archivio, non diventa corrente", () => {
+    expect(
+      current(
+        cert("archivio", dateOnly(2024, 8, 1), dateOnly(2025, 8, 1), dateOnly(2026, 11, 30)),
+        cert("attuale", dateOnly(2026, 8, 1), dateOnly(2027, 8, 1), dateOnly(2026, 8, 1)),
+      ),
+    ).toBe("attuale")
+  })
+
+  it("stessa emissione: vale l'ultimo inserito", () => {
+    const issue = dateOnly(2026, 8, 1)
+    expect(
+      current(
+        cert("primo", issue, dateOnly(2036, 8, 1), dateOnly(2026, 8, 1)),
+        cert("corretto", issue, dateOnly(2027, 8, 1), dateOnly(2026, 8, 2)),
+      ),
+    ).toBe("corretto")
   })
 
   it("le query usano lo stesso ordine", () => {
-    expect(CURRENT_CERTIFICATE_ORDER).toEqual([{ createdAt: "desc" }])
+    expect(CURRENT_CERTIFICATE_ORDER).toEqual([
+      { issueDate: "desc" },
+      { createdAt: "desc" },
+    ])
   })
 })
 

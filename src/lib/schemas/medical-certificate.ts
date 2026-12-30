@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { toDateOnly, todayDateOnly } from "@/lib/utils/date-only"
+
 export const MEDICAL_CERT_TYPES = [
   "AGONISTICO",
   "NON_AGONISTICO",
@@ -52,6 +54,12 @@ export const medicalCertSchema = z
       .max(500)
       .optional()
       .or(z.literal("")),
+  })
+  // Il certificato in vigore è quello emesso più di recente: un'emissione nel
+  // futuro lo resterebbe anche dopo il rinnovo
+  .refine((d) => toDateOnly(d.issueDate) <= todayDateOnly(), {
+    message: "La data di emissione non può essere nel futuro",
+    path: ["issueDate"],
   })
   .refine((d) => d.expiryDate > d.issueDate, {
     message: "Data scadenza deve essere successiva a emissione",

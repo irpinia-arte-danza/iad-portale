@@ -4,7 +4,7 @@ import {
 } from "@/lib/affiliations/card-status"
 import {
   classifyCert,
-  compareLatestCertificate,
+  compareCurrentCertificate,
 } from "@/lib/medical-certificates/certificate-status"
 import { daysOverdue } from "@/lib/scadenze/due-label"
 import { statusTone, type StatusTone } from "@/lib/status/tone"
@@ -47,7 +47,7 @@ export type AthleteStatusStrip = {
 const CARD_ENTITY = "ENDAS"
 
 export type StatusInput = {
-  certificates: { expiryDate: Date; createdAt: Date }[]
+  certificates: { issueDate: Date; expiryDate: Date; createdAt: Date }[]
   cards: {
     entity: string
     cardYear: number
@@ -73,9 +73,9 @@ function currentCardFirst(
 export function athleteStatusStrip(input: StatusInput): AthleteStatusStrip {
   const at = input.at ?? new Date()
 
-  // ── Certificato: corrente = l'ultimo inserito, come in lista allieve
+  // ── Certificato: corrente = emesso più di recente, come in lista allieve
   const certificate = [...input.certificates].sort(
-    compareLatestCertificate,
+    compareCurrentCertificate,
   )[0]
   const certStatus = classifyCert(certificate?.expiryDate ?? null, at)
   const certItem: AthleteStatusItem =

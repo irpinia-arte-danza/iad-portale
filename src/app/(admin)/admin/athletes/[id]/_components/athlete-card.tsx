@@ -141,6 +141,7 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
         deletedAt: e.deletedAt,
       })),
       certificates: athlete.medicalCertificates.map((c) => ({
+        issueDate: c.issueDate,
         expiryDate: c.expiryDate,
         createdAt: c.createdAt,
       })),

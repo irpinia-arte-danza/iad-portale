@@ -5,7 +5,7 @@ import {
 import { hasGuardianGap, GUARDIAN_GAP_LOSSES } from "@/lib/athletes/guardian-gap"
 import {
   classifyCert,
-  compareLatestCertificate,
+  compareCurrentCertificate,
 } from "@/lib/medical-certificates/certificate-status"
 import { compareCurrentFirst } from "@/lib/utils/expiry-status"
 import { formatDateShort } from "@/lib/utils/format"
@@ -47,6 +47,7 @@ export type ChecklistEnrollment = {
 }
 
 export type ChecklistCertificate = {
+  issueDate: Date
   expiryDate: Date
   createdAt: Date
 }
@@ -156,9 +157,9 @@ export function athleteSetupChecklist(
     })
   }
 
-  // 5. Certificato — corrente = l'ultimo inserito, come in lista allieve
+  // 5. Certificato — corrente = emesso più di recente, come in lista allieve
   const certificate = [...athlete.certificates].sort(
-    compareLatestCertificate,
+    compareCurrentCertificate,
   )[0]
   const certStatus = classifyCert(certificate?.expiryDate ?? null, at)
   if (certStatus === "missing" || certStatus === "expired") {

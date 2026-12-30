@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/card"
 import {
   classifyCert,
-  compareLatestCertificate,
+  compareCurrentCertificate,
 } from "@/lib/medical-certificates/certificate-status"
 import {
   MEDICAL_CERT_TYPE_LABELS,
@@ -89,8 +89,8 @@ export function MedicalCertSection({
   const [busy, setBusy] = React.useState(false)
   const [historyOpen, setHistoryOpen] = React.useState(false)
 
-  // Corrente = l'ultimo inserito, come in lista allieve e riepilogo
-  const sorted = [...certificates].sort(compareLatestCertificate)
+  // Corrente = emesso più di recente, come in lista allieve e riepilogo
+  const sorted = [...certificates].sort(compareCurrentCertificate)
   const latest = sorted[0] ?? null
   const history = sorted.slice(1)
 

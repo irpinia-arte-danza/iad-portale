@@ -5,13 +5,13 @@ import type { CertStatus } from "@/lib/medical-certificates/certificate-status"
 import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
 
-export const CERT_FILE_MISSING_LABEL = "File da allegare"
+export const CERT_FILE_MISSING_LABEL = "Senza file"
 
-// Il certificato vale, ma non c'è la foto né il PDF
+// Il certificato vale e il file è facoltativo per scelta: lo dice e basta,
+// senza ambra, che resta per ciò che è da sistemare
 export function CertFileMissingBadge() {
-  const tone = statusTone({ kind: "certificateFile", missing: true })
   return (
-    <Badge variant="outline" className={cn("gap-1", TONE_BADGE[tone])}>
+    <Badge variant="outline" className="gap-1 text-muted-foreground">
       <Paperclip className="h-3 w-3" />
       {CERT_FILE_MISSING_LABEL}
     </Badge>

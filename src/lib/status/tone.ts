@@ -29,8 +29,6 @@ export type StatusTone = "block" | "fix" | "neutral"
 
 export type DomainStatus =
   | { kind: "certificate"; status: CertStatus }
-  // Certificato registrato senza la foto o il PDF: vale, ma il file manca
-  | { kind: "certificateFile"; missing: boolean }
   | { kind: "card"; status: CardStatus }
   // Un PDF di tessera nel controllo prima di salvare
   | { kind: "cardImport"; toCheck: boolean }
@@ -57,9 +55,6 @@ export function statusTone(status: DomainStatus): StatusTone {
         return "block"
       }
       return status.status === "expiring" ? "fix" : "neutral"
-
-    case "certificateFile":
-      return status.missing ? "fix" : "neutral"
 
     case "cardImport":
       return status.toCheck ? "fix" : "neutral"

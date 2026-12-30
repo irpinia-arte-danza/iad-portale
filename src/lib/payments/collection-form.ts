@@ -73,6 +73,15 @@ export function notesArePrinted(payment: {
   return payment.scheduleCount === 0 && payment.feeType !== "ASSOCIATION"
 }
 
+// Pagamento libero con causale Altro: senza descrizione la ricevuta direbbe
+// solo «Altro». Vale per l'inserimento e per la modifica.
+export function descriptionRequired(payment: {
+  feeType: FeeType
+  scheduleCount: number
+}): boolean {
+  return payment.scheduleCount === 0 && payment.feeType === "OTHER"
+}
+
 export function missingToCollect(values: {
   athleteId: string
   paymentScheduleIds: string[]
@@ -91,7 +100,10 @@ export function missingToCollect(values: {
       missing.push(`i contributi da incassare, oppure «${FREE_PAYMENT_LABEL}»`)
     } else {
       if (!(values.amountEur > 0)) missing.push("l'importo")
-      if (values.feeType === "OTHER" && !values.notes?.trim()) {
+      if (
+        descriptionRequired({ feeType: values.feeType, scheduleCount: 0 }) &&
+        !values.notes?.trim()
+      ) {
         missing.push("la descrizione")
       }
     }

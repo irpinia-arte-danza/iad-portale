@@ -30,6 +30,7 @@ import {
   type CertificateFileState,
   type NewAthleteCertificate,
 } from "@/lib/medical-certificates/new-athlete-certificate"
+import { toDateInputValue } from "@/lib/utils/format"
 import {
   MEDICAL_CERT_TYPE_LABELS,
   MEDICAL_CERT_TYPES,
@@ -139,6 +140,7 @@ export function NewAthleteCertificateFields({
           <Input
             id={`${id}-issue`}
             type="date"
+            max={toDateInputValue(new Date())}
             value={value.issueDate}
             onChange={(e) => onIssueDateChange(e.target.value)}
           />

@@ -80,7 +80,7 @@ const ACCEPT_PHOTO = "image/*"
 const ACCEPT_FILE = "image/*,application/pdf"
 
 const DESCRIPTION: Record<Mode, string> = {
-  create: "Vale sempre l'ultimo certificato inserito.",
+  create: "Se ce n'è più di uno, vale quello con l'emissione più recente.",
   edit: "Correggi i dati o allega il file.",
 }
 
@@ -379,6 +379,7 @@ export function MedicalCertFormDialog({
                   <Input
                     type="date"
                     className="h-11"
+                    max={toDateInputValue(new Date())}
                     value={
                       field.value ? toDateInputValue(field.value) : ""
                     }
@@ -555,7 +556,7 @@ export function MedicalCertFormDialog({
           <AlertDialogTitle>Registrare senza file?</AlertDialogTitle>
           <AlertDialogDescription>
             {withoutFile
-              ? `${title}, emesso il ${formatDateShort(withoutFile.issueDate)}, scade il ${formatDateShort(withoutFile.expiryDate)}. Vale lo stesso, e resta «File da allegare» finché non carichi la foto o il PDF.`
+              ? `${title}, emesso il ${formatDateShort(withoutFile.issueDate)}, scade il ${formatDateShort(withoutFile.expiryDate)}. Vale lo stesso: la foto o il PDF li puoi allegare anche dopo.`
               : null}
           </AlertDialogDescription>
         </AlertDialogHeader>

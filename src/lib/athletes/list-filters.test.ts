@@ -39,6 +39,7 @@ function athlete(over: Partial<ChecklistAthlete> = {}): ChecklistAthlete {
     ],
     certificates: [
       {
+        issueDate: new Date("2025-09-01T00:00:00.000Z"),
         expiryDate: new Date("2027-06-30T00:00:00.000Z"),
         createdAt: new Date("2026-09-10T00:00:00.000Z"),
       },
@@ -83,6 +84,7 @@ const POPULATION: { name: string; athlete: ChecklistAthlete }[] = [
     athlete: athlete({
       certificates: [
         {
+          issueDate: new Date("2025-09-01T00:00:00.000Z"),
           expiryDate: new Date("2026-09-01T00:00:00.000Z"),
           createdAt: new Date("2025-09-01T00:00:00.000Z"),
         },

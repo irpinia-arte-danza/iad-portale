@@ -40,6 +40,8 @@ interface PaymentEditDialogProps {
     notes: string | null
     // La descrizione di un pagamento libero, stampata sulla ricevuta
     notesPrinted: boolean
+    // Causale Altro: la descrizione non si può svuotare
+    notesRequired: boolean
     hasReceipt: boolean
     athleteName: string
   }
@@ -56,7 +58,7 @@ export function PaymentEditDialog({
   const { notesPrinted } = payment
 
   const form = useForm<PaymentUpdateValues>({
-    resolver: zodResolver(paymentUpdateSchema),
+    resolver: zodResolver(paymentUpdateSchema(payment.notesRequired)),
     defaultValues: { notes: payment.notes ?? "" },
   })
 

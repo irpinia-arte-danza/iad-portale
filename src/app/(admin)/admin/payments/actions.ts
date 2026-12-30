@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import { Prisma } from "@prisma/client"
 
+import { descriptionRequired } from "@/lib/payments/collection-form"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
@@ -114,20 +115,29 @@ export async function updatePayment(
     return { ok: false, error: "Identificativo pagamento non valido" }
   }
 
-  const parsed = paymentUpdateSchema.safeParse(values)
+  const existing = await prisma.payment.findFirst({
+    where: { id: idParsed.data, deletedAt: null },
+    select: {
+      athleteId: true,
+      feeType: true,
+      _count: { select: { paymentSchedules: true } },
+    },
+  })
+  if (!existing) {
+    return { ok: false, error: "Pagamento non trovato" }
+  }
+
+  const parsed = paymentUpdateSchema(
+    descriptionRequired({
+      feeType: existing.feeType,
+      scheduleCount: existing._count.paymentSchedules,
+    }),
+  ).safeParse(values)
   if (!parsed.success) {
     return {
       ok: false,
       error: parsed.error.issues[0]?.message ?? "Dati non validi",
     }
-  }
-
-  const existing = await prisma.payment.findFirst({
-    where: { id: idParsed.data, deletedAt: null },
-    select: { athleteId: true },
-  })
-  if (!existing) {
-    return { ok: false, error: "Pagamento non trovato" }
   }
 
   try {

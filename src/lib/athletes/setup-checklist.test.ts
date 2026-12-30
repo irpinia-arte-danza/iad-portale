@@ -31,7 +31,7 @@ function completa(overrides: Partial<ChecklistAthlete> = {}): ChecklistAthlete {
     enrollments: [
       { academicYearId: "ay-2026", withdrawalDate: null, deletedAt: null },
     ],
-    certificates: [{ expiryDate: d("2027-06-30"), createdAt: d("2026-09-16") }],
+    certificates: [{ issueDate: d("2026-09-16"), expiryDate: d("2027-06-30"), createdAt: d("2026-09-16") }],
     cards: [
       {
         entity: "ENDAS",
@@ -184,7 +184,7 @@ describe("athleteSetupChecklist", () => {
       ids(
         completa({
           certificates: [
-            { expiryDate: d("2026-09-30"), createdAt: d("2025-09-16") },
+            { issueDate: d("2025-09-16"), expiryDate: d("2026-09-30"), createdAt: d("2025-09-16") },
           ],
         }),
       ),
@@ -197,7 +197,7 @@ describe("athleteSetupChecklist", () => {
       ids(
         completa({
           certificates: [
-            { expiryDate: d("2026-10-15"), createdAt: d("2025-09-16") },
+            { issueDate: d("2025-09-16"), expiryDate: d("2026-10-15"), createdAt: d("2025-09-16") },
           ],
         }),
       ),
@@ -210,13 +210,13 @@ describe("athleteSetupChecklist", () => {
     expect(steps[0].reason).toContain("Non ne ha uno")
   })
 
-  it("conta l'ultimo certificato inserito, non il primo in elenco", () => {
+  it("conta il certificato emesso più di recente, non il primo in elenco", () => {
     expect(
       ids(
         completa({
           certificates: [
-            { expiryDate: d("2026-09-01"), createdAt: d("2025-09-01") },
-            { expiryDate: d("2027-06-30"), createdAt: d("2026-09-16") },
+            { issueDate: d("2025-09-01"), expiryDate: d("2026-09-01"), createdAt: d("2025-09-01") },
+            { issueDate: d("2026-09-16"), expiryDate: d("2027-06-30"), createdAt: d("2026-09-16") },
           ],
         }),
       ),
@@ -228,8 +228,8 @@ describe("athleteSetupChecklist", () => {
       ids(
         completa({
           certificates: [
-            { expiryDate: d("2036-09-01"), createdAt: d("2025-09-01") },
-            { expiryDate: d("2026-09-01"), createdAt: d("2025-09-02") },
+            { issueDate: d("2025-09-01"), expiryDate: d("2036-09-01"), createdAt: d("2025-09-01") },
+            { issueDate: d("2025-09-02"), expiryDate: d("2026-09-01"), createdAt: d("2025-09-02") },
           ],
         }),
       ),

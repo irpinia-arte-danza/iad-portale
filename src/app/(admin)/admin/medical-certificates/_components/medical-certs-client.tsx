@@ -119,16 +119,14 @@ function StatusCell({
           {formatDateShort(new Date(row.cert.expiryDate))}
         </span>
       </span>
-      {/* Il certificato vale: manca solo la foto o il PDF. Il tasto apre
-          quel certificato, non uno nuovo */}
+      {/* Il file è facoltativo: scritta neutra. Il tasto apre quel
+          certificato per allegarlo, non uno nuovo */}
       {row.cert.hasFile ? null : (
         <button
           type="button"
           onClick={onAttach}
-          className={cn(
-            "inline-flex min-h-11 items-center gap-1 text-xs font-medium underline underline-offset-2",
-            TONE_TEXT[statusTone({ kind: "certificateFile", missing: true })],
-          )}
+          aria-label={`${CERT_FILE_MISSING_LABEL}: allega il file di ${row.athleteName}`}
+          className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline underline-offset-2"
         >
           <Paperclip className="h-3 w-3" />
           {CERT_FILE_MISSING_LABEL}
