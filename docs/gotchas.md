@@ -71,6 +71,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.58 Incassi e spese inviati due volte: la chiave di idempotenza
   - §17.59 Modulo di incasso: nota o descrizione, piede fisso e tastiera iPad
   - §17.60 Certificati: vale l'emissione più recente. Tessere: il controllo prima di salvare
+  - §17.61 Home della famiglia: quanto deve adesso, e cosa resta di una maggiorenne
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -495,6 +496,12 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **`<input type="date">` da tastiera** manda 0002, 0020, 0202 prima di 2026: la scadenza proposta si calcola solo da una data intera, e si confronta con l'ultima data intera, non col valore precedente del campo.
 - **Lotto delle tessere**: `buildImportPlan` assegna prima le righe abbinate dal nome, poi quelle scelte a mano; altrimenti una scelta sbagliata fa passare per doppione la tessera giusta. «Nome diverso» si salva solo se confermato, e la conferma decade cambiando allieva. L'ordine a schermo (`reviewOrder`) viene dal piano senza scelte: le righe non si spostano mentre si lavora.
 - **Scheda o riga**: `xl:@4xl:` insieme, perché la pagina del referente è stretta anche su un Mac.
+
+**§17.61 Home della famiglia: quanto deve adesso, e cosa resta di una maggiorenne** (dicembre 2026):
+- **Mai il totale dell'anno**: le rate nascono tutte insieme fino a giugno. La home usa `summarizeDue` (`src/lib/portal/home-payments.ts`), cioè lo stesso `splitOpenSchedules` della scheda allieva: ritardi + prossima scadenza, il resto in «Prossime rate». Con più figlie la prossima scadenza è una sola, la prima fra tutte.
+- **Causale**: solo le rate di adesso. Iscrizione e mensili insieme; stage, saggio e costumi ognuno con la sua, perché l'importo accanto deve corrispondere.
+- **Nome del corso** solo quando la stessa allieva ha due corsi nello stesso mese (`courseLabeler`), e solo a schermo: `describeSchedule` resta senza corso, perché scrive anche le ricevute.
+- **Figlia maggiorenne**: ogni riga nuova dell'area genitori passa da `portal-visibility`. Niente riquadro del certificato; la causale per esteso solo sulla ricevuta intestata a chi guarda; uno stage non resta in elenco perché è iscritta lei.
 
 ---
 

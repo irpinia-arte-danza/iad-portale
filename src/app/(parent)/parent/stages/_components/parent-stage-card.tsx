@@ -24,7 +24,8 @@ import type { PortalWording } from "@/lib/portal/wording"
 import type { ParentStageItem } from "../../_actions/stages"
 import { parentEnrollAthletesInStage } from "../../_actions/stage-actions"
 
-import { formatEuro } from "@/lib/utils/format"
+import { joinNames } from "@/lib/medical-certificates/request-plan"
+import { formatDateShort, formatEuro } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
@@ -62,6 +63,12 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
     })
   }
 
+  function namesOf(ids: string[]): string {
+    return joinNames(
+      stage.myAthletes.filter((a) => ids.includes(a.id)).map((a) => a.firstName),
+    )
+  }
+
   function onSubmit() {
     const athleteIds = selfService
       ? enrollable.map((a) => a.id)
@@ -81,12 +88,23 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
       }
       const { enrolled, failed } = res.data!
       if (enrolled > 0) {
+        const names = namesOf(
+          athleteIds.filter((id) => !failed.some((f) => f.athleteId === id)),
+        )
         toast.success(
-          selfService ? "Iscrizione registrata" : `${enrolled} iscritte`,
+          selfService
+            ? "Iscrizione registrata"
+            : `${enrolled === 1 ? "Iscritta" : "Iscritte"}: ${names}`,
         )
       }
       if (failed.length > 0) {
-        toast.warning(`${failed.length} non iscritte: ${failed[0].reason}`)
+        toast.warning(
+          selfService
+            ? `Iscrizione non riuscita: ${failed[0].reason}`
+            : `Non ${failed.length === 1 ? "iscritta" : "iscritte"}: ${namesOf(
+                failed.map((f) => f.athleteId),
+              )}. ${failed[0].reason}`,
+        )
       }
       setSelected(new Set())
       setOpen(false)
@@ -101,7 +119,7 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
           <h3 className="text-base font-semibold leading-tight">
             {stage.title}
           </h3>
-          {full ? (
+          {!stage.openForEnrollment ? null : full ? (
             <Badge variant="secondary" className="shrink-0">
               Esaurito
             </Badge>
@@ -140,93 +158,105 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
           <strong className="font-mono tabular-nums">
             {formatEuro(stage.feeCents)}
           </strong>
-          {stage.registrationDeadline && (
+          {stage.registrationClosed ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {stage.deadlinePassed && stage.registrationDeadline
+                ? `Iscrizioni chiuse il ${formatDateShort(stage.registrationDeadline)}`
+                : "Iscrizioni chiuse"}
+            </p>
+          ) : stage.registrationDeadline ? (
             <p className="mt-1 text-xs text-muted-foreground">
               Iscrizioni entro il{" "}
               {DATE_IT.format(stage.registrationDeadline)}
             </p>
-          )}
+          ) : null}
         </div>
 
         {alreadyEnrolled.length > 0 && (
-          <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
-            {selfService ? "Sei già iscritta" : "Già iscritte:"}{" "}
-            {selfService
-              ? alreadyEnrolled.some((a) => a.paid)
-                ? "(pagato)"
-                : ""
-              : alreadyEnrolled
-                  .map((a) => `${a.firstName}${a.paid ? " (pagato)" : ""}`)
-                  .join(", ")}
-          </div>
+          <ul className="space-y-1 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+            {alreadyEnrolled.map((a) => (
+              <li key={a.id}>
+                <strong className="font-medium">
+                  {selfService ? "Sei iscritta" : `Iscritta: ${a.firstName}`}
+                </strong>
+                {a.paid
+                  ? " · pagato"
+                  : a.due
+                    ? ` · da pagare ${formatEuro(a.due.amountCents)} entro il ${formatDateShort(a.due.dueDate)}`
+                    : ""}
+              </li>
+            ))}
+          </ul>
         )}
 
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button
-              className="min-h-11 w-full"
-              disabled={enrollable.length === 0 || full}
-            >
-              <UserPlus className="h-4 w-4" />
-              {wording.stageEnrollButton}
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Iscrizione a «{stage.title}»</DialogTitle>
-              <DialogDescription>
-                {wording.stageSelectHint} Importo:{" "}
-                {formatEuro(stage.feeCents)}
-                {selfService ? "." : " per ciascuna."}
-              </DialogDescription>
-            </DialogHeader>
-            {selfService ? null : (
-              <ul className="divide-y rounded-md border">
-                {enrollable.map((a) => (
-                  <li key={a.id} className="flex min-h-11 items-center gap-3 px-3">
-                    <Checkbox
-                      id={`p-a-${stage.id}-${a.id}`}
-                      checked={selected.has(a.id)}
-                      onCheckedChange={() => toggle(a.id)}
-                    />
-                    <label
-                      htmlFor={`p-a-${stage.id}-${a.id}`}
-                      className="flex min-h-11 flex-1 cursor-pointer items-center text-sm"
-                    >
-                      {a.firstName} {a.lastName}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <DialogFooter>
+        {stage.openForEnrollment ? (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
               <Button
-                variant="outline"
-                className="min-h-11 w-full sm:w-auto"
-                onClick={() => setOpen(false)}
-                disabled={isPending}
+                className="min-h-11 w-full"
+                disabled={full}
               >
-                Annulla
+                <UserPlus className="h-4 w-4" />
+                {wording.stageEnrollButton}
               </Button>
-              <Button
-                className="min-h-11 w-full sm:w-auto"
-                onClick={onSubmit}
-                disabled={isPending}
-              >
-                {isPending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Iscrizione…
-                  </>
-                ) : selfService ? (
-                  "Conferma"
-                ) : (
-                  `Iscrivi (${selected.size})`
-                )}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Iscrizione a «{stage.title}»</DialogTitle>
+                <DialogDescription>
+                  {wording.stageSelectHint} Importo:{" "}
+                  {formatEuro(stage.feeCents)}
+                  {selfService ? "." : " per ciascuna."}
+                </DialogDescription>
+              </DialogHeader>
+              {selfService ? null : (
+                <ul className="divide-y rounded-md border">
+                  {enrollable.map((a) => (
+                    <li key={a.id} className="flex min-h-11 items-center gap-3 px-3">
+                      <Checkbox
+                        id={`p-a-${stage.id}-${a.id}`}
+                        checked={selected.has(a.id)}
+                        onCheckedChange={() => toggle(a.id)}
+                      />
+                      <label
+                        htmlFor={`p-a-${stage.id}-${a.id}`}
+                        className="flex min-h-11 flex-1 cursor-pointer items-center text-sm"
+                      >
+                        {a.firstName} {a.lastName}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  className="min-h-11 w-full sm:w-auto"
+                  onClick={() => setOpen(false)}
+                  disabled={isPending}
+                >
+                  Annulla
+                </Button>
+                <Button
+                  className="min-h-11 w-full sm:w-auto"
+                  onClick={onSubmit}
+                  disabled={isPending}
+                >
+                  {isPending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Iscrizione…
+                    </>
+                  ) : selfService ? (
+                    "Conferma"
+                  ) : (
+                    `Iscrivi (${selected.size})`
+                  )}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        ) : null}
       </CardContent>
     </Card>
   )

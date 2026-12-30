@@ -17,6 +17,7 @@ import {
   compareScheduleLines,
   describeSchedule,
   paymentFeeTypeLabel,
+  scheduleCourseName,
 } from "@/lib/payments/schedule-lines"
 import { withActiveCourseOrStageScheduleFilter } from "@/lib/queries/active-schedule-filter"
 
@@ -248,6 +249,8 @@ export async function getMyOpenSchedules(scope: PortalScope) {
       status: s.status,
       // «Contributo mensile di ottobre 2026», «Contributo di iscrizione 2026/2027»…
       description: describeSchedule(s),
+      // Mostrato solo se due corsi hanno la stessa rata (courseLabeler)
+      courseName: scheduleCourseName(s),
       athleteId: athlete?.id ?? "",
       athleteName: athlete ? `${athlete.firstName} ${athlete.lastName}` : "—",
     }
@@ -283,6 +286,7 @@ export async function getMyPayments(scope: PortalScope) {
           firstName: true,
           lastName: true,
           deletedAt: true,
+          dateOfBirth: true,
         },
       },
       status: true,
@@ -295,7 +299,7 @@ export async function getMyPayments(scope: PortalScope) {
           issueDate: true,
         },
       },
-      // Scadenze coperte: più d'una → righe nello storico
+      // Scadenze coperte: il mese della ricevuta, o le righe se più d'una
       paymentSchedules: { select: SCHEDULE_LINE_SELECT },
     },
     orderBy: { paymentDate: "desc" },
@@ -306,6 +310,9 @@ export async function getMyPayments(scope: PortalScope) {
     const validReceipt =
       p.status === "PAID" && p.receipt?.status === "VALID" ? p.receipt : null
     const mine = validReceipt !== null && canSeeReceipt(scope, validReceipt)
+    // Di una figlia maggiorenne la causale per esteso si legge solo sulla
+    // ricevuta propria: per il resto rimane il tipo di pagamento
+    const detailed = mine || canSeePersonalData(scope, p.athlete)
     return {
       id: p.id,
       feeType: p.feeType,
@@ -321,9 +328,12 @@ export async function getMyPayments(scope: PortalScope) {
       // "Contributo di iscrizione + Contributo mensile" se copre più scadenze
       feeLabel: paymentFeeTypeLabel(p),
       lines:
-        p.paymentSchedules.length >= 2
+        p.paymentSchedules.length >= 2 || detailed
           ? [...p.paymentSchedules].sort(compareScheduleLines).map((s) => ({
+              feeType: s.feeType,
+              dueDate: s.dueDate,
               description: describeSchedule(s),
+              courseName: detailed ? scheduleCourseName(s) : null,
               amountCents: s.amountCents,
             }))
           : [],
@@ -348,23 +358,17 @@ export async function getMyAthleteSchedules(scope: PortalScope) {
   // Orari dei corsi delle allieve di cui si vedono i dati personali (validi
   // alla data corrente). L'orario generale resta per tutti.
   const today = new Date()
+  const enrolled = {
+    withdrawalDate: null,
+    deletedAt: null,
+    academicYear: { isCurrent: true },
+    athlete: { deletedAt: null, ...personalDataScopeWhere(scope) },
+  }
   const schedules = await prisma.courseSchedule.findMany({
     where: {
       validFrom: { lte: today },
       OR: [{ validTo: null }, { validTo: { gte: today } }],
-      course: {
-        enrollments: {
-          some: {
-            withdrawalDate: null,
-            deletedAt: null,
-            academicYear: { isCurrent: true },
-            athlete: {
-              deletedAt: null,
-              ...personalDataScopeWhere(scope),
-            },
-          },
-        },
-      },
+      course: { enrollments: { some: enrolled } },
     },
     select: {
       id: true,
@@ -372,7 +376,18 @@ export async function getMyAthleteSchedules(scope: PortalScope) {
       startTime: true,
       endTime: true,
       location: true,
-      course: { select: { id: true, name: true } },
+      course: {
+        select: {
+          id: true,
+          name: true,
+          // Lo stesso filtro: solo le figlie di cui si vedono gli orari
+          enrollments: {
+            where: enrolled,
+            select: { athlete: { select: { firstName: true } } },
+            orderBy: { athlete: { firstName: "asc" } },
+          },
+        },
+      },
     },
     orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
   })
@@ -385,6 +400,11 @@ export async function getMyAthleteSchedules(scope: PortalScope) {
     location: s.location,
     courseId: s.course.id,
     courseName: s.course.name,
+    // Di chi è la lezione; all'allieva che guarda la sua non serve
+    athleteNames:
+      scope.kind === "parent"
+        ? s.course.enrollments.map((e) => e.athlete.firstName)
+        : [],
   }))
 }
 
