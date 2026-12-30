@@ -33,6 +33,7 @@ import { ParentForm } from "./parent-form"
 interface ParentDetailHeaderProps {
   parent: {
     id: string
+    userId: string | null
     firstName: string
     lastName: string
     email: string | null
@@ -116,6 +117,7 @@ export function ParentDetailHeader({ parent }: ParentDetailHeaderProps) {
           <ParentForm
             mode="edit"
             parentId={parent.id}
+            hasAccess={parent.userId !== null}
             defaultValues={{
               firstName: parent.firstName,
               lastName: parent.lastName,

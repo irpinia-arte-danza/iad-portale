@@ -1,3 +1,5 @@
+import { NoResults, type ActiveFilter } from "@/components/lists/no-results"
+import { isSearchable } from "@/lib/search/person-search"
 import { redirect } from "next/navigation"
 
 import {
@@ -5,12 +7,14 @@ import {
   pageHref,
   parsePageParam,
 } from "../_components/list-pagination"
+import { ListSearch } from "../_components/list-search"
 import { ResourceContent } from "../_components/resource-content"
 import { ResourceHeader } from "../_components/resource-header"
 import { listCoursesForFilter } from "../scadenze/queries"
 
 import { GUARDIAN_GAP_FILTER } from "@/lib/athletes/guardian-gap"
 import {
+  ATHLETE_FILTER_LABELS,
   OVERDUE_FILTER,
   athleteSortParam,
   parseAthleteListFilter,
@@ -24,7 +28,6 @@ import {
 import { listAthletes } from "./queries"
 import { AthleteCreateDialog } from "./_components/athlete-create-dialog"
 import { AthletesFilters } from "./_components/athletes-filters"
-import { AthletesSearch } from "./_components/athletes-search"
 import { AthletesTable } from "./_components/athletes-table"
 
 const ATHLETES_PATH = "/admin/athletes"
@@ -119,6 +122,24 @@ export default async function AthletesPage({ searchParams }: PageProps) {
     listCoursesForFilter(),
   ])
 
+  const activeFilters: ActiveFilter[] = []
+  if (filter) {
+    activeFilters.push({ label: ATHLETE_FILTER_LABELS[filter], param: "filtro" })
+  }
+  if (courseId) {
+    activeFilters.push({
+      label: courses.find((c) => c.id === courseId)?.name ?? "Corso",
+      param: "corso",
+    })
+  }
+  if (stato === "ritirate") {
+    activeFilters.push({ label: "Ritirate", param: "stato" })
+  }
+  const searching = isSearchable(search)
+  // Il filtro da solo ha già la sua frase, ed è una buona notizia
+  // («Nessuna allieva senza certificato valido»)
+  const onlyFilter = !searching && filter !== null && activeFilters.length === 1
+
   // Pagina oltre la fine (link vecchio, allieve eliminate): all'ultima
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
   if (page > totalPages) {
@@ -135,7 +156,7 @@ export default async function AthletesPage({ searchParams }: PageProps) {
       />
       <ResourceContent>
         <div className="flex flex-col gap-4">
-          <AthletesSearch defaultValue={search} />
+          <ListSearch placeholder="Cerca per nome o cognome…" />
           <AthletesFilters
             filter={filter}
             stato={stato}
@@ -144,10 +165,19 @@ export default async function AthletesPage({ searchParams }: PageProps) {
             courses={courses}
             counts={counts}
           />
-          <AthletesTable
-            athletes={items}
-            empty={filter ? EMPTY_BY_FILTER[filter] : undefined}
-          />
+          {items.length === 0 &&
+          !onlyFilter &&
+          (searching || activeFilters.length > 0) ? (
+            <NoResults
+              search={searching ? search : ""}
+              filters={activeFilters}
+            />
+          ) : (
+            <AthletesTable
+              athletes={items}
+              empty={filter ? EMPTY_BY_FILTER[filter] : undefined}
+            />
+          )}
           <ListPagination
             basePath={ATHLETES_PATH}
             params={params}

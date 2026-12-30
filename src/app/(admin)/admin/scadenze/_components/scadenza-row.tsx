@@ -37,7 +37,7 @@ import type { ScadenzaWithDetails } from "../queries"
 // Era una tabella con dieci colonne: a 1440 px le ultime finivano fuori
 // schermo, su iPad si vedevano allieva, contatto, corso e metà importo, e
 // Incassa e Sollecita stavano nel menu ⋯ dell'ultima colonna, cioè fuori.
-// Qui le aree sono fisse e si ridispongono: una riga da 1024 in su, due righe
+// Qui le aree sono fisse e si ridispongono: una riga da 1120 in su, due righe
 // su tablet, una card sul telefono. Da 768 le due azioni si vedono sempre;
 // sul telefono, come nelle altre liste, c'è un tasto solo (Incassa) e il
 // resto, Sollecita e «Segna come non dovuta» compresi, sta nel menu «…»
@@ -55,9 +55,10 @@ const GRID = cn(
   // Tablet: due righe, il pagante sotto il nome
   "md:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto]",
   "md:[grid-template-areas:'sel_nome_importo_scadenza_azioni'_'sel_pagante_pagante_pagante_azioni']",
-  // Da 1024: tutto su una riga
-  "lg:grid-cols-[auto_minmax(0,11rem)_minmax(0,1fr)_auto_auto_auto]",
-  "lg:[grid-template-areas:'sel_nome_pagante_importo_scadenza_azioni']",
+  // Da 1120: tutto su una riga. A 1024 col menu aperto al pagante restavano
+  // 9 px. In rem come gli altri breakpoint, o Tailwind li ordina male
+  "min-[70rem]:grid-cols-[auto_minmax(0,11rem)_minmax(0,1fr)_auto_auto_auto]",
+  "min-[70rem]:[grid-template-areas:'sel_nome_pagante_importo_scadenza_azioni']",
 )
 
 interface ScadenzaRowProps {

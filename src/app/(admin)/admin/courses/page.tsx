@@ -1,5 +1,7 @@
+import { NoResults, type ActiveFilter } from "@/components/lists/no-results"
 import { prisma } from "@/lib/prisma"
 
+import { ListSearch } from "../_components/list-search"
 import { ResourceContent } from "../_components/resource-content"
 import { ResourceHeader } from "../_components/resource-header"
 
@@ -10,7 +12,6 @@ import {
   type CourseStatusFilter,
 } from "./queries"
 import { CourseCreateDialog } from "./_components/course-create-dialog"
-import { CoursesSearch } from "./_components/courses-search"
 import { CoursesStatusTabs } from "./_components/courses-status-tabs"
 import { CoursesTable } from "./_components/courses-table"
 
@@ -39,6 +40,9 @@ export default async function CoursesPage({ searchParams }: PageProps) {
       }),
     ])
 
+  const activeFilters: ActiveFilter[] =
+    status === "archived" ? [{ label: "Archiviati", param: "status" }] : []
+
   return (
     <>
       <ResourceHeader
@@ -57,8 +61,12 @@ export default async function CoursesPage({ searchParams }: PageProps) {
           {/* L'anno accademico sta già nell'intestazione di ogni pagina: qui
               sotto era lo stesso chip una seconda volta */}
           <CoursesStatusTabs current={status} counts={counts} />
-          <CoursesSearch defaultValue={search} />
-          <CoursesTable courses={items} teachers={teachers} />
+          <ListSearch placeholder="Cerca per nome o livello…" />
+          {items.length === 0 && (search.trim() || activeFilters.length > 0) ? (
+            <NoResults search={search} filters={activeFilters} />
+          ) : (
+            <CoursesTable courses={items} teachers={teachers} />
+          )}
           {totalCount > 0 ? (
             <p className="text-xs text-muted-foreground">
               {totalCount} {totalCount === 1 ? "corso" : "corsi"} totali

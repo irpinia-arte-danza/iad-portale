@@ -37,17 +37,6 @@ interface TeachersTableProps {
 const FALLBACK_STATUS: AccessStatus = { kind: "NO_EMAIL" }
 
 export function TeachersTable({ teachers, accessStatuses }: TeachersTableProps) {
-  if (teachers.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed p-8 text-center">
-        <h3 className="text-sm font-medium">Nessun insegnante trovato</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Prova a modificare la ricerca o aggiungi il primo insegnante.
-        </p>
-      </div>
-    )
-  }
-
   return (
     <div className="rounded-md border">
       <Table>

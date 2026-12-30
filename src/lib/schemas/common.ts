@@ -30,12 +30,6 @@ export const phoneSchema = z
   .optional()
   .or(z.literal(""))
 
-// Phone italiano (required)
-export const phoneRequiredSchema = z
-  .string()
-  .min(1, { message: "Telefono obbligatorio" })
-  .regex(PHONE_REGEX, { message: PHONE_MESSAGE })
-
 // Codice fiscale italiano (opzionale, 16 chars con month letter valida)
 // Month letter ∈ {A,B,C,D,E,H,L,M,P,R,S,T} — 12 mesi
 export const fiscalCodeSchema = z
@@ -47,6 +41,18 @@ export const fiscalCodeSchema = z
   .transform((v) => v.toUpperCase())
   .optional()
   .or(z.literal(""))
+
+// Data di nascita di allieve e genitori. L'anno si scrive a mano: "0016" per
+// "2016" passava, e l'età diventava di duemila anni
+const MIN_BIRTH_YEAR = 1900
+export const birthDateSchema = z
+  .date({ message: "Data di nascita obbligatoria" })
+  .refine((date) => date.getUTCFullYear() >= MIN_BIRTH_YEAR, {
+    message: `Controlla l'anno di nascita: dal ${MIN_BIRTH_YEAR} in poi`,
+  })
+  .refine((date) => isNotInFuture(date), {
+    message: "La data di nascita non può essere nel futuro",
+  })
 
 // Stringa non vuota (nome, cognome)
 export const nonEmptyStringSchema = (fieldLabel: string) =>

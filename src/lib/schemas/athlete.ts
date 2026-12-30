@@ -2,8 +2,8 @@ import { z } from "zod"
 import { Gender } from "@prisma/client"
 
 import {
+  birthDateSchema,
   emailOptionalSchema,
-  endOfToday,
   fiscalCodeSchema,
   nonEmptyStringSchema,
   phoneSchema,
@@ -18,11 +18,7 @@ export const genderOptions = [
 export const athleteCreateSchema = z.object({
   firstName: nonEmptyStringSchema("Nome"),
   lastName: nonEmptyStringSchema("Cognome"),
-  dateOfBirth: z
-    .date({ message: "Data di nascita obbligatoria" })
-    .max(endOfToday(), {
-      message: "La data di nascita non può essere nel futuro",
-    }),
+  dateOfBirth: birthDateSchema,
   gender: z.enum(Gender),
 
   // Contatti dell'allieva. Facoltativi: per le minorenni le comunicazioni
@@ -31,8 +27,7 @@ export const athleteCreateSchema = z.object({
   // senza email non ricevono ricevute, solleciti, inviti agli stage, e non
   // possono avere l'accesso all'area riservata.
   //
-  // Stessa validazione dei genitori — è lo stesso controllo di formato di
-  // emailRequiredSchema e phoneRequiredSchema, solo senza l'obbligo.
+  // Stessa validazione dei genitori.
   email: emailOptionalSchema,
   phone: phoneSchema,
 

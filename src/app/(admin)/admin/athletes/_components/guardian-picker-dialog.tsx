@@ -1,13 +1,15 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FormProvider, useForm } from "react-hook-form"
+import { FormProvider, useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AlertTriangle, Loader2, Plus, Search, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 import { z } from "zod"
 import { ParentRelationship } from "@prisma/client"
 
+import { MissingEmailNotice } from "@/components/forms/missing-email-notice"
+import { NoSearchMatch } from "@/components/lists/no-results"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -30,8 +32,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 import {
   guardianRelationSchema,
+  newGuardianParentSchema,
   type GuardianRelationValues,
 } from "@/lib/schemas/guardian"
+import { isSearchable } from "@/lib/search/person-search"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import {
@@ -73,8 +77,9 @@ const linkExistingSchema = z.object({
 const linkNewSchema = z.object({
   firstName: z.string().trim().min(1, "Nome obbligatorio"),
   lastName: z.string().trim().min(1, "Cognome obbligatorio"),
-  email: z.string().email("Email non valida").optional().or(z.literal("")),
-  phone: z.string().trim().optional(),
+  email: newGuardianParentSchema.shape.email,
+  phone: newGuardianParentSchema.shape.phone,
+  fiscalCode: newGuardianParentSchema.shape.fiscalCode,
   ...guardianRelationSchema.shape,
 })
 
@@ -224,7 +229,7 @@ function ExistingParentForm({
 
   useEffect(() => {
     const trimmed = search.trim()
-    if (trimmed.length === 0) {
+    if (!isSearchable(trimmed)) {
       setResults([])
       setIsSearching(false)
       return
@@ -273,11 +278,14 @@ function ExistingParentForm({
             <p className="text-xs text-muted-foreground">Ricerca in corso...</p>
           )}
           {!isSearching &&
-            search.trim().length > 0 &&
+            isSearchable(search) &&
             results.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                Nessun genitore trovato. Prova con il tab &quot;Nuovo&quot;.
-              </p>
+              <div className="rounded-md border">
+                <NoSearchMatch query={search} onClear={() => setSearch("")} />
+                <p className="px-3 pb-4 text-center text-xs text-muted-foreground">
+                  Se non c&apos;è ancora, aggiungilo da «Nuovo».
+                </p>
+              </div>
             )}
           {results.length > 0 && (
             <ul className="max-h-48 overflow-y-auto rounded-md border">
@@ -374,16 +382,19 @@ function NewParentForm({
       lastName: "",
       email: "",
       phone: "",
+      fiscalCode: "",
       ...defaultRelation,
     },
   })
+  const email = useWatch({ control: form.control, name: "email" })
 
   function onSubmit(values: LinkNewValues) {
-    const { firstName, lastName, email, phone, ...relation } = values
+    const { firstName, lastName, email, phone, fiscalCode, ...relation } =
+      values
     startTransition(async () => {
       const result = await callAction(() => linkNewGuardian(
         athleteId,
-        { firstName, lastName, email, phone },
+        { firstName, lastName, email, phone, fiscalCode },
         relation
       ))
       if (result.ok) {
@@ -399,7 +410,7 @@ function NewParentForm({
   return (
     <FormProvider {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
           <FormField
             control={form.control}
             name="firstName"
@@ -441,6 +452,7 @@ function NewParentForm({
                   />
                 </FormControl>
                 <FormMessage />
+                <MissingEmailNotice email={email} />
               </FormItem>
             )}
           />
@@ -456,6 +468,25 @@ function NewParentForm({
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="fiscalCode"
+            render={({ field }) => (
+              <FormItem className="sm:col-span-2">
+                <FormLabel>Codice fiscale (serve per la detrazione)</FormLabel>
+                <FormControl>
+                  <Input
+                    {...field}
+                    placeholder="16 caratteri alfanumerici"
+                    autoComplete="off"
+                    maxLength={16}
+                    className="font-mono uppercase placeholder:font-sans placeholder:normal-case"
                   />
                 </FormControl>
                 <FormMessage />

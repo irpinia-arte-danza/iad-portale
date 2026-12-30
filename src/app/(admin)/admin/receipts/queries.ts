@@ -17,6 +17,7 @@ import {
 } from "@/lib/receipts/receipt-email"
 import { getReceiptEmailStates } from "@/lib/receipts/receipt-email-status"
 import { prisma } from "@/lib/prisma"
+import { frozenNameSearchWhere, isSearchable } from "@/lib/search/person-search"
 import { listNameOrFrozen } from "@/lib/utils/person-name"
 
 // Il chip attivo nell'elenco
@@ -104,7 +105,9 @@ export async function listReceipts(filters: ReceiptListFilters) {
 
   const from = new Date(Date.UTC(filters.year, 0, 1))
   const to = new Date(Date.UTC(filters.year + 1, 0, 1))
-  const search = filters.search?.trim()
+  const search = isSearchable(filters.search ?? "")
+    ? filters.search?.trim()
+    : undefined
 
   const yearWhere: Prisma.ReceiptWhereInput = {
     issueDate: { gte: from, lt: to },
@@ -118,8 +121,9 @@ export async function listReceipts(filters: ReceiptListFilters) {
       ? {
           OR: [
             { receiptNumber: { contains: search, mode: "insensitive" } },
-            { athleteName: { contains: search, mode: "insensitive" } },
-            { payerName: { contains: search, mode: "insensitive" } },
+            ...(["athleteName", "payerName"] as const).flatMap(
+              (field) => frozenNameSearchWhere(field, search) ?? [],
+            ),
           ],
         }
       : {}),

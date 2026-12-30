@@ -1,5 +1,8 @@
+import { NoResults, type ActiveFilter } from "@/components/lists/no-results"
+import { isSearchable } from "@/lib/search/person-search"
 import { ScheduleSettleProvider } from "@/app/(admin)/admin/athletes/_components/schedule-settle-provider"
 
+import { ListSearch } from "../_components/list-search"
 import { ResourceContent } from "../_components/resource-content"
 import { ResourceHeader } from "../_components/resource-header"
 import {
@@ -20,9 +23,9 @@ import {
 import { YearNotice } from "@/components/year-notice"
 import { YearSelector } from "@/components/year-selector"
 
+import { SCADENZE_STATO_LABELS } from "@/lib/scadenze/stato-labels"
 import { ScadenzeFilters } from "./_components/scadenze-filters"
 import { ScadenzeList } from "./_components/scadenze-list"
-import { ScadenzeSearch } from "./_components/scadenze-search"
 
 interface PageProps {
   searchParams: Promise<{
@@ -94,6 +97,25 @@ export default async function ScadenzePage({ searchParams }: PageProps) {
     }
   }
   const backQuery = backParams.toString()
+
+  // Quello che restringe l'elenco oltre allo stato: se resta vuoto lo si dice
+  // per nome, invece di «Nessuna scadenza aperta»
+  const activeFilters: ActiveFilter[] = []
+  // «Tutte» non restringe niente: lì «Nessuna scadenza aperta» è vero
+  if (stato === "IN_RITARDO" || stato === "IN_SCADENZA_7GG") {
+    activeFilters.push({ label: SCADENZE_STATO_LABELS[stato], param: "stato" })
+  }
+  const courseName = courses.find((c) => c.id === courseId)?.name
+  if (courseId) {
+    activeFilters.push({ label: courseName ?? "Corso", param: "courseId" })
+  }
+  if (academicYearId !== currentAY?.id) {
+    activeFilters.push({
+      label: `Anno ${selectedAyLabel ?? "scelto"}`,
+      param: "academicYearId",
+    })
+  }
+  const searching = search !== undefined && isSearchable(search)
   const backHref = backQuery ? `/admin/scadenze?${backQuery}` : "/admin/scadenze"
 
   return (
@@ -135,13 +157,21 @@ export default async function ScadenzePage({ searchParams }: PageProps) {
               courses={courses}
               counts={counts}
             />
-            <ScadenzeSearch defaultValue={search ?? ""} />
+            <ListSearch placeholder="Cerca allieva o genitore…" />
             {/* La chiave azzera la selezione quando cambia l'elenco: non deve
                 restare spuntata una rata che non si vede più */}
-            <ScadenzeList
-              key={[stato, courseId, academicYearId, search].join("|")}
-              scadenze={scadenze}
-            />
+            {scadenze.length === 0 && (searching || activeFilters.length > 0) ? (
+              <NoResults
+                search={searching ? search : ""}
+                filters={activeFilters}
+              />
+            ) : (
+              <ScadenzeList
+                key={[stato, courseId, academicYearId, search].join("|")}
+                scadenze={scadenze}
+                stato={stato}
+              />
+            )}
           </div>
         </ScheduleSettleProvider>
       </ResourceContent>

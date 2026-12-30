@@ -9,6 +9,10 @@ import {
 } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
+import {
+  nameSearchWhere,
+  type NameSearchWhere,
+} from "@/lib/search/person-search"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { withActiveCourseOrAssociationScheduleFilter } from "@/lib/queries/active-schedule-filter"
 import {
@@ -109,24 +113,10 @@ const SCHEDULE_ATHLETE_SELECT = {
   },
 } satisfies Prisma.AthleteSelect
 
-function athleteSearch(q: string): Prisma.AthleteWhereInput {
+// Per nome dell'allieva o di un suo genitore
+function athleteSearch(byName: NameSearchWhere): Prisma.AthleteWhereInput {
   return {
-    OR: [
-      { firstName: { contains: q, mode: "insensitive" } },
-      { lastName: { contains: q, mode: "insensitive" } },
-      {
-        parentRelations: {
-          some: {
-            parent: {
-              OR: [
-                { firstName: { contains: q, mode: "insensitive" } },
-                { lastName: { contains: q, mode: "insensitive" } },
-              ],
-            },
-          },
-        },
-      },
-    ],
+    OR: [byName, { parentRelations: { some: { parent: byName } } }],
   }
 }
 
@@ -174,8 +164,9 @@ export function scadenzeWhere(
     conditions.push({ courseEnrollment: { courseId: filter.courseId } })
   }
 
-  if (filter.search && filter.search.trim().length > 0) {
-    const athlete = athleteSearch(filter.search.trim())
+  const byName = nameSearchWhere(filter.search ?? "")
+  if (byName) {
+    const athlete = athleteSearch(byName)
     conditions.push({ OR: [{ courseEnrollment: { athlete } }, { athlete }] })
   }
 

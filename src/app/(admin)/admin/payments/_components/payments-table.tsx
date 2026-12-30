@@ -119,7 +119,7 @@ export function PaymentsTable({ payments }: PaymentsTableProps) {
     {
       key: "allieva",
       header: "Allieva",
-      width: "md:flex-1",
+      width: "md:min-w-48 md:flex-1",
       cell: (p) => (
         <Link
           href={`/admin/athletes/${p.athlete.id}`}

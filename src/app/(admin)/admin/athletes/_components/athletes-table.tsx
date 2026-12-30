@@ -47,7 +47,7 @@ function CertificateCell({ athlete }: { athlete: AthleteListRow }) {
     <span className="flex min-w-0 items-center gap-1.5">
       <CertStatusBadge status={certificate.status} />
       {certificate.expiryDate ? (
-        <span className="hidden truncate font-mono text-xs text-muted-foreground lg:inline">
+        <span className="hidden truncate font-mono text-xs text-muted-foreground xl:inline">
           {expiryLine(
             certificate.expiryDate,
             certificate.status === "expired",
@@ -67,7 +67,7 @@ function CardCell({ athlete }: { athlete: AthleteListRow }) {
     <span className="flex min-w-0 items-center gap-1.5">
       <CardStatusBadge status={athlete.card.status} />
       {athlete.card.expiryDate ? (
-        <span className="hidden truncate font-mono text-xs text-muted-foreground lg:inline">
+        <span className="hidden truncate font-mono text-xs text-muted-foreground xl:inline">
           {expiryLine(
             athlete.card.expiryDate,
             athlete.card.status === "expired",
@@ -149,13 +149,15 @@ const CARD_WORD: Record<AthleteListRow["card"]["status"], string> = {
 export function AthletesTable({ athletes, empty }: AthletesTableProps) {
   // ── Colonne ─────────────────────────────────────────────────────────────
   // Alta (da 768): nome, certificato, chi paga, contributi — chi è, se può
-  // fare lezione, chi si chiama se deve pagare. Età e tessera arrivano da
-  // 1024, dove c'è spazio.
+  // fare lezione, chi si chiama se deve pagare. L'età arriva da 1024, la
+  // tessera da 1280.
   const columns: ListColumn<AthleteListRow>[] = [
     {
       key: "nome",
       header: "Nome",
-      width: "md:flex-1",
+      // Mai sotto questa misura: su iPad orizzontale col menu aperto le altre
+      // colonne si prendevano tutto e il nome restava largo zero
+      width: "md:min-w-56 md:flex-1",
       // Una riga di testo a ogni larghezza: a cedere spazio è il corso,
       // non il nome: «Capobianco 27 Chi…» accanto a un corso leggibile era
       // la priorità al contrario
@@ -195,14 +197,14 @@ export function AthletesTable({ athletes, empty }: AthletesTableProps) {
     {
       key: "certificato",
       header: "Certificato",
-      // A 768 ci sta il badge, da 1024 anche la data
-      width: "md:w-32 lg:w-48",
+      // Fino a 1280 ci sta il badge, poi anche la data
+      width: "md:w-32 xl:w-48",
       cell: (athlete) => <CertificateCell athlete={athlete} />,
     },
     {
       key: "tessera",
       header: "Tessera",
-      priority: "medium",
+      priority: "low",
       width: "md:w-44",
       cell: (athlete) => <CardCell athlete={athlete} />,
     },

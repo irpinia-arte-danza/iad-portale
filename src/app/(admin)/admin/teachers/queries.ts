@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
+import { nameSearchWhere } from "@/lib/search/person-search"
 import { requireAdmin } from "@/lib/auth/require-admin"
 
 type ListFilters = {
@@ -14,16 +15,16 @@ const DEFAULT_LIMIT = 50
 export async function listTeachers(filters: ListFilters = {}) {
   await requireAdmin()
 
-  const { search, limit = DEFAULT_LIMIT, offset = 0 } = filters
+  const { search = "", limit = DEFAULT_LIMIT, offset = 0 } = filters
+  const byName = nameSearchWhere(search)
 
   const where: Prisma.TeacherWhereInput = {
     deletedAt: null,
-    ...(search && search.trim().length > 0
+    ...(byName
       ? {
           OR: [
-            { firstName: { contains: search, mode: "insensitive" } },
-            { lastName: { contains: search, mode: "insensitive" } },
-            { email: { contains: search, mode: "insensitive" } },
+            byName,
+            { email: { contains: search.trim(), mode: "insensitive" } },
           ],
         }
       : {}),
