@@ -481,11 +481,10 @@ Tutti generati con `@react-pdf/renderer`, formato A4, layout coerente con brand 
 
 ## 🎨 Brand Settings (logo caricabile)
 
-Sezione `Impostazioni > Brand` in area admin. Giuseppina può:
+Sezione `Impostazioni > Logo` in area admin. Giuseppina può:
 - **Caricare il logo IAD** (upload in Supabase Storage, file `brand/logo-{version}.svg|png`)
 - Sostituirlo in qualsiasi momento (versioning automatico)
 - Caricare una favicon (generata da logo o separata)
-- Definire colore primario (accent brand) — usato in UI + PDF
 - Configurare dati ASD mostrati in ricevute/email (nome, indirizzo, CF, IBAN bonifici, telefono, email, sito web)
 
 Il frontend **legge sempre da DB**, non da file statici. Fallback a `public/placeholder-logo.svg` se mai nulla è caricato.

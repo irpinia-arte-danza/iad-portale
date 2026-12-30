@@ -517,6 +517,8 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Toast in alto, sotto la barra**: in basso coprivano «Salva», la barra dei genitori e le barre di selezione.
 - **Riepilogo di un invio di gruppo**: l'elenco delle righe si fissa alla partenza e `router.refresh()` parte alla chiusura. Le righe inviate escono dal filtro, e il conteggio diventava «9 di 0».
 - **`AUTO_REMINDERS_ENABLED`** (`src/lib/scadenze/auto-reminders.ts`) nasconde la scheda «Promemoria» finché il cron è spento.
+- **Motivo di un'email non inviata o respinta**: `src/lib/email/failure-reason.ts` riduce il testo di Resend a cinque etichette, già sul server. Il testo grezzo resta in `EmailLog.errorMessage`; il webhook ci salva anche il `subType` del rifiuto.
+- **Tema, lingua e colori** (`users.theme_preference`, `locale_preference`, `brand_settings.primary_color`, `secondary_color`): le colonne ci sono, nessuno le legge né le scrive.
 - **Mai un enum a schermo**: etichette da `EMAIL_STATUS_LABELS`, `EXPENSE_TYPE_LABELS`, `COURSE_TYPE_LABELS`.
 
 ---

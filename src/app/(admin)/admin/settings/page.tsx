@@ -11,7 +11,6 @@ import { loadNumberingPreviewContext } from "@/lib/receipts/numbering-context"
 import { AUTO_REMINDERS_ENABLED } from "@/lib/scadenze/auto-reminders"
 import type {
   AssociationValues,
-  BrandValues,
   ProfileValues,
   RicevuteValues,
 } from "@/lib/schemas/admin-settings"
@@ -99,7 +98,6 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
 
   const initialBrand: {
-    colors: BrandValues
     logos: {
       logoUrl: string | null
       logoDarkUrl: string | null
@@ -107,10 +105,6 @@ export default async function SettingsPage({ searchParams }: PageProps) {
       faviconUrl: string | null
     }
   } = {
-    colors: {
-      primaryColor: brand.primaryColor,
-      secondaryColor: brand.secondaryColor,
-    },
     logos: {
       logoUrl: brand.logoUrl,
       logoDarkUrl: brand.logoDarkUrl,
@@ -140,11 +134,6 @@ export default async function SettingsPage({ searchParams }: PageProps) {
     lastName: profile.lastName ?? "",
     email: profile.email,
     phone: profile.phone ?? "",
-    themePreference: (profile.themePreference ?? "system") as
-      | "light"
-      | "dark"
-      | "system",
-    localePreference: (profile.localePreference ?? "it") as "it" | "en",
   }
 
   return (
@@ -152,7 +141,7 @@ export default async function SettingsPage({ searchParams }: PageProps) {
       <ResourceHeader
         breadcrumbs={[{ label: "Impostazioni" }]}
         title="Impostazioni"
-        description="Dati associazione, logo e colori, numerazione ricevute, account e amministratori."
+        description="Dati associazione, logo, numerazione ricevute, account e amministratori."
       />
       <ResourceContent>
         <SettingsShell

@@ -37,6 +37,7 @@ type EmailLogRow = {
   recipientName: string | null
   subject: string
   status: EmailStatus
+  failureReason: string | null
   sentAt: Date
 }
 
@@ -136,7 +137,14 @@ export function StageEmailTab({ stageId, stageTitle, logs }: Props) {
                     </TableCell>
                     <TableCell className="text-sm">{l.subject}</TableCell>
                     <TableCell>
-                      <StatusBadge status={l.status} />
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <StatusBadge status={l.status} />
+                        {l.failureReason ? (
+                          <span className="text-xs text-muted-foreground">
+                            {l.failureReason}
+                          </span>
+                        ) : null}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

@@ -9,6 +9,7 @@ import {
   StageAttendanceStatus,
 } from "@prisma/client"
 
+import { sendFailureReason } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { STAGE_INVITE_TEMPLATE_SLUG } from "@/lib/resend/template-usage"
 import { requireAdmin } from "@/lib/auth/require-admin"
@@ -682,7 +683,8 @@ export async function sendStageInvites(
     }))
 
     const response = await sendBatch(batchItems)
-    transportError = response.transportError
+    transportError =
+      response.transportError && `Email non inviate: ${sendFailureReason(response.transportError)}`
 
     const logPayload = sendable.map((item, idx) => {
       const outcome = response.results[idx]

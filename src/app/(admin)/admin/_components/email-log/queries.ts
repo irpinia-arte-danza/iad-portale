@@ -2,6 +2,7 @@ import "server-only"
 
 import { Prisma } from "@prisma/client"
 
+import { withFailureReason, type EmailFailureReason } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
 
@@ -10,6 +11,7 @@ const emailLogRowArgs = Prisma.validator<Prisma.EmailLogDefaultArgs>()({
     id: true,
     sentAt: true,
     status: true,
+    errorMessage: true,
     milestoneKey: true,
     subject: true,
     bodyHtml: true,
@@ -22,18 +24,22 @@ const emailLogRowArgs = Prisma.validator<Prisma.EmailLogDefaultArgs>()({
   },
 })
 
-export type EmailLogRow = Prisma.EmailLogGetPayload<typeof emailLogRowArgs>
+export type EmailLogRow = Omit<
+  Prisma.EmailLogGetPayload<typeof emailLogRowArgs>,
+  "errorMessage"
+> & { failureReason: EmailFailureReason | null }
 
 export async function getAthleteEmailLog(
   athleteId: string,
 ): Promise<EmailLogRow[]> {
   await requireAdmin()
 
-  return prisma.emailLog.findMany({
+  const logs = await prisma.emailLog.findMany({
     where: { athleteId },
     orderBy: { sentAt: "desc" },
     ...emailLogRowArgs,
   })
+  return logs.map(withFailureReason)
 }
 
 export async function getParentEmailLog(
@@ -41,9 +47,10 @@ export async function getParentEmailLog(
 ): Promise<EmailLogRow[]> {
   await requireAdmin()
 
-  return prisma.emailLog.findMany({
+  const logs = await prisma.emailLog.findMany({
     where: { parentId },
     orderBy: { sentAt: "desc" },
     ...emailLogRowArgs,
   })
+  return logs.map(withFailureReason)
 }

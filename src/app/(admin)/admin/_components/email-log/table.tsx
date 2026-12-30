@@ -156,12 +156,19 @@ export function EmailLogTable({ title, description, logs }: Props) {
                           </Tooltip>
                         </TableCell>
                         <TableCell>
-                          <Badge
-                            variant="outline"
-                            className={STATUS_CLASS[log.status]}
-                          >
-                            {EMAIL_STATUS_LABELS[log.status]}
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <Badge
+                              variant="outline"
+                              className={STATUS_CLASS[log.status]}
+                            >
+                              {EMAIL_STATUS_LABELS[log.status]}
+                            </Badge>
+                            {log.failureReason ? (
+                              <span className="text-xs text-muted-foreground">
+                                {log.failureReason}
+                              </span>
+                            ) : null}
+                          </div>
                         </TableCell>
                         <TableCell className="text-right">
                           <DropdownMenu>

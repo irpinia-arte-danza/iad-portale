@@ -11,6 +11,7 @@ import {
   ScheduleStatus,
 } from "@prisma/client"
 
+import { sendFailureReason } from "@/lib/email/failure-reason"
 import { logError } from "@/lib/logging/log-error"
 import { prisma } from "@/lib/prisma"
 import { REQUEST_SCOPE_CONTRIBUTION } from "@/lib/medical-certificates/request-trace"
@@ -624,7 +625,8 @@ export async function sendReminderBatch(
     }))
 
     const batchResponse = await sendBatch(batchItems)
-    transportError = batchResponse.transportError
+    transportError =
+      batchResponse.transportError && sendFailureReason(batchResponse.transportError)
 
     // Una riga di log per rata, anche quando l'email è una sola: così la
     // storia dei solleciti resta giusta su ogni scadenza. Le righe della
@@ -645,7 +647,7 @@ export async function sendReminderBatch(
           recipientName: group.recipientName,
           status: ok ? "SENT" : "FAILED",
           providerId: ok ? outcome.providerId : undefined,
-          error: ok ? undefined : outcome?.error ?? "Errore invio",
+          error: ok ? undefined : sendFailureReason(outcome?.error),
         })
 
         return {

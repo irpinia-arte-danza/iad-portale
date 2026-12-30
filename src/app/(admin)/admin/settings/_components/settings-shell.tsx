@@ -4,7 +4,6 @@ import { useCallback, useState } from "react"
 
 import type {
   AssociationValues,
-  BrandValues,
   ProfileValues,
   RicevuteValues,
 } from "@/lib/schemas/admin-settings"
@@ -38,7 +37,6 @@ interface SettingsShellProps {
   initialTab?: string
   initialAssociation: AssociationValues
   initialBrand: {
-    colors: BrandValues
     logos: {
       logoUrl: string | null
       logoDarkUrl: string | null
@@ -114,12 +112,7 @@ export function SettingsShell(props: SettingsShellProps) {
         {active === "accessi" ? <AccessTab key="accessi" {...props.access} /> : null}
 
         {active === "brand" ? (
-          <BrandTab
-            key="brand"
-            initialColors={props.initialBrand.colors}
-            initialLogos={props.initialBrand.logos}
-            onDirtyChange={onDirtyChange}
-          />
+          <BrandTab key="brand" initialLogos={props.initialBrand.logos} />
         ) : null}
 
         {active === "ricevute" ? (

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import { AuditAction, EmailStatus, EmailTrigger } from "@prisma/client"
 
+import { sendFailureReason } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { resolveCommunicationRecipient } from "@/lib/communications/recipient"
@@ -492,7 +493,7 @@ export async function sendCertRequests(
       text: p.text ?? undefined,
     }))
     const batch = await sendBatch(items)
-    transportError = batch.transportError
+    transportError = batch.transportError && sendFailureReason(batch.transportError)
 
     const logs = prepared.map((p, idx) => {
       const outcome = batch.results[idx]
@@ -502,7 +503,7 @@ export async function sendCertRequests(
         athleteName: p.athleteName,
         recipientEmail: p.recipient.email,
         status: ok ? "SENT" : "FAILED",
-        reason: ok ? undefined : (outcome?.error ?? "Errore invio"),
+        reason: ok ? undefined : sendFailureReason(outcome?.error),
       })
       return {
         prepared: p,

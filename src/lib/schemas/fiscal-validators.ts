@@ -157,11 +157,3 @@ export const organizationFiscalCodeSchema = z
         "Codice fiscale ASD: 11 cifre (persona giuridica) o 16 caratteri (persona fisica)",
     },
   )
-
-// ============================================================================
-// Hex color (#RRGGBB)
-// ============================================================================
-export const hexColorSchema = z
-  .string()
-  .trim()
-  .regex(/^#[0-9a-fA-F]{6}$/, { message: "Colore HEX: #RRGGBB" })

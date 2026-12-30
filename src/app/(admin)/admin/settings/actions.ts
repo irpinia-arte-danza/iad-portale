@@ -43,14 +43,12 @@ import {
   adminInviteSchema,
   cardManagerInviteSchema,
   associationSchema,
-  brandSchema,
   accountPasswordSchema,
   profileSchema,
   ricevuteSchema,
   type AdminInviteValues,
   type CardManagerInviteValues,
   type AssociationValues,
-  type BrandValues,
   type AccountPasswordValues,
   type ProfileValues,
   type RicevuteValues,
@@ -140,48 +138,6 @@ export async function updateAssociation(
 // ============================================================================
 // Brand
 // ============================================================================
-export async function updateBrand(
-  values: BrandValues,
-): Promise<ActionResult> {
-  const { userId } = await requireAdmin()
-
-  const parsed = brandSchema.safeParse(values)
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: parsed.error.issues[0]?.message ?? "Dati non validi",
-    }
-  }
-
-  try {
-    const before = await prisma.brandSettings.findUniqueOrThrow({
-      where: { id: 1 },
-    })
-
-    await prisma.brandSettings.update({
-      where: { id: 1 },
-      data: parsed.data,
-    })
-
-    await logSettingsChange({
-      userId,
-      action: "UPDATE_BRAND",
-      entityType: "BrandSettings",
-      entityId: "1",
-      changes: diffChanges(
-        before as unknown as Record<string, unknown>,
-        parsed.data as Record<string, unknown>,
-      ),
-    })
-
-    revalidatePath(SETTINGS_PATH)
-    return { ok: true }
-  } catch (error) {
-    logError("[settings] updateBrand failed", error)
-    return { ok: false, error: "I colori non sono stati salvati: riprova" }
-  }
-}
-
 const SLOT_COLUMN: Record<
   BrandLogoSlot,
   "logoUrl" | "logoDarkUrl" | "faviconUrl" | "logoSvgUrl"
@@ -441,8 +397,6 @@ export async function updateProfile(
         lastName: true,
         email: true,
         phone: true,
-        themePreference: true,
-        localePreference: true,
       },
     })
 

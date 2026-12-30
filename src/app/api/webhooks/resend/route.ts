@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { Webhook } from "svix"
 
+import { bounceLogMessage } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { EmailStatus, Prisma } from "@prisma/client"
 import { logError } from "@/lib/logging/log-error"
@@ -25,7 +26,7 @@ type ResendWebhookPayload = {
     from?: string
     to?: string[]
     subject?: string
-    bounce?: { type?: "hard" | "soft"; message?: string }
+    bounce?: { type?: string; subType?: string; message?: string }
   }
 }
 
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest) {
 
     case "email.bounced": {
       const bounceMsg = data.bounce
-        ? `${data.bounce.type ?? "unknown"}: ${data.bounce.message ?? "no detail"}`
+        ? bounceLogMessage(data.bounce)
         : emailLog.errorMessage
       update = {
         status: EmailStatus.BOUNCED,

@@ -40,7 +40,7 @@ const ALL_TABS: SettingsTab[] = [
   { key: "account", label: "Account", icon: UserRound },
   { key: "accessi", label: "Accessi", icon: History },
   { key: "associazione", label: "Associazione", icon: Building2 },
-  { key: "brand", label: "Logo e colori", icon: Palette },
+  { key: "brand", label: "Logo", icon: Palette },
   { key: "ricevute", label: "Ricevute", icon: FileText },
   { key: "reminder", label: "Promemoria", icon: BellRing },
   { key: "admin", label: "Admin", icon: ShieldCheck },
