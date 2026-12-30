@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useState, useTransition } from "react"
 import { FolderArchive, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -23,17 +23,17 @@ export interface AnnualExportYearOption {
 
 interface AnnualExportFormProps {
   years: AnnualExportYearOption[]
+  // Da gennaio a giugno è l'anno appena chiuso: vedi defaultExportYear
+  defaultYear: number | null
 }
 
-export function AnnualExportForm({ years }: AnnualExportFormProps) {
-  const defaultYear = useMemo(() => {
-    const current = years.find((y) => y.isCurrent)
-    if (current) return String(current.year)
-    const first = years.find((y) => y.hasData) ?? years[0]
-    return first ? String(first.year) : ""
-  }, [years])
-
-  const [selected, setSelected] = useState<string>(defaultYear)
+export function AnnualExportForm({
+  years,
+  defaultYear,
+}: AnnualExportFormProps) {
+  const [selected, setSelected] = useState<string>(
+    defaultYear === null ? "" : String(defaultYear),
+  )
   const [isPending, startTransition] = useTransition()
 
   const selectedEntry = years.find((y) => String(y.year) === selected)
@@ -128,14 +128,18 @@ export function AnnualExportForm({ years }: AnnualExportFormProps) {
           ) : (
             <FolderArchive className="h-4 w-4" />
           )}
-          Scarica ZIP
+          Scarica {selected}
         </Button>
       </div>
 
       {selectedEntry && !selectedEntry.hasData ? (
-        <p className="text-xs text-muted-foreground">
-          Nessun movimento registrato per l&apos;anno {selectedEntry.year}.
-          Lo ZIP conterrà comunque i tre file con soli totali a zero.
+        <p
+          role="status"
+          className="rounded-md border border-status-fix-border bg-status-fix-bg px-3 py-2 text-sm text-status-fix"
+        >
+          Il {selectedEntry.year} non ha movimenti: i tre file uscirebbero con
+          i totali a zero. Controlla l&apos;anno prima di mandarli al
+          commercialista.
         </p>
       ) : null}
 

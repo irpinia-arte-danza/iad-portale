@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 type Row = Record<string, unknown> & { id: string }
 const db = vi.hoisted(() => ({
   logs: [] as Row[],
-  schedules: [] as { id: string; status: string }[],
+  schedules: [] as { id: string; status: string; dueDate: Date }[],
   created: [] as Record<string, unknown>[],
 }))
 const sendEmail = vi.hoisted(() => vi.fn())
@@ -74,7 +74,7 @@ beforeEach(() => {
 describe("reinvio di un sollecito", () => {
   it("rata incassata: «già incassata», nessun invio e nessuna riga", async () => {
     db.logs = [log("l1", { paymentScheduleId: "s1" })]
-    db.schedules = [{ id: "s1", status: "PAID" }]
+    db.schedules = [{ id: "s1", status: "PAID", dueDate: new Date("2026-12-10") }]
     expect(await resendFromLog("l1")).toMatchObject({
       ok: false,
       error: expect.stringContaining("già incassata"),
@@ -85,14 +85,14 @@ describe("reinvio di un sollecito", () => {
 
   it("rata ancora dovuta: parte", async () => {
     db.logs = [log("l1", { paymentScheduleId: "s1" })]
-    db.schedules = [{ id: "s1", status: "DUE" }]
+    db.schedules = [{ id: "s1", status: "DUE", dueDate: new Date("2026-12-10") }]
     expect(await resendFromLog("l1")).toEqual({ ok: true })
     expect(sendEmail).toHaveBeenCalledTimes(1)
   })
 
   it("email con due rate: una email sola, una riga per rata", async () => {
     db.logs = [log("l1", { paymentScheduleId: "s1" }), log("l2", { paymentScheduleId: "s2" })]
-    db.schedules = [{ id: "s1", status: "DUE" }, { id: "s2", status: "DUE" }]
+    db.schedules = [{ id: "s1", status: "DUE", dueDate: new Date("2026-12-10") }, { id: "s2", status: "DUE", dueDate: new Date("2026-12-10") }]
     expect(await resendFromLog("l1")).toEqual({ ok: true })
     expect(sendEmail).toHaveBeenCalledTimes(1)
     expect(db.created.map((l) => l.paymentScheduleId)).toEqual(["s1", "s2"])
@@ -100,7 +100,7 @@ describe("reinvio di un sollecito", () => {
 
   it("email con due rate, l'altra incassata: non parte", async () => {
     db.logs = [log("l1", { paymentScheduleId: "s1" }), log("l2", { paymentScheduleId: "s2" })]
-    db.schedules = [{ id: "s1", status: "DUE" }, { id: "s2", status: "PAID" }]
+    db.schedules = [{ id: "s1", status: "DUE", dueDate: new Date("2026-12-10") }, { id: "s2", status: "PAID", dueDate: new Date("2026-12-10") }]
     expect((await resendFromLog("l1")).ok).toBe(false)
     expect(sendEmail).not.toHaveBeenCalled()
   })

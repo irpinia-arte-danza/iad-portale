@@ -1,13 +1,15 @@
+import Link from "next/link"
+
 import { YearNotice } from "@/components/year-notice"
 import { YearSelector } from "@/components/year-selector"
 import { bilancioPresetRange } from "@/lib/bilancio/periods"
-import { prisma } from "@/lib/prisma"
-import { fiscalYearOfRange } from "@/lib/years/year-context"
+import { calendarYearRange, fiscalYearOfRange } from "@/lib/years/year-context"
 import { todayDateOnly } from "@/lib/utils/date-only"
 
 import { ResourceContent } from "../../_components/resource-content"
 import { ResourceHeader } from "../../_components/resource-header"
 
+import { getAvailableYears } from "../annuale/queries"
 import { getBilancio } from "./queries"
 import { BilancioEntrateSection } from "./_components/bilancio-entrate-section"
 import { BilancioFilters } from "./_components/bilancio-filters"
@@ -61,10 +63,7 @@ export default async function BilancioPage({ searchParams }: PageProps) {
 
   const [result, fiscalYears] = await Promise.all([
     getBilancio({ from, to }),
-    prisma.fiscalYear.findMany({
-      select: { year: true },
-      orderBy: { year: "desc" },
-    }),
+    getAvailableYears(),
   ])
 
   // L'anno fiscale del periodo scelto: il Bilancio ragiona per periodo, e
@@ -79,6 +78,17 @@ export default async function BilancioPage({ searchParams }: PageProps) {
       ...(selectedFiscalYear !== null ? [selectedFiscalYear] : []),
     ]),
   ].sort((a, b) => b - a)
+
+  // A gennaio l'anno nuovo è vuoto, e una pagina di zeri sembra un guasto: si
+  // resta sull'anno corrente ma si dice perché, col precedente a un tocco
+  const wholeCurrentYear =
+    fromIso === fiscalYear.from && toIso === fiscalYear.to
+  const previousYear = currentFiscalYear - 1
+  const showPreviousYear =
+    wholeCurrentYear &&
+    result.totals.countEntrate + result.totals.countUscite === 0 &&
+    fiscalYears.some((f) => f.year === previousYear && f.hasData)
+  const previousRange = calendarYearRange(previousYear)
 
   return (
     <>
@@ -117,6 +127,18 @@ export default async function BilancioPage({ searchParams }: PageProps) {
             to={toIso}
             todayIso={todayIso}
           />
+          {showPreviousYear ? (
+            <p className="flex flex-wrap items-center gap-x-2 rounded-md border bg-muted/40 px-3 text-sm">
+              <span>Il {currentFiscalYear} non ha ancora movimenti</span>
+              <span aria-hidden>·</span>
+              <Link
+                href={`/admin/reports/bilancio?from=${previousRange.from}&to=${previousRange.to}`}
+                className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+              >
+                Vedi il {previousYear}
+              </Link>
+            </p>
+          ) : null}
           <BilancioSummary totals={result.totals} />
           <BilancioTrendChart data={result.monthly} />
           <div className="grid gap-6 xl:grid-cols-2">

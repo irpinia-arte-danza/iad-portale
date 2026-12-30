@@ -5,6 +5,9 @@ import {
   AnnualExportForm,
   type AnnualExportYearOption,
 } from "./_components/annual-export-form"
+import { todayDateOnly } from "@/lib/utils/date-only"
+import { defaultExportYear } from "@/lib/years/year-context"
+
 import { getAvailableYears } from "./queries"
 
 export default async function AnnualExportPage() {
@@ -26,7 +29,13 @@ export default async function AnnualExportPage() {
       />
       <ResourceContent>
         <div className="flex flex-col gap-6">
-          <AnnualExportForm years={options} />
+          <AnnualExportForm
+            years={options}
+            defaultYear={defaultExportYear(
+              options.map((o) => o.year),
+              todayDateOnly().toISOString().slice(0, 10),
+            )}
+          />
         </div>
       </ResourceContent>
     </>

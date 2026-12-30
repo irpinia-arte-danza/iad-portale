@@ -62,6 +62,8 @@ function contributiRow(status: ScheduleStatus, displayStatus = status as string)
 function scadenzeRow(status: ScheduleStatus) {
   return renderToStaticMarkup(
     <ScadenzaRow
+      remindable
+      keepReminderSpace
       scadenza={{
         id: "s1",
         dueDate,

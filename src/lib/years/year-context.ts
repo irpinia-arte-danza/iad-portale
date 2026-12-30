@@ -58,3 +58,19 @@ export function fiscalYearOfRange(range: IsoRange): number | null {
   if (!Number.isInteger(fromYear) || fromYear !== toYear) return null
   return fromYear
 }
+
+/**
+ * L'anno che l'export per il commercialista propone: da gennaio a giugno
+ * quello appena chiuso, perché è quello che si consegna; poi l'anno in corso.
+ * Se manca fra quelli disponibili, il più recente non futuro.
+ */
+export function defaultExportYear(
+  years: number[],
+  todayIso: string,
+): number | null {
+  const [year, month] = todayIso.split("-").map(Number)
+  const wanted = month <= 6 ? year - 1 : year
+  if (years.includes(wanted)) return wanted
+  const past = years.filter((y) => y <= year)
+  return past.length > 0 ? Math.max(...past) : (years[0] ?? null)
+}

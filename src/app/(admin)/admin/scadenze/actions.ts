@@ -26,6 +26,13 @@ import { academicYearSlashLabel } from "@/lib/fees/association-fee"
 import { renderTemplate } from "@/lib/resend/render-template"
 import { sendBatch, type BatchItem } from "@/lib/resend/send-batch"
 import { groupByPayer } from "@/lib/scadenze/payer-grouping"
+import {
+  formatList,
+  leftOutLabel,
+  resolveReminderTarget,
+  type LeftOutReason,
+  type PlanPerson,
+} from "@/lib/scadenze/reminder-plan"
 import { reminderWhatsappText } from "@/lib/scadenze/reminder-text"
 import { reminderBlocker } from "@/lib/scadenze/still-due"
 import { FEE_TYPE_LABELS } from "@/lib/schemas/payment"
@@ -88,23 +95,17 @@ const SCHEDULE_INCLUDE = {
 } satisfies Prisma.PaymentScheduleInclude
 
 // Variabile {mese} dei template ("la quota di {mese} per {allieva_nome}"):
-// il mese della scadenza per le mensili, "associativa 2026/2027" per la quota
-// associativa, così il testo resta corretto senza toccare i template.
+// il mese della scadenza per le mensili, "iscrizione 2026/2027" per il
+// contributo annuale, così si legge «il contributo di iscrizione 2026/2027».
 function reminderPeriod(schedule: {
   feeType: string
   dueDate: Date
   academicYear: { label: string }
 }): string {
   if (schedule.feeType === "ASSOCIATION") {
-    return `associativa ${academicYearSlashLabel(schedule.academicYear.label)}`
+    return `iscrizione ${academicYearSlashLabel(schedule.academicYear.label)}`
   }
   return formatMeseIt(schedule.dueDate)
-}
-
-// "ottobre e novembre" · "ottobre, novembre e dicembre"
-function formatList(values: string[]): string {
-  if (values.length <= 1) return values[0] ?? ""
-  return `${values.slice(0, -1).join(", ")} e ${values[values.length - 1]}`
 }
 
 export async function getScadenzeCSVData(
@@ -267,7 +268,7 @@ export async function previewReminder(
     return { ok: false, error: "Scadenza non trovata" }
   }
   // La pagina può essere vecchia: lo stato vale quello di adesso
-  const blocker = reminderBlocker(schedule.status)
+  const blocker = reminderBlocker(schedule)
   if (blocker) return { ok: false, error: blocker }
 
   const athlete = schedule.courseEnrollment?.athlete ?? schedule.athlete
@@ -346,7 +347,7 @@ export async function recordWhatsappReminder(
     include: SCHEDULE_INCLUDE,
   })
   if (!schedule) return { ok: false, error: "Scadenza non trovata" }
-  const blocker = reminderBlocker(schedule.status)
+  const blocker = reminderBlocker(schedule)
   if (blocker) return { ok: false, error: blocker }
 
   const athlete = schedule.courseEnrollment?.athlete ?? schedule.athlete
@@ -389,8 +390,123 @@ export type SendReminderResult = {
 
 export type SendReminderBatchResponse = {
   results: SendReminderResult[]
+  // Per rata: una famiglia con due mesi conta due
   summary: { sent: number; failed: number; skipped: number }
+  // Per email, cioè per famiglia: è il numero che stava sul tasto
+  emails: { sent: number; failed: number }
+  // I nomi delle famiglie a cui l'email non è partita per un errore
+  failedNames: string | null
+  // Chi è rimasto fuori e perché, con i nomi
+  leftOut: string | null
   transportError?: string
+}
+
+type ReminderSchedule = Prisma.PaymentScheduleGetPayload<{
+  include: typeof SCHEDULE_INCLUDE
+}>
+
+// Senza filtro sullo stato: le rate incassate nel frattempo restano fuori
+// dicendo perché, invece di sparire dal riepilogo
+async function findReminderSchedules(
+  scheduleIds: string[],
+): Promise<ReminderSchedule[]> {
+  return prisma.paymentSchedule.findMany({
+    where: withActiveCourseOrAssociationScheduleFilter({
+      id: { in: scheduleIds },
+    }),
+    orderBy: { dueDate: "asc" },
+    include: SCHEDULE_INCLUDE,
+  })
+}
+
+type ResolvedReminder = {
+  scheduleId: string
+  athleteId: string
+  athleteName: string
+  parentId: string | null
+  recipientEmail: string
+  recipientName: string
+  periodo: string
+  amountCents: number
+  dueDate: Date
+  courseName: string
+  feeTypeLabel: string
+}
+
+// Usata sia per dire quante email partiranno sia per mandarle: i due numeri
+// non possono divergere
+function splitReminders(schedules: ReminderSchedule[]) {
+  const sendable: ResolvedReminder[] = []
+  const leftOut: {
+    scheduleId: string
+    athlete: PlanPerson
+    reason: LeftOutReason
+    message: string
+  }[] = []
+  const everyone: PlanPerson[] = []
+
+  for (const s of schedules) {
+    const athlete = s.courseEnrollment?.athlete ?? s.athlete
+    if (!athlete) continue // stage, saggio, costumi: fuori dai solleciti
+    everyone.push(athlete)
+
+    const target = resolveReminderTarget(s, athlete)
+    if (!target.ok) {
+      leftOut.push({
+        scheduleId: s.id,
+        athlete,
+        reason: target.reason,
+        message: target.message,
+      })
+      continue
+    }
+
+    sendable.push({
+      scheduleId: s.id,
+      athleteId: athlete.id,
+      athleteName: `${athlete.firstName} ${athlete.lastName}`,
+      parentId: target.recipient.parentId,
+      recipientEmail: target.recipient.email,
+      recipientName: target.recipient.name,
+      periodo: reminderPeriod(s),
+      amountCents: s.amountCents,
+      dueDate: s.dueDate,
+      courseName: s.courseEnrollment?.course.name ?? "",
+      feeTypeLabel: FEE_TYPE_LABELS[s.feeType] ?? "",
+    })
+  }
+
+  return { sendable, leftOut, leftOutText: leftOutLabel(leftOut, everyone) }
+}
+
+export type ReminderPlan = {
+  // Una per famiglia: quante ne partono davvero
+  emails: number
+  leftOut: string | null
+  // La rata da mostrare in anteprima: la prima che parte
+  previewScheduleId: string | null
+}
+
+/** Prima di un sollecito di gruppo: quante email partono, e chi resta fuori */
+export async function planReminderBatch(
+  scheduleIds: string[],
+): Promise<{ ok: true; plan: ReminderPlan } | { ok: false; error: string }> {
+  await requireAdmin()
+
+  const ids = uuidSchema.array().safeParse(scheduleIds)
+  if (!ids.success) return { ok: false, error: "Scadenze non valide" }
+
+  const { sendable, leftOutText } = splitReminders(
+    await findReminderSchedules(ids.data),
+  )
+  return {
+    ok: true,
+    plan: {
+      emails: groupByPayer(sendable).length,
+      leftOut: leftOutText,
+      previewScheduleId: sendable[0]?.scheduleId ?? null,
+    },
+  }
 }
 
 export async function sendReminderBatch(
@@ -403,38 +519,17 @@ export async function sendReminderBatch(
     return {
       results: [],
       summary: { sent: 0, failed: 0, skipped: 0 },
+      emails: { sent: 0, failed: 0 },
+      failedNames: null,
+      leftOut: null,
     }
   }
-
-  // Senza filtro sullo stato: le rate incassate nel frattempo si saltano qui
-  // sotto dicendo perché, invece di sparire dal riepilogo
-  const schedules = await prisma.paymentSchedule.findMany({
-    where: withActiveCourseOrAssociationScheduleFilter({
-      id: { in: scheduleIds },
-    }),
-    orderBy: { dueDate: "asc" },
-    include: SCHEDULE_INCLUDE,
-  })
 
   // Un messaggio per famiglia: le rate si raggruppano per destinatario, e
   // l'email elenca i mesi. Prima partiva un'email per rata, e una famiglia
   // con due figlie e due mesi ne riceveva quattro in mezzo secondo.
-  type Resolved = {
-    scheduleId: string
-    athleteId: string
-    athleteName: string
-    parentId: string | null
-    recipientEmail: string
-    recipientName: string
-    periodo: string
-    amountCents: number
-    dueDate: Date
-    courseName: string
-    feeTypeLabel: string
-  }
-
   type SendableGroup = {
-    items: Resolved[]
+    items: ResolvedReminder[]
     recipientEmail: string
     recipientName: string
     parentId: string | null
@@ -443,55 +538,21 @@ export async function sendReminderBatch(
     text: string | null
   }
 
-  const results: SendReminderResult[] = []
-  const resolvedItems: Resolved[] = []
+  const {
+    sendable: resolvedItems,
+    leftOut,
+    leftOutText,
+  } = splitReminders(await findReminderSchedules(scheduleIds))
 
-  for (const s of schedules) {
-    const athlete = s.courseEnrollment?.athlete ?? s.athlete
-    if (!athlete) continue // stage, saggio, costumi: fuori dai solleciti
-
-    const blocker = reminderBlocker(s.status)
-    if (blocker) {
-      results.push({
-        scheduleId: s.id,
-        recipientEmail: "",
-        recipientName: `${athlete.firstName} ${athlete.lastName}`,
-        status: "SKIPPED",
-        error: blocker,
-      })
-      continue
-    }
-
-    // Il genitore collegato, oppure l'allieva stessa se non ne ha. I solleciti
-    // di pagamento non guardano l'interruttore delle comunicazioni: resta
-    // com'era.
-    const resolved = resolveCommunicationRecipient(athlete)
-
-    if (!resolved.ok) {
-      results.push({
-        scheduleId: s.id,
-        recipientEmail: "",
-        recipientName: `${athlete.firstName} ${athlete.lastName}`,
-        status: "SKIPPED",
-        error: resolved.message,
-      })
-      continue
-    }
-
-    resolvedItems.push({
-      scheduleId: s.id,
-      athleteId: athlete.id,
-      athleteName: `${athlete.firstName} ${athlete.lastName}`,
-      parentId: resolved.recipient.parentId,
-      recipientEmail: resolved.recipient.email,
-      recipientName: resolved.recipient.name,
-      periodo: reminderPeriod(s),
-      amountCents: s.amountCents,
-      dueDate: s.dueDate,
-      courseName: s.courseEnrollment?.course.name ?? "",
-      feeTypeLabel: FEE_TYPE_LABELS[s.feeType] ?? "",
-    })
-  }
+  const results: SendReminderResult[] = leftOut.map((entry) => ({
+    scheduleId: entry.scheduleId,
+    recipientEmail: "",
+    recipientName: `${entry.athlete.firstName} ${entry.athlete.lastName}`,
+    status: "SKIPPED",
+    error: entry.message,
+  }))
+  const emails = { sent: 0, failed: 0 }
+  const failedFamilies: string[] = []
 
   const sendable: SendableGroup[] = []
 
@@ -536,6 +597,8 @@ export async function sendReminderBatch(
         text: rendered.bodyText,
       })
     } catch (err) {
+      emails.failed += 1
+      failedFamilies.push(first.recipientName)
       for (const item of items) {
         results.push({
           scheduleId: item.scheduleId,
@@ -567,6 +630,11 @@ export async function sendReminderBatch(
     const logPayload = sendable.flatMap((group, idx) => {
       const outcome = batchResponse.results[idx]
       const ok = outcome?.success === true
+      if (ok) emails.sent += 1
+      else {
+        emails.failed += 1
+        failedFamilies.push(group.recipientName)
+      }
 
       return group.items.map((item) => {
         results.push({
@@ -616,5 +684,12 @@ export async function sendReminderBatch(
   revalidatePath("/admin/scadenze")
   revalidatePath("/admin/dashboard")
 
-  return { results, summary, transportError }
+  return {
+    results,
+    summary,
+    emails,
+    failedNames: failedFamilies.length > 0 ? formatList(failedFamilies) : null,
+    leftOut: leftOutText,
+    transportError,
+  }
 }

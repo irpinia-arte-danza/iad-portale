@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 // Solleciti dei contributi: lo stato della rata si rilegge prima di aprire
 // WhatsApp o mandare l'email, e i recapiti di una minorenne non si usano mai.
@@ -19,7 +19,11 @@ vi.mock("@/lib/queries/active-schedule-filter", () => ({
   withActiveCourseOrAssociationScheduleFilter: (where: unknown) => where,
 }))
 vi.mock("@/lib/resend/render-template", () => ({
-  renderTemplate: async () => ({ subject: "S", bodyHtml: "<p>T</p>", bodyText: "T" }),
+  renderTemplate: async (_slug: string, vars: { mese: string }) => ({
+    subject: "S",
+    bodyHtml: "<p>T</p>",
+    bodyText: `il contributo di ${vars.mese}`,
+  }),
 }))
 vi.mock("@/lib/resend/send-batch", () => ({ sendBatch }))
 vi.mock("@/lib/prisma", () => ({
@@ -38,8 +42,12 @@ vi.mock("@/lib/prisma", () => ({
   },
 }))
 
-const { previewReminder, recordWhatsappReminder, sendReminderBatch } =
-  await import("./actions")
+const {
+  planReminderBatch,
+  previewReminder,
+  recordWhatsappReminder,
+  sendReminderBatch,
+} = await import("./actions")
 
 const ID = "00000000-0000-4000-8000-000000000001"
 const ID2 = "00000000-0000-4000-8000-000000000002"
@@ -85,6 +93,13 @@ function schedule(
     },
   }
 }
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-03T09:00:00Z") })
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 
 beforeEach(() => {
   db.schedules = []
@@ -145,5 +160,76 @@ describe("sollecito di gruppo", () => {
     expect(response.results.find((r) => r.scheduleId === ID)?.error).toContain("già incassata")
     expect(sendBatch.mock.calls[0][0]).toHaveLength(1)
     expect(db.logs.map((l) => l.paymentScheduleId)).toEqual([ID2])
+  })
+})
+
+describe("3 gennaio 2027: la rata del 10 non si sollecita", () => {
+  it("né anteprima, né WhatsApp, né email", async () => {
+    db.schedules = [{ ...schedule(ID, "DUE"), dueDate: new Date("2027-01-10") }]
+    const error = expect.stringContaining("non ancora scaduta")
+    expect(await previewReminder(ID, "t")).toMatchObject({ ok: false, error })
+    expect(await recordWhatsappReminder(ID)).toMatchObject({ ok: false, error })
+    expect((await sendReminderBatch([ID], "t")).results[0]).toMatchObject({
+      status: "SKIPPED",
+      error,
+    })
+    expect(sendBatch).not.toHaveBeenCalled()
+    expect(db.audits).toHaveLength(0)
+  })
+})
+
+describe("chi resta fuori dal gruppo", () => {
+  function family(id: string, lastName: string, email: string | null) {
+    const s = schedule(id, "DUE")
+    const athlete = s.courseEnrollment.athlete
+    athlete.lastName = lastName
+    Object.assign(athlete.parentRelations[0].parent, { email })
+    return s
+  }
+
+  it("una famiglia senza email: un'email in meno, e la nomina prima e dopo", async () => {
+    db.schedules = [family(ID, "Zoina", null), family(ID2, "Bianchi", "b@example.com")]
+    const leftOut = "Zoina senza email: usa WhatsApp"
+    expect(await planReminderBatch([ID, ID2])).toEqual({
+      ok: true,
+      plan: { emails: 1, leftOut, previewScheduleId: ID2 },
+    })
+    expect(await sendReminderBatch([ID, ID2], "t")).toMatchObject({
+      emails: { sent: 1, failed: 0 },
+      failedNames: null,
+      leftOut,
+    })
+  })
+
+  it("minorenne senza genitore; nessuna email possibile", async () => {
+    db.schedules = [schedule(ID, "DUE", "nessun genitore")]
+    expect(await planReminderBatch([ID])).toEqual({
+      ok: true,
+      plan: { emails: 0, leftOut: "Prova senza genitore", previewScheduleId: null },
+    })
+  })
+
+  it("invio non riuscito: il nome della famiglia", async () => {
+    db.schedules = [schedule(ID, "DUE"), schedule(ID2, "PAID")]
+    sendBatch.mockResolvedValueOnce({ results: [{ success: false, error: "no" }] })
+    expect(await sendReminderBatch([ID, ID2], "t")).toMatchObject({
+      emails: { sent: 0, failed: 1 },
+      failedNames: "Anna Prova",
+      leftOut: "Prova Lia: rata già incassata",
+    })
+  })
+})
+
+describe("contributo di iscrizione", () => {
+  const TEXT = "il contributo di iscrizione 2026/2027"
+
+  it("si legge bene in email, WhatsApp e gruppo", async () => {
+    const iscrizione = { ...schedule(ID, "DUE"), feeType: "ASSOCIATION" }
+    db.schedules = [iscrizione, schedule(ID2, "DUE")]
+    expect(await previewReminder(ID, "t")).toMatchObject({
+      preview: { bodyText: TEXT, whatsappText: TEXT },
+    })
+    await sendReminderBatch([ID, ID2], "t")
+    expect(sendBatch.mock.calls[0][0][0].text).toBe(TEXT)
   })
 })
