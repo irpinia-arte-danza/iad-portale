@@ -4,10 +4,13 @@ import * as React from "react"
 import Link from "next/link"
 import {
   BookOpen,
+  CircleCheck,
+  ClipboardList,
   IdCard,
   Mail,
   ShieldCheck,
   Stethoscope,
+  UserPen,
   UserPlus,
 } from "lucide-react"
 
@@ -21,6 +24,7 @@ import {
 } from "@/components/ui/card"
 import { athleteTabHref } from "@/lib/athletes/athlete-tabs"
 import type { SetupStep, SetupStepId } from "@/lib/athletes/setup-checklist"
+import type { ConsentSigner } from "@/lib/schemas/consent"
 import type { PaidMonth } from "@/lib/fees/already-paid-months"
 import { statusTone, TONE_SURFACE, TONE_TEXT } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
@@ -36,16 +40,19 @@ import {
   type EnrollmentAcademicYear,
 } from "../../_components/enroll-course-dialog"
 import { GuardianPickerDialog } from "../../_components/guardian-picker-dialog"
+import { ConsentFormDialog } from "./consent-form-dialog"
 import { MedicalCertFormDialog } from "./medical-cert-form-dialog"
 
-// Ancore nella scheda Documenti: la tessera arriva dall'ente, non si crea da
-// qui, quindi il passo porta a guardarla e non a un form; il consenso si
-// registra dalla sua sezione, che sa chi può aver firmato
+// Ancora nella scheda Documenti: la tessera arriva dall'ente, non si crea da
+// qui, quindi il passo porta alla sua sezione e non a un form
 export const CARD_SECTION_ID = "tessera"
-export const CONSENTS_SECTION_ID = "consensi"
 
 type Props = {
   steps: SetupStep[]
+  // Senza passi si può dire «Scheda completa»
+  canBeComplete: boolean
+  // Chi può aver firmato il consenso privacy
+  signers: ConsentSigner[]
   // Nella colonna della panoramica il blocco sta stretto: una riga sola per
   // passo, con la conseguenza in poche parole
   compact?: boolean
@@ -64,6 +71,8 @@ type Props = {
 const ICONS: Record<SetupStepId, React.ComponentType<{ className?: string }>> = {
   guardian: UserPlus,
   email: Mail,
+  details: ClipboardList,
+  parentDetails: UserPen,
   course: BookOpen,
   certificate: Stethoscope,
   card: IdCard,
@@ -73,9 +82,11 @@ const ICONS: Record<SetupStepId, React.ComponentType<{ className?: string }>> = 
 const ACTION_LABELS: Record<SetupStepId, string> = {
   guardian: "Collega",
   email: "Aggiungi",
+  details: "Completa",
+  parentDetails: "Completa",
   course: "Iscrivi",
   certificate: "Carica",
-  card: "Vedi tessera",
+  card: "Vai alla tessera",
   privacy: "Registra",
 }
 
@@ -84,13 +95,15 @@ const ACTION_LABELS: Record<SetupStepId, string> = {
 // apre il dialog che esiste già. Nessun percorso nuovo da imparare.
 //
 // Un passo completato sparisce al refresh della pagina (ogni azione fa
-// revalidatePath della scheda). Se non resta niente, il blocco non si mostra.
+// revalidatePath della scheda). Se non resta niente: «Scheda completa».
 // ─────────────────────────────────────────────────────────────────────────
 // Il certificato per primo: è l'unico passo che impedisce di fare lezione
 const STEP_ORDER: SetupStepId[] = [
   "certificate",
   "guardian",
   "email",
+  "details",
+  "parentDetails",
   "course",
   "privacy",
   "card",
@@ -98,6 +111,8 @@ const STEP_ORDER: SetupStepId[] = [
 
 export function SetupChecklistCard({
   steps,
+  canBeComplete,
+  signers,
   compact = false,
   athlete,
   linkedParents,
@@ -105,7 +120,19 @@ export function SetupChecklistCard({
 }: Props) {
   const [open, setOpen] = React.useState<SetupStepId | null>(null)
 
-  if (steps.length === 0) return null
+  if (steps.length === 0) {
+    return canBeComplete ? (
+      <Card>
+        <CardContent className="flex items-center gap-2 text-sm font-medium">
+          <CircleCheck
+            className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+            aria-hidden="true"
+          />
+          Scheda completa
+        </CardContent>
+      </Card>
+    ) : null
+  }
 
   const ordered = [...steps].sort(
     (a, b) => STEP_ORDER.indexOf(a.id) - STEP_ORDER.indexOf(b.id),
@@ -146,20 +173,21 @@ export function SetupChecklistCard({
         />
       )
     }
-    // Tessera e consenso stanno nella scheda Documenti: il link apre quella
-    // scheda (il valore vive nell'URL) e scende alla sezione
-    if (step.id === "card" || step.id === "privacy") {
-      const anchor =
-        step.id === "card" ? CARD_SECTION_ID : CONSENTS_SECTION_ID
+    // La tessera sta nella scheda Documenti: il link apre quella scheda (il
+    // valore vive nell'URL) e scende alla sezione. I dati del genitore si
+    // scrivono nella sua, che si apre già in modifica
+    if (step.id === "card" || step.id === "parentDetails") {
+      const href =
+        step.id === "card"
+          ? `${athleteTabHref(athlete.id, "documenti")}#${CARD_SECTION_ID}`
+          : `/admin/parents/${step.parentId}?modifica=1`
       return (
         <Button asChild size="sm" variant="outline" className="min-h-11 shrink-0">
-          <Link href={`${athleteTabHref(athlete.id, "documenti")}#${anchor}`}>
-            {label}
-          </Link>
+          <Link href={href}>{label}</Link>
         </Button>
       )
     }
-    // Email e certificato: dialog controllati, lo stato sta qui
+    // Gli altri: dialog controllati, lo stato sta qui
     return (
       <Button
         size="sm"
@@ -228,10 +256,23 @@ export function SetupChecklistCard({
       </Card>
 
       <AthleteEditDialog
-        open={open === "email"}
-        onOpenChange={(next) => setOpen(next ? "email" : null)}
+        open={open === "email" || open === "details"}
+        onOpenChange={(next) => {
+          if (!next) setOpen(null)
+        }}
+        anagraficaOpen={open === "details"}
         athlete={athlete}
         linkedParents={linkedParents}
+      />
+
+      <ConsentFormDialog
+        open={open === "privacy"}
+        onOpenChange={(next) => {
+          if (!next) setOpen(null)
+        }}
+        athleteId={athlete.id}
+        kind="GDPR"
+        signers={signers}
       />
 
       <MedicalCertFormDialog

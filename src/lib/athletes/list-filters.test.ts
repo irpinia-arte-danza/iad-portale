@@ -35,6 +35,16 @@ function athlete(over: Partial<ChecklistAthlete> = {}): ChecklistAthlete {
     dateOfBirth: new Date("1990-05-10T00:00:00.000Z"),
     email: "adulta@example.com",
     linkedParents: 1,
+    parents: [],
+    details: {
+      fiscalCode: "BTABRC13L50A509X",
+      placeOfBirth: "Avellino",
+      provinceOfBirth: "AV",
+      residenceStreet: "Via Roma",
+      residenceCity: "Montella",
+      residenceProvince: "AV",
+      residenceCap: "83048",
+    },
     enrollments: [
       { academicYearId: YEAR.id, withdrawalDate: null, deletedAt: null },
     ],

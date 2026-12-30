@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 
+import { ScrollTarget } from "@/components/scroll-target"
 import { athleteStatusStrip } from "@/lib/athletes/athlete-status"
 import { parseAthleteTab, type AthleteTabId } from "@/lib/athletes/athlete-tabs"
 import { athleteSetupChecklist } from "@/lib/athletes/setup-checklist"
@@ -9,6 +10,7 @@ import { paidMonths } from "@/lib/fees/already-paid-months"
 import { getCertRequestSummaries } from "@/lib/medical-certificates/request-status"
 import { prisma } from "@/lib/prisma"
 import { loadReminderSummaries } from "@/lib/scadenze/reminder-traces"
+import { consentSigners } from "@/lib/schemas/consent"
 import { DAY_OF_WEEK_LABELS } from "@/lib/schemas/course-schedule"
 import { computeAge } from "@/lib/utils/date-helpers"
 import { formatDateShort } from "@/lib/utils/format"
@@ -45,7 +47,6 @@ import { EndasCardSection } from "./endas-card-section"
 import { MedicalCertSection } from "./medical-cert-section"
 import {
   CARD_SECTION_ID,
-  CONSENTS_SECTION_ID,
   SetupChecklistCard,
 } from "./setup-checklist-card"
 
@@ -136,6 +137,8 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
       dateOfBirth: athlete.dateOfBirth,
       email: athlete.email,
       linkedParents: athlete.parentRelations.length,
+      parents: athlete.parentRelations,
+      details: athlete,
       enrollments: athlete.enrollments.map((e) => ({
         academicYearId: e.academicYearId,
         withdrawalDate: e.withdrawalDate,
@@ -220,6 +223,12 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
   const checklistCard = (
     <SetupChecklistCard
       steps={setupSteps}
+      // Chi si è ritirata non ha passi, e senza anno corrente corso e tessera
+      // non si controllano: in quei casi «completa» non si può dire
+      canBeComplete={
+        athlete.status !== "WITHDRAWN" && currentAcademicYear !== null
+      }
+      signers={consentSigners(athlete, isAdult)}
       compact
       athlete={athlete}
       linkedParents={athlete.parentRelations.length}
@@ -359,7 +368,7 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
                     certificates={athlete.medicalCertificates}
                     lastRequest={certRequests[resolvedParams.id]}
                   />
-                  <div id={CARD_SECTION_ID} className="scroll-mt-20">
+                  <ScrollTarget id={CARD_SECTION_ID}>
                     <EndasCardSection
                       athleteId={athlete.id}
                       entity="ENDAS"
@@ -367,20 +376,12 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
                         (c) => c.entity === "ENDAS",
                       )}
                     />
-                  </div>
-                  <div id={CONSENTS_SECTION_ID} className="scroll-mt-20">
-                    <ConsentsSection
-                      athleteId={athlete.id}
-                      athleteFirstName={athlete.firstName}
-                      isAdult={isAdult}
-                      consents={athlete.consents}
-                      parents={athlete.parentRelations.map((r) => ({
-                        id: r.parent.id,
-                        firstName: r.parent.firstName,
-                        lastName: r.parent.lastName,
-                      }))}
-                    />
-                  </div>
+                  </ScrollTarget>
+                  <ConsentsSection
+                    athleteId={athlete.id}
+                    consents={athlete.consents}
+                    signers={consentSigners(athlete, isAdult)}
+                  />
                 </div>
               ),
               anagrafica: (

@@ -35,8 +35,8 @@ import {
   CONSENT_KIND_LABELS,
   CONSENT_KINDS,
   isConsentKind,
-  SIGNED_BY_ATHLETE,
   type ConsentKind,
+  type ConsentSigner,
 } from "@/lib/schemas/consent"
 import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import { formatDateShort } from "@/lib/utils/format"
@@ -52,7 +52,7 @@ import {
   ConsentAttachDialog,
   type AttachableConsent,
 } from "./consent-attach-dialog"
-import { ConsentFormDialog, type ConsentSigner } from "./consent-form-dialog"
+import { ConsentFormDialog } from "./consent-form-dialog"
 
 export type ConsentItem = {
   id: string
@@ -69,10 +69,8 @@ export type ConsentItem = {
 
 type Props = {
   athleteId: string
-  athleteFirstName: string
-  isAdult: boolean
   consents: ConsentItem[]
-  parents: { id: string; firstName: string; lastName: string }[]
+  signers: ConsentSigner[]
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -84,10 +82,8 @@ type Props = {
 // ─────────────────────────────────────────────────────────────────────────
 export function ConsentsSection({
   athleteId,
-  athleteFirstName,
-  isAdult,
   consents,
-  parents,
+  signers,
 }: Props) {
   const [formKind, setFormKind] = React.useState<ConsentKind | null>(null)
   const [deletingId, setDeletingId] = React.useState<string | null>(null)
@@ -115,16 +111,6 @@ export function ConsentsSection({
       ? [{ id: current.id, label: CONSENT_KIND_LABELS[kind] }]
       : []
   })
-
-  const signers: ConsentSigner[] = [
-    ...parents.map((p) => ({
-      value: p.id,
-      label: `${p.firstName} ${p.lastName} (genitore)`,
-    })),
-    ...(isAdult
-      ? [{ value: SIGNED_BY_ATHLETE, label: `${athleteFirstName} (l'allieva)` }]
-      : []),
-  ]
 
   const missingPrivacy = !currentByKind.has("GDPR")
 

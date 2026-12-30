@@ -184,8 +184,14 @@ export function AthleteOverview({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 in-panel:grid-cols-1">
-        <div className="flex min-w-0 flex-col gap-4">
+      {/* Una colonna (telefono, iPad verticale, pannello): prima quello che
+          manca. Due colonne: a sinistra i soldi, a destra quello che manca e
+          sotto i corsi */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr] in-panel:grid-cols-1 in-panel:grid-rows-none">
+        <div className="min-w-0 empty:hidden lg:[grid-area:1/2] in-panel:[grid-area:auto]">
+          {checklist}
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 lg:[grid-area:1/1/3] in-panel:[grid-area:auto]">
           <Card>
             {/* flex-wrap: sul telefono «Incassa tutte» va a capo sotto il titolo */}
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
@@ -333,8 +339,7 @@ export function AthleteOverview({
           </Card>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4">
-          {checklist}
+        <div className="min-w-0 lg:[grid-area:2/2] in-panel:[grid-area:auto]">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">

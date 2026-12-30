@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { AlertTriangle } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -78,9 +79,12 @@ export function TesseramentoQueue({
             <ul className="mt-2 space-y-1">
               {incomplete.map((row) => (
                 <li key={row.id} className="text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">
+                  <Link
+                    href={`/admin/athletes/${row.id}`}
+                    className="inline-flex items-center font-medium text-foreground underline underline-offset-4 pointer-coarse:min-h-11"
+                  >
                     {listName(row)}
-                  </span>{" "}
+                  </Link>{" "}
                   — manca {row.missing.join(", ")}
                 </li>
               ))}
