@@ -37,7 +37,7 @@ import { AthletePanelSheet } from "./athlete-panel-sheet"
 import { AthletePayerRow } from "./athlete-payer-row"
 import { AthleteTabs } from "./athlete-tabs"
 import { AthleteStatusStrip } from "./athlete-status-strip"
-import { fullName } from "@/lib/utils/person-name"
+import { fullName, listName } from "@/lib/utils/person-name"
 
 import { ConsentsSection } from "./consents-section"
 import { EndasCardSection } from "./endas-card-section"
@@ -305,6 +305,7 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
         <div className="flex flex-col gap-6">
           <AthleteStatusStrip
             athleteId={athlete.id}
+            athleteName={listName(athlete)}
             certificate={status.certificate}
             contributions={status.contributions}
             card={status.card}
@@ -349,6 +350,7 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
                 <div className="flex flex-col gap-6">
                   <MedicalCertSection
                     athleteId={athlete.id}
+                    athleteName={listName(athlete)}
                     certificates={athlete.medicalCertificates}
                     lastRequest={certRequests[resolvedParams.id]}
                   />

@@ -50,6 +50,8 @@ export type AthleteCertRow = {
     issueDate: Date
     expiryDate: Date
     doctorName: string | null
+    notes: string | null
+    hasFile: boolean
   } | null
   status: CertStatus
   daysToExpiry: number | null
@@ -100,6 +102,8 @@ export async function getCertificatesOverview(): Promise<AthleteCertRow[]> {
             issueDate: true,
             expiryDate: true,
             doctorName: true,
+            notes: true,
+            filePath: true,
           },
         },
         enrollments: {
@@ -137,7 +141,19 @@ export async function getCertificatesOverview(): Promise<AthleteCertRow[]> {
   const requests = await getCertRequestSummaries(athletes.map((a) => a.id))
 
   const rows: AthleteCertRow[] = athletes.map((a) => {
-    const cert = a.medicalCertificates[0] ?? null
+    const current = a.medicalCertificates[0]
+    // Al browser basta sapere se il file c'è, non dove sta
+    const cert = current
+      ? {
+          id: current.id,
+          type: current.type,
+          issueDate: current.issueDate,
+          expiryDate: current.expiryDate,
+          doctorName: current.doctorName,
+          notes: current.notes,
+          hasFile: current.filePath !== null,
+        }
+      : null
     const parent = a.parentRelations[0]?.parent ?? null
     const minor = isMinorAt(a.dateOfBirth, today)
 

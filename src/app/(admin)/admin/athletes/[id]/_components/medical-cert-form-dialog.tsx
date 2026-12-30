@@ -6,6 +6,16 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Camera, FileUp, Loader2, Upload, X } from "lucide-react"
 import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -42,15 +52,18 @@ import {
 } from "@/lib/schemas/medical-certificate"
 import {
   DEFAULT_EXPIRY_HINT,
+  EXPIRY_TOO_FAR_HINT,
   defaultExpiryFromIssue,
   isDefaultExpiry,
+  isExpiryTooFar,
   shouldRefillExpiry,
 } from "@/lib/medical-certificates/default-expiry"
 import { useIsBelowLg } from "@/hooks/use-is-below-lg"
 import { prepareCertificateFile } from "@/lib/medical-certificates/photo-resize"
 import { MEDICAL_CERT_MAX_BYTES } from "@/lib/medical-certificates/file-rules"
 import { uploadSizeError } from "@/lib/uploads/upload-limits"
-import { toDateInputValue } from "@/lib/utils/format"
+import { classifyCert } from "@/lib/medical-certificates/certificate-status"
+import { formatDateShort, toDateInputValue } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import type { ActionResult } from "@/lib/schemas/common"
 
@@ -66,37 +79,46 @@ type Mode = "create" | "edit"
 const ACCEPT_PHOTO = "image/*"
 const ACCEPT_FILE = "image/*,application/pdf"
 
-const TITLE: Record<Mode, string> = {
-  create: "Nuovo certificato medico",
-  edit: "Aggiorna certificato medico",
+const DESCRIPTION: Record<Mode, string> = {
+  create: "Vale sempre l'ultimo certificato inserito.",
+  edit: "Correggi i dati o allega il file.",
 }
-const DESCRIPTION =
-  "Foto o PDF, facoltativo. La foto viene ridotta prima di caricarla."
 
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   mode: Mode
   athleteId: string
+  // «Cognome Nome»: con due sorelle vicine nell'elenco si deve leggere di chi
+  // è, prima e dopo aver salvato
+  athleteName: string
   certId?: string
   defaults?: Partial<MedicalCertValues>
   hasExistingFile?: boolean
 }
 
-// Scadenza proposta a partire da una data: il calcolo sta in
-// @/lib/medical-certificates/default-expiry, condiviso col form della nuova
-// allieva. Qui si fa solo il passaggio fra Date (quello che tiene il form) e
-// la stringa di calendario su cui lavora la funzione.
-function proposedExpiry(from: Date): Date | undefined {
-  const iso = defaultExpiryFromIssue(toDateInputValue(from))
-  return iso ? new Date(iso) : undefined
+// Le date di un certificato nuovo partono vuote: precompilate con oggi, due
+// tocchi bastavano a sbloccare per un anno chi il certificato non l'aveva
+function initialValues(defaults: Partial<MedicalCertValues> | undefined) {
+  return {
+    type: defaults?.type ?? ("NON_AGONISTICO" as const),
+    issueDate: defaults?.issueDate,
+    expiryDate: defaults?.expiryDate,
+    doctorName: defaults?.doctorName ?? "",
+    notes: defaults?.notes ?? "",
+  }
 }
+
+// Scrivendo l'anno da tastiera il campo passa da 0002, 0020, 0202: non sono
+// ancora una data da cui calcolare la scadenza
+const EARLIEST_ISSUE = "2000-01-01"
 
 export function MedicalCertFormDialog({
   open,
   onOpenChange,
   mode,
   athleteId,
+  athleteName,
   certId,
   defaults,
   hasExistingFile,
@@ -107,6 +129,11 @@ export function MedicalCertFormDialog({
   const [preparing, setPreparing] = React.useState(false)
   const [resized, setResized] = React.useState(false)
   const [submitError, setSubmitError] = React.useState<string | null>(null)
+  // Dati pronti ma senza file: si salvano solo dopo la conferma
+  const [withoutFile, setWithoutFile] =
+    React.useState<MedicalCertValues | null>(null)
+  // L'ultima data di emissione intera, da cui è stata proposta la scadenza
+  const lastIssue = React.useRef("")
   // Sotto 1024 il modulo sale dal basso: è il gesto di iPad e telefono
   const belowLg = useIsBelowLg()
   const photoInput = React.useRef<HTMLInputElement>(null)
@@ -114,13 +141,7 @@ export function MedicalCertFormDialog({
 
   const form = useForm<MedicalCertValues>({
     resolver: zodResolver(medicalCertSchema),
-    defaultValues: {
-      type: defaults?.type ?? "NON_AGONISTICO",
-      issueDate: defaults?.issueDate ?? new Date(),
-      expiryDate: defaults?.expiryDate ?? proposedExpiry(new Date()),
-      doctorName: defaults?.doctorName ?? "",
-      notes: defaults?.notes ?? "",
-    },
+    defaultValues: initialValues(defaults),
   })
 
   // useWatch e non form.watch: quest'ultimo il lint di react-hooks lo segnala
@@ -129,13 +150,8 @@ export function MedicalCertFormDialog({
 
   React.useEffect(() => {
     if (open) {
-      form.reset({
-        type: defaults?.type ?? "NON_AGONISTICO",
-        issueDate: defaults?.issueDate ?? new Date(),
-        expiryDate: defaults?.expiryDate ?? proposedExpiry(new Date()),
-        doctorName: defaults?.doctorName ?? "",
-        notes: defaults?.notes ?? "",
-      })
+      form.reset(initialValues(defaults))
+      lastIssue.current = ""
       setFile(null)
       setFileError(null)
       setResized(false)
@@ -175,7 +191,14 @@ export function MedicalCertFormDialog({
     setResized(prepared.resized)
   }
 
-  async function onSubmit(values: MedicalCertValues) {
+  const registersWithoutFile = mode === "create" && file === null
+
+  function onSubmit(values: MedicalCertValues) {
+    if (registersWithoutFile) setWithoutFile(values)
+    else void save(values)
+  }
+
+  async function save(values: MedicalCertValues) {
     setBusy(true)
     setSubmitError(null)
     const fd = new FormData()
@@ -195,10 +218,12 @@ export function MedicalCertFormDialog({
     )
 
     if (result.ok) {
+      const validity =
+        classifyCert(values.expiryDate) === "expired"
+          ? "scaduto il"
+          : "valido fino al"
       toast.success(
-        mode === "create"
-          ? "Certificato aggiunto"
-          : "Certificato aggiornato",
+        `Certificato di ${athleteName}: ${validity} ${formatDateShort(values.expiryDate)}`,
       )
       onOpenChange(false)
     } else {
@@ -211,7 +236,8 @@ export function MedicalCertFormDialog({
   const formBody = (
     <Form {...form}>
       <form
-        onSubmit={form.handleSubmit(onSubmit)}
+        // onSubmit apre una conferma o salva: niente ref letti nel render
+        onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
         className="space-y-4"
         noValidate
       >
@@ -240,6 +266,9 @@ export function MedicalCertFormDialog({
               Scegli un file
             </Button>
           </div>
+          <p className="text-xs text-muted-foreground">
+            Foto o PDF. La foto viene ridotta prima di caricarla.
+          </p>
           {/* Dal Mac il certificato arriva spesso come scansione: la via
               più pulita è quella di sistema, poi si sceglie il PDF qui */}
           <p className="text-xs text-muted-foreground">
@@ -339,7 +368,7 @@ export function MedicalCertFormDialog({
           )}
         />
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 items-start gap-3">
           <FormField
             control={form.control}
             name="issueDate"
@@ -355,16 +384,15 @@ export function MedicalCertFormDialog({
                     }
                     onChange={(e) => {
                       const iso = e.target.value
-                      const previousIso = field.value
-                        ? toDateInputValue(field.value)
-                        : ""
                       field.onChange(iso ? new Date(iso) : undefined)
 
                       // Solo in creazione: su un certificato esistente non
                       // si ricalcola niente. E solo se la scadenza è vuota
                       // o è ancora quella proposta dal rilascio
                       // precedente: una data scritta a mano resta.
-                      if (mode !== "create" || !iso) return
+                      if (mode !== "create" || iso < EARLIEST_ISSUE) return
+                      const previousIso = lastIssue.current
+                      lastIssue.current = iso
                       const currentExpiry = form.getValues("expiryDate")
                       const currentIso = currentExpiry
                         ? toDateInputValue(currentExpiry)
@@ -381,6 +409,9 @@ export function MedicalCertFormDialog({
                     }}
                   />
                 </FormControl>
+                <FormDescription>
+                  Copia la data scritta sul certificato
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -420,6 +451,14 @@ export function MedicalCertFormDialog({
                   </FormControl>
                   {calcolata ? (
                     <FormDescription>{DEFAULT_EXPIRY_HINT}</FormDescription>
+                  ) : null}
+                  {isExpiryTooFar(
+                    issueDate ? toDateInputValue(issueDate) : "",
+                    iso,
+                  ) ? (
+                    <p className="text-sm text-status-fix">
+                      {EXPIRY_TOO_FAR_HINT}
+                    </p>
                   ) : null}
                   <FormMessage />
                 </FormItem>
@@ -483,13 +522,17 @@ export function MedicalCertFormDialog({
           >
             {busy ? (
               <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Salvataggio...
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Salvataggio...
               </>
             ) : (
               <>
-                <Upload className="mr-2 h-4 w-4" />
-                {mode === "create" ? "Aggiungi" : "Salva"}
+                  <Upload className="mr-2 h-4 w-4" />
+                  {mode === "edit"
+                    ? "Salva"
+                    : registersWithoutFile
+                      ? "Registra senza file"
+                      : "Aggiungi"}
               </>
             )}
           </Button>
@@ -498,34 +541,75 @@ export function MedicalCertFormDialog({
     </Form>
   )
 
+  const title = `Certificato di ${athleteName}`
+
+  const confirmation = (
+    <AlertDialog
+      open={withoutFile !== null}
+      onOpenChange={(next) => {
+        if (!next) setWithoutFile(null)
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Registrare senza file?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {withoutFile
+              ? `${title}, emesso il ${formatDateShort(withoutFile.issueDate)}, scade il ${formatDateShort(withoutFile.expiryDate)}. Vale lo stesso, e resta «File da allegare» finché non carichi la foto o il PDF.`
+              : null}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="min-h-11">
+            Torna indietro
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className="min-h-11"
+            onClick={() => {
+              if (withoutFile) void save(withoutFile)
+            }}
+          >
+            Registra senza file
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+
   // Lo stesso modulo in due cornici: dialog da 1024 in su, pannello dal
   // basso sotto. Non due moduli.
   if (belowLg) {
     return (
-      <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent
-          side="bottom"
-          className="max-h-[92dvh] gap-0 overflow-y-auto p-0"
-        >
-          <SheetHeader className="border-b p-4 pr-12">
-            <SheetTitle>{TITLE[mode]}</SheetTitle>
-            <SheetDescription>{DESCRIPTION}</SheetDescription>
-          </SheetHeader>
-          <div className="p-4">{formBody}</div>
-        </SheetContent>
-      </Sheet>
+      <>
+        <Sheet open={open} onOpenChange={onOpenChange}>
+          <SheetContent
+            side="bottom"
+            className="max-h-[92dvh] gap-0 overflow-y-auto p-0"
+          >
+            <SheetHeader className="border-b p-4 pr-12">
+              <SheetTitle>{title}</SheetTitle>
+              <SheetDescription>{DESCRIPTION[mode]}</SheetDescription>
+            </SheetHeader>
+            <div className="p-4">{formBody}</div>
+          </SheetContent>
+        </Sheet>
+        {confirmation}
+      </>
     )
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{TITLE[mode]}</DialogTitle>
-          <DialogDescription>{DESCRIPTION}</DialogDescription>
-        </DialogHeader>
-        {formBody}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{DESCRIPTION[mode]}</DialogDescription>
+          </DialogHeader>
+          {formBody}
+        </DialogContent>
+      </Dialog>
+      {confirmation}
+    </>
   )
 }

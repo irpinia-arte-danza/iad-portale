@@ -2,9 +2,11 @@ import {
   classifyCard,
   seasonYearFromAcademicYearStart,
 } from "@/lib/affiliations/card-status"
-import { classifyCert } from "@/lib/medical-certificates/certificate-status"
+import {
+  classifyCert,
+  compareLatestCertificate,
+} from "@/lib/medical-certificates/certificate-status"
 import { daysOverdue } from "@/lib/scadenze/due-label"
-import { compareCurrentFirst } from "@/lib/utils/expiry-status"
 import { statusTone, type StatusTone } from "@/lib/status/tone"
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
 
@@ -71,8 +73,10 @@ function currentCardFirst(
 export function athleteStatusStrip(input: StatusInput): AthleteStatusStrip {
   const at = input.at ?? new Date()
 
-  // ── Certificato: corrente = scadenza più lontana, come in lista allieve
-  const certificate = [...input.certificates].sort(compareCurrentFirst)[0]
+  // ── Certificato: corrente = l'ultimo inserito, come in lista allieve
+  const certificate = [...input.certificates].sort(
+    compareLatestCertificate,
+  )[0]
   const certStatus = classifyCert(certificate?.expiryDate ?? null, at)
   const certItem: AthleteStatusItem =
     certStatus === "missing"

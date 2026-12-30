@@ -24,6 +24,7 @@ import type { SetupStep, SetupStepId } from "@/lib/athletes/setup-checklist"
 import type { PaidMonth } from "@/lib/fees/already-paid-months"
 import { statusTone, TONE_SURFACE, TONE_TEXT } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
+import { listName } from "@/lib/utils/person-name"
 
 import {
   AthleteEditDialog,
@@ -238,6 +239,7 @@ export function SetupChecklistCard({
         onOpenChange={(next) => setOpen(next ? "certificate" : null)}
         mode="create"
         athleteId={athlete.id}
+        athleteName={listName(athlete)}
       />
     </>
   )

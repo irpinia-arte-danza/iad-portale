@@ -6,7 +6,8 @@ import {
   CERT_EXPIRY_WARNING_DAYS,
   classifyCert,
   compareByCertificateExpiry,
-  compareCurrentFirst,
+  compareLatestCertificate,
+  CURRENT_CERTIFICATE_ORDER,
   daysUntilExpiry,
 } from "./certificate-status"
 
@@ -68,33 +69,23 @@ describe("daysUntilExpiry", () => {
   })
 })
 
-describe("compareCurrentFirst", () => {
+describe("il certificato corrente è l'ultimo inserito", () => {
   const cert = (id: string, expiryDate: Date, createdAt: Date) => ({
     id,
     expiryDate,
     createdAt,
   })
 
-  it("un rinnovo con scadenza più lontana diventa il corrente", () => {
-    const old = cert("old", dateOnly(2026, 9, 1), dateOnly(2025, 9, 1))
-    const renewed = cert("new", dateOnly(2027, 9, 1), dateOnly(2026, 8, 20))
-    expect([old, renewed].sort(compareCurrentFirst).map((c) => c.id)).toEqual([
-      "new",
-      "old",
-    ])
+  it("un anno scritto male non resta in vigore: vale il rinnovo", () => {
+    const wrongYear = cert("2036", dateOnly(2036, 9, 1), dateOnly(2025, 9, 1))
+    const renewed = cert("2027", dateOnly(2027, 9, 1), dateOnly(2026, 8, 20))
+    expect(
+      [wrongYear, renewed].sort(compareLatestCertificate).map((c) => c.id),
+    ).toEqual(["2027", "2036"])
   })
 
-  it("conta la scadenza, non l'ordine di inserimento", () => {
-    // Inserito dopo, ma con scadenza precedente (es. storico caricato tardi)
-    const current = cert("a", dateOnly(2027, 5, 1), dateOnly(2026, 8, 1))
-    const lateUpload = cert("b", dateOnly(2025, 5, 1), dateOnly(2026, 8, 10))
-    expect([lateUpload, current].sort(compareCurrentFirst)[0].id).toBe("a")
-  })
-
-  it("a parità di scadenza vale l'ultimo inserito", () => {
-    const first = cert("first", dateOnly(2027, 0, 1), dateOnly(2026, 0, 1))
-    const second = cert("second", dateOnly(2027, 0, 1), dateOnly(2026, 0, 2))
-    expect([first, second].sort(compareCurrentFirst)[0].id).toBe("second")
+  it("le query usano lo stesso ordine", () => {
+    expect(CURRENT_CERTIFICATE_ORDER).toEqual([{ createdAt: "desc" }])
   })
 })
 

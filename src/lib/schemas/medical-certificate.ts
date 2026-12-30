@@ -38,8 +38,8 @@ export function normalizeCertType(raw: string): MedicalCertType {
 export const medicalCertSchema = z
   .object({
     type: z.enum(MEDICAL_CERT_TYPES, { message: "Tipo non valido" }),
-    issueDate: z.date({ message: "Data emissione non valida" }),
-    expiryDate: z.date({ message: "Data scadenza non valida" }),
+    issueDate: z.date({ message: "Scrivi la data di emissione" }),
+    expiryDate: z.date({ message: "Scrivi la data di scadenza" }),
     doctorName: z
       .string()
       .trim()

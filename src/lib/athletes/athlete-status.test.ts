@@ -60,12 +60,15 @@ describe("certificato", () => {
     expect(certificate.action).toBeNull()
   })
 
-  it("con più certificati vale quello che scade più in là", () => {
+  it("con più certificati vale l'ultimo inserito", () => {
     const { certificate } = athleteStatusStrip({
       ...BASE,
-      certificates: [cert("2026-09-30"), cert("2027-06-30")],
+      certificates: [
+        { expiryDate: d("2036-06-30"), createdAt: d("2025-09-01") },
+        { expiryDate: d("2027-06-30"), createdAt: d("2026-09-01") },
+      ],
     })
-    expect(certificate.tone).toBe("neutral")
+    expect(certificate.detail).toBe("Fino al 30/06/2027")
   })
 })
 

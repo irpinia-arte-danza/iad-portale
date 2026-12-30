@@ -23,7 +23,10 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { CertStatusBadge } from "@/components/medical-certificates/cert-status-badge"
+import {
+  CertFileMissingBadge,
+  CertStatusBadge,
+} from "@/components/medical-certificates/cert-status-badge"
 import {
   Card,
   CardContent,
@@ -33,7 +36,7 @@ import {
 } from "@/components/ui/card"
 import {
   classifyCert,
-  compareCurrentFirst,
+  compareLatestCertificate,
 } from "@/lib/medical-certificates/certificate-status"
 import {
   MEDICAL_CERT_TYPE_LABELS,
@@ -66,6 +69,8 @@ type CertItem = {
 
 type Props = {
   athleteId: string
+  // «Cognome Nome»
+  athleteName: string
   certificates: CertItem[]
   // Quando è stato chiesto alla famiglia: lo stesso dato dell'elenco
   // Certificati
@@ -74,6 +79,7 @@ type Props = {
 
 export function MedicalCertSection({
   athleteId,
+  athleteName,
   certificates,
   lastRequest,
 }: Props) {
@@ -83,8 +89,8 @@ export function MedicalCertSection({
   const [busy, setBusy] = React.useState(false)
   const [historyOpen, setHistoryOpen] = React.useState(false)
 
-  // Corrente = scadenza più lontana, come in lista allieve e riepilogo
-  const sorted = [...certificates].sort(compareCurrentFirst)
+  // Corrente = l'ultimo inserito, come in lista allieve e riepilogo
+  const sorted = [...certificates].sort(compareLatestCertificate)
   const latest = sorted[0] ?? null
   const history = sorted.slice(1)
 
@@ -189,6 +195,7 @@ export function MedicalCertSection({
         onOpenChange={setFormOpen}
         mode={editing ? "edit" : "create"}
         athleteId={athleteId}
+        athleteName={athleteName}
         certId={editing?.id}
         defaults={
           editing
@@ -268,6 +275,7 @@ function CertCard({
             {isLatest && status !== "missing" ? (
               <CertStatusBadge status={status} />
             ) : null}
+            {isLatest && !hasFile ? <CertFileMissingBadge /> : null}
           </div>
           <p className="text-xs text-muted-foreground">
             Emesso {formatDateShort(new Date(cert.issueDate))} · Scade{" "}
@@ -319,7 +327,7 @@ function CertCard({
               className="sm:flex-1"
             >
               <Pencil className="mr-1 h-4 w-4" />
-              Aggiorna
+              {hasFile ? "Aggiorna" : "Allega il file"}
             </Button>
           ) : null}
           {onRenew ? (

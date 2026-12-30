@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 
-import { buildImportPlan, readyRows, type ExistingCard } from "./import-plan"
+import {
+  buildImportPlan,
+  readyRows,
+  reviewOrder,
+  type ExistingCard,
+} from "./import-plan"
 import type { MatchCandidate } from "./name-match"
 import type { CardParseResult, ParsedCard } from "./parsers"
 
@@ -56,7 +61,11 @@ describe("buildImportPlan", () => {
       existingCards: [],
     })
 
-    expect(rows[0].outcome).toEqual({ kind: "ready", athleteId: "giulia" })
+    expect(rows[0].outcome).toEqual({
+      kind: "ready",
+      athleteId: "giulia",
+      confirmed: false,
+    })
     expect(readyRows(rows)).toHaveLength(1)
   })
 
@@ -135,7 +144,11 @@ describe("buildImportPlan", () => {
       overrides: { 0: "sofia" },
     })
 
-    expect(rows[0].outcome).toEqual({ kind: "ready", athleteId: "sofia" })
+    expect(rows[0].outcome).toEqual({
+      kind: "ready",
+      athleteId: "sofia",
+      confirmed: false,
+    })
   })
 
   it("avvisa se l'allieva ha già una tessera di quell'anno", () => {
@@ -185,7 +198,11 @@ describe("buildImportPlan", () => {
       existingCards: [],
     })
 
-    expect(rows[0].outcome).toEqual({ kind: "ready", athleteId: "giulia" })
+    expect(rows[0].outcome).toEqual({
+      kind: "ready",
+      athleteId: "giulia",
+      confirmed: false,
+    })
     expect(rows[1].outcome).toEqual({ kind: "duplicate_number", inBatch: true })
     expect(readyRows(rows)).toHaveLength(1)
   })
@@ -200,8 +217,12 @@ describe("buildImportPlan", () => {
       existingCards: [],
     })
 
-    expect(rows[0].outcome).toEqual({ kind: "ready", athleteId: "giulia" })
-    expect(rows[1].outcome).toEqual({ kind: "duplicate_number", inBatch: true })
+    expect(rows[0].outcome).toEqual({
+      kind: "ready",
+      athleteId: "giulia",
+      confirmed: false,
+    })
+    expect(rows[1].outcome).toEqual({ kind: "athlete_taken", athleteId: "giulia" })
   })
 
   it("non considera duplicata la tessera dell'anno dopo", () => {
@@ -240,5 +261,89 @@ describe("buildImportPlan", () => {
       kind: "ambiguous",
       athleteIds: ["giulia", "gemella"],
     })
+  })
+
+  describe("scelta a mano che non corrisponde al PDF", () => {
+    const base = {
+      files: [file(0, { ok: true, card: card() })],
+      athletes: ATHLETES,
+      existingCards: [],
+      overrides: { 0: "sofia" },
+    }
+
+    it("non è pronta finché non si conferma", () => {
+      const rows = buildImportPlan(base)
+      expect(rows[0].outcome).toEqual({
+        kind: "different_person",
+        athleteId: "sofia",
+      })
+      expect(readyRows(rows)).toHaveLength(0)
+    })
+
+    it("confermata, è pronta", () => {
+      const rows = buildImportPlan({ ...base, confirmed: { 0: "sofia" } })
+      expect(rows[0].outcome).toEqual({
+        kind: "ready",
+        athleteId: "sofia",
+        confirmed: true,
+      })
+    })
+
+    it("la conferma vale per quell'allieva: cambiandola si richiede", () => {
+      const rows = buildImportPlan({ ...base, confirmed: { 0: "giulia" } })
+      expect(rows[0].outcome.kind).toBe("different_person")
+    })
+
+    it("scelta a mano ma è proprio lei: niente da confermare", () => {
+      const rows = buildImportPlan({ ...base, overrides: { 0: "giulia" } })
+      expect(rows[0].outcome.kind).toBe("ready")
+    })
+
+    it("non fa passare per doppione la tessera giusta", () => {
+      const other = card({
+        cardNumber: "55",
+        person: {
+          name: "CHIARA BIANCHI",
+          tokens: ["CHIARA", "BIANCHI"],
+          dateOfBirth: d("2009-07-07"),
+          gender: "F",
+        },
+      })
+      const rows = buildImportPlan({
+        ...base,
+        files: [
+          file(0, { ok: true, card: other }),
+          file(1, { ok: true, card: card() }),
+        ],
+        overrides: { 0: "giulia" },
+      })
+      expect(rows.map((r) => r.outcome.kind)).toEqual(["athlete_taken", "ready"])
+    })
+  })
+
+  it("«Non caricare questo file»: resta fuori e non occupa il posto", () => {
+    const rows = buildImportPlan({
+      files: [
+        file(0, { ok: true, card: card() }),
+        file(1, { ok: true, card: card() }),
+      ],
+      athletes: ATHLETES,
+      existingCards: [],
+      skipped: new Set([0]),
+    })
+    expect(rows.map((r) => r.outcome.kind)).toEqual(["skipped", "ready"])
+  })
+
+  it("in cima le non trovate, in fondo le pronte", () => {
+    const rows = buildImportPlan({
+      files: [
+        file(0, { ok: true, card: card() }),
+        file(1, { ok: false, reason: "OTHER_ENTITY" }),
+        file(2, { ok: true, card: card({ cardNumber: "7", person: null }) }),
+      ],
+      athletes: ATHLETES,
+      existingCards: [],
+    })
+    expect(reviewOrder(rows)).toEqual([2, 1, 0])
   })
 })

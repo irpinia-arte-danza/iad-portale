@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  isExpiryTooFar,
   defaultExpiryFromIssue,
   isDefaultExpiry,
   shouldRefillExpiry,
@@ -102,5 +103,18 @@ describe("shouldRefillExpiry", () => {
 
   it("senza rilascio precedente, una scadenza già scritta resta", () => {
     expect(shouldRefillExpiry("", "2027-03-01")).toBe(false)
+  })
+})
+
+describe("isExpiryTooFar", () => {
+  it("avvisa solo oltre i 12 mesi dall'emissione", () => {
+    expect(isExpiryTooFar("2026-09-10", "2027-09-10")).toBe(false)
+    expect(isExpiryTooFar("2026-09-10", "2027-09-11")).toBe(true)
+    expect(isExpiryTooFar("2026-09-10", "2036-09-10")).toBe(true)
+  })
+
+  it("con una data vuota non dice niente", () => {
+    expect(isExpiryTooFar("", "2036-09-10")).toBe(false)
+    expect(isExpiryTooFar("2026-09-10", "")).toBe(false)
   })
 })

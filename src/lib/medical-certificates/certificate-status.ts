@@ -3,7 +3,6 @@ import type { Prisma } from "@prisma/client"
 import {
   classifyExpiry,
   compareByExpiry,
-  compareCurrentFirst,
   daysUntilExpiry,
   EXPIRY_WARNING_DAYS,
   type ExpiryStatus,
@@ -25,12 +24,22 @@ export { daysUntilExpiry }
 
 export const classifyCert = classifyExpiry
 
-// Certificato corrente = non cestinato con la scadenza più lontana; a parità
-// di scadenza vale l'ultimo inserito. Le query usano lo stesso ordine.
+// Certificato corrente = l'ultimo inserito, fra quelli non cestinati. Non
+// quello con la scadenza più lontana: un anno scritto male (2036 per 2026)
+// restava in vigore per sempre, e il rinnovo giusto finiva fra i
+// «Sostituiti». Le query e il confronto usano lo stesso ordine.
+//
+// Le tessere restano sulla scadenza (compareCurrentFirst): le date le legge
+// il sistema dal PDF, non si scrivono a mano.
 export const CURRENT_CERTIFICATE_ORDER: Prisma.MedicalCertificateOrderByWithRelationInput[] =
-  [{ expiryDate: "desc" }, { createdAt: "desc" }]
+  [{ createdAt: "desc" }]
 
-export { compareCurrentFirst }
+export function compareLatestCertificate(
+  a: { createdAt: Date },
+  b: { createdAt: Date },
+): number {
+  return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+}
 
 // Ordine della lista allieve per certificato: prima chi non ce l'ha, poi per
 // scadenza crescente (i certificati scaduti da più tempo in cima).

@@ -70,6 +70,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.57 File privati: sostituire, aprire, cancellare
   - §17.58 Incassi e spese inviati due volte: la chiave di idempotenza
   - §17.59 Modulo di incasso: nota o descrizione, piede fisso e tastiera iPad
+  - §17.60 Certificati: vale l'ultimo inserito. Tessere: il controllo prima di salvare
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -488,6 +489,12 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Senza scadenze serve `freePayment`**, controllato anche dal server: un mese dimenticato non passa per un «Altro».
 - **Le scadenze del modulo sono fotografate all'apertura.** Dopo un timeout la pagina dietro si aggiorna e toglie le righe già pagate: senza la fotografia non si potrebbe riprovare con gli stessi dati (§17.58).
 - **Tastiera iPad**: non rimpicciolisce la pagina, la copre; lo dice solo `visualViewport` (`useKeyboardViewport`). La finestra non deve animare l'altezza (`transition-none`), o lo scorrimento verso il campo parte troppo presto e non fa niente.
+
+**§17.60 Certificati: vale l'ultimo inserito. Tessere: il controllo prima di salvare** (dicembre 2026):
+- **Certificato corrente = l'ultimo inserito** (`CURRENT_CERTIFICATE_ORDER` nelle query, `compareLatestCertificate` in memoria), non quello con la scadenza più lontana: un anno scritto male restava in vigore e il rinnovo giusto finiva fra i «Sostituiti». Quindi un certificato vecchio inserito dopo, per archivio, diventa quello corrente. Le tessere restano sulla scadenza (`compareCurrentFirst`): le date arrivano dal PDF.
+- **`<input type="date">` da tastiera** manda 0002, 0020, 0202 prima di 2026: la scadenza proposta si calcola solo da una data intera, e si confronta con l'ultima data intera, non col valore precedente del campo.
+- **Lotto delle tessere**: `buildImportPlan` assegna prima le righe abbinate dal nome, poi quelle scelte a mano; altrimenti una scelta sbagliata fa passare per doppione la tessera giusta. «Nome diverso» si salva solo se confermato, e la conferma decade cambiando allieva. L'ordine a schermo (`reviewOrder`) viene dal piano senza scelte: le righe non si spostano mentre si lavora.
+- **Scheda o riga**: `xl:@4xl:` insieme, perché la pagina del referente è stretta anche su un Mac.
 
 ---
 

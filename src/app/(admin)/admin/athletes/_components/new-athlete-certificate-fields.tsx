@@ -19,8 +19,10 @@ import {
 import { prepareCertificateFile } from "@/lib/medical-certificates/photo-resize"
 import {
   DEFAULT_EXPIRY_HINT,
+  EXPIRY_TOO_FAR_HINT,
   defaultExpiryFromIssue,
   isDefaultExpiry,
+  isExpiryTooFar,
   shouldRefillExpiry,
 } from "@/lib/medical-certificates/default-expiry"
 import {
@@ -156,6 +158,9 @@ export function NewAthleteCertificateFields({
             <p className="text-xs text-muted-foreground">
               {DEFAULT_EXPIRY_HINT}
             </p>
+          ) : null}
+          {isExpiryTooFar(value.issueDate, value.expiryDate) ? (
+            <p className="text-xs text-status-fix">{EXPIRY_TOO_FAR_HINT}</p>
           ) : null}
         </div>
       </div>

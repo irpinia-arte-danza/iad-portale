@@ -210,7 +210,7 @@ describe("athleteSetupChecklist", () => {
     expect(steps[0].reason).toContain("Non ne ha uno")
   })
 
-  it("conta il certificato con la scadenza più lontana, non il primo in elenco", () => {
+  it("conta l'ultimo certificato inserito, non il primo in elenco", () => {
     expect(
       ids(
         completa({
@@ -221,6 +221,19 @@ describe("athleteSetupChecklist", () => {
         }),
       ),
     ).toEqual([])
+  })
+
+  it("un anno scritto male, sostituito da uno scaduto: il passo c'è", () => {
+    expect(
+      ids(
+        completa({
+          certificates: [
+            { expiryDate: d("2036-09-01"), createdAt: d("2025-09-01") },
+            { expiryDate: d("2026-09-01"), createdAt: d("2025-09-02") },
+          ],
+        }),
+      ),
+    ).toEqual(["certificate"])
   })
 
   it("tessera dell'anno sociale precedente → Tessera", () => {

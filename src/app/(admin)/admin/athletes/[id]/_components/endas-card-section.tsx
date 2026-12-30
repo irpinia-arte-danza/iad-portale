@@ -72,7 +72,7 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
   const [busy, setBusy] = React.useState(false)
   const [historyOpen, setHistoryOpen] = React.useState(false)
 
-  // Corrente = scadenza più lontana, come per il certificato medico. Una
+  // Corrente = scadenza più lontana. Una
   // tessera senza scadenza non scavalca mai una con la data.
   const sorted = [...cards].sort((a, b) =>
     compareCurrentFirst(

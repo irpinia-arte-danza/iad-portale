@@ -9,7 +9,13 @@ import { MedicalCertFormDialog } from "./medical-cert-form-dialog"
 
 // Il certificato si carica da dove si scopre che manca, senza scorrere fino
 // alla sua sezione: stesso dialog, aperto da qui.
-export function MedicalCertUploadButton({ athleteId }: { athleteId: string }) {
+export function MedicalCertUploadButton({
+  athleteId,
+  athleteName,
+}: {
+  athleteId: string
+  athleteName: string
+}) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -28,6 +34,7 @@ export function MedicalCertUploadButton({ athleteId }: { athleteId: string }) {
         onOpenChange={setOpen}
         mode="create"
         athleteId={athleteId}
+        athleteName={athleteName}
       />
     </>
   )
