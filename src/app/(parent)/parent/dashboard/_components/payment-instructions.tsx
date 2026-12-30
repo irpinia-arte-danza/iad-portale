@@ -13,6 +13,8 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { logError } from "@/lib/logging/log-error"
+import type { PaymentReference } from "@/lib/portal/home-payments"
+import { formatEuro } from "@/lib/utils/format"
 
 // ─────────────────────────────────────────────────────────────────────────
 // «Come pagare»: intestatario, IBAN e causale, ognuno con il suo tasto
@@ -21,15 +23,14 @@ import { logError } from "@/lib/logging/log-error"
 // alti 44 px a tutta larghezza: si usa con una mano, dal telefono.
 // ─────────────────────────────────────────────────────────────────────────
 
-type Reference = { athleteId: string; athleteName: string; reference: string }
-
 type Props = {
   accountHolder: string
   // Già con gli spazi ogni quattro (prettyIban): si legge e si ricopia
   ibanPretty: string
   // Senza spazi: è quello che va incollato nell'app della banca
   ibanElectronic: string
-  references: Reference[]
+  // Solo le rate in ritardo e dei prossimi 30 giorni, ognuna con l'importo
+  references: PaymentReference[]
 }
 
 export function PaymentInstructions({
@@ -50,25 +51,20 @@ export function PaymentInstructions({
       <CardContent className="space-y-4">
         <CopyBlock label="Intestatario" value={accountHolder} copyValue={accountHolder} />
         <CopyBlock label="IBAN" value={ibanPretty} copyValue={ibanElectronic} mono />
-        {references.length === 0 ? (
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Causale
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Compare qui quando c&apos;è una rata da pagare, già scritta con il mese e il nome.
-            </p>
-          </div>
-        ) : (
-          references.map((r) => (
-            <CopyBlock
-              key={r.athleteId}
-              label={references.length > 1 ? `Causale per ${r.athleteName}` : "Causale"}
-              value={r.reference}
-              copyValue={r.reference}
-            />
-          ))
-        )}
+        {references.length > 1 ? (
+          <p className="text-sm">
+            Un bonifico per ogni causale, con l&apos;importo scritto accanto.
+          </p>
+        ) : null}
+        {references.map((r) => (
+          <CopyBlock
+            key={r.key}
+            label={references.length > 1 ? `Causale per ${r.athleteName}` : "Causale"}
+            value={r.reference}
+            copyValue={r.reference}
+            amountCents={r.amountCents}
+          />
+        ))}
         <p className="text-sm text-muted-foreground">
           <strong className="font-medium text-foreground">Oppure in contanti in sala</strong>: la
           ricevuta la trovi qui appena la segreteria la registra.
@@ -82,11 +78,13 @@ function CopyBlock({
   label,
   value,
   copyValue,
+  amountCents,
   mono = false,
 }: {
   label: string
   value: string
   copyValue: string
+  amountCents?: number
   mono?: boolean
 }) {
   const [copied, setCopied] = React.useState(false)
@@ -105,9 +103,16 @@ function CopyBlock({
 
   return (
     <div className="space-y-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {label}
+        </p>
+        {amountCents !== undefined ? (
+          <p className="shrink-0 font-mono text-sm font-semibold tabular-nums">
+            {formatEuro(amountCents)}
+          </p>
+        ) : null}
+      </div>
       <p
         className={
           mono

@@ -105,6 +105,12 @@ export function formatDateShort(date: Date): string {
   return DATE_SHORT_IT.format(date)
 }
 
+// Con l'articolo, dentro una frase: «il 10/01/2027» ma «l'08/01/2027»
+export function formatDateShortWithArticle(date: Date): string {
+  const short = formatDateShort(date)
+  return /^(08|11)/.test(short) ? `l'${short}` : `il ${short}`
+}
+
 export function formatDateLong(date: Date): string {
   return DATE_LONG_IT.format(date)
 }

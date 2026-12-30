@@ -1,9 +1,7 @@
 import "server-only"
 
-import {
-  athleteScopeWhere,
-  type PortalScope,
-} from "@/lib/auth/portal-scope"
+import type { PortalScope } from "@/lib/auth/portal-scope"
+import { personalDataScopeWhere } from "@/lib/auth/portal-visibility"
 import { prisma } from "@/lib/prisma"
 
 function startOfUTCToday(): Date {
@@ -25,7 +23,11 @@ export type ParentStageItem = {
   capacity: number
   enrolledCount: number
   registrationDeadline: Date | null
-  registrationOpen: boolean
+  // Si può iscrivere qualcuna: iscrizioni aperte e almeno una non iscritta
+  openForEnrollment: boolean
+  registrationClosed: boolean
+  // Chiuse perché è passato il termine (e non a mano dalla segreteria)
+  deadlinePassed: boolean
   myAthletes: {
     id: string
     firstName: string
@@ -33,6 +35,8 @@ export type ParentStageItem = {
     alreadyEnrolled: boolean
     enrollmentId: string | null
     paid: boolean
+    // La rata dello stage ancora aperta
+    due: { amountCents: number; dueDate: Date } | null
   }[]
 }
 
@@ -56,9 +60,10 @@ export async function listStagesForPortal(
 
   if (stages.length === 0) return []
 
-  // 2) Allieve attive dell'ambito: le figlie collegate, oppure sé stessa
+  // 2) Chi si può iscrivere, con lo stesso filtro dell'iscrizione: le figlie
+  // minorenni, oppure sé stessa. Una maggiorenne si iscrive dalla sua area
   const athletes = await prisma.athlete.findMany({
-    where: { deletedAt: null, ...athleteScopeWhere(scope) },
+    where: { deletedAt: null, ...personalDataScopeWhere(scope) },
     select: { id: true, firstName: true, lastName: true },
     orderBy: { firstName: "asc" },
   })
@@ -77,6 +82,9 @@ export async function listStagesForPortal(
       stageId: true,
       athleteId: true,
       paid: true,
+      paymentSchedule: {
+        select: { amountCents: true, dueDate: true, status: true },
+      },
     },
   })
   const enrolledMap = new Map<string, (typeof existingEnrollments)[number]>()
@@ -95,8 +103,21 @@ export async function listStagesForPortal(
           alreadyEnrolled: enr !== null,
           enrollmentId: enr?.id ?? null,
           paid: enr?.paid ?? false,
+          due:
+            enr?.paymentSchedule &&
+            ["DUE", "OVERDUE"].includes(enr.paymentSchedule.status)
+              ? {
+                  amountCents: enr.paymentSchedule.amountCents,
+                  dueDate: enr.paymentSchedule.dueDate,
+                }
+              : null,
         }
       })
+      const deadlinePassed =
+        s.registrationDeadline !== null && s.registrationDeadline < today
+      const registrationClosed = !s.registrationOpen || deadlinePassed
+      const openForEnrollment =
+        !registrationClosed && myAthletesForStage.some((a) => !a.alreadyEnrolled)
 
       return {
         id: s.id,
@@ -110,22 +131,20 @@ export async function listStagesForPortal(
         capacity: s.capacity,
         enrolledCount: s._count.enrollments,
         registrationDeadline: s.registrationDeadline,
-        registrationOpen: s.registrationOpen,
+        openForEnrollment,
+        registrationClosed,
+        deadlinePassed,
         myAthletes: myAthletesForStage,
       }
     })
-    .filter((s) => {
-      // Solo stage con almeno un'allieva non già iscritta e iscrizioni aperte
-      const hasEnrollable = s.myAthletes.some((a) => !a.alreadyEnrolled)
-      const deadlineOk =
-        !s.registrationDeadline || s.registrationDeadline >= today
-      return s.registrationOpen && hasEnrollable && deadlineOk
-    })
+    .filter(
+      (s) => s.openForEnrollment || s.myAthletes.some((a) => a.alreadyEnrolled),
+    )
 }
 
 export async function countOpenStagesForPortal(
   scope: PortalScope,
 ): Promise<number> {
   const stages = await listStagesForPortal(scope)
-  return stages.length
+  return stages.filter((s) => s.openForEnrollment).length
 }
