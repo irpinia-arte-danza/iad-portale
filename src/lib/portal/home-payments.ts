@@ -1,21 +1,23 @@
 import type { FeeType } from "@prisma/client"
 
+import { joinNames } from "@/lib/medical-certificates/request-plan"
 import {
   buildPaymentReference,
   type PaymentReferenceItem,
 } from "@/lib/payments/payment-reference"
 import { daysOverdue } from "@/lib/scadenze/due-label"
-import { splitOpenSchedules } from "@/lib/scadenze/due-now"
+import { toDateOnly } from "@/lib/utils/date-only"
 
 // ─────────────────────────────────────────────────────────────────────────
-// Quanto deve adesso una famiglia: i ritardi e la prossima scadenza. Le rate
-// dell'anno nascono tutte insieme fino a giugno: il loro totale non è una
-// cosa da pagare, e nella causale di un bonifico sarebbe falso.
+// Quanto deve adesso una famiglia: i ritardi e ciò che scade nei prossimi 30
+// giorni, una cifra per data. Le rate dell'anno nascono tutte insieme fino a
+// giugno: il loro totale non è una cosa da pagare, e nella causale di un
+// bonifico sarebbe falso.
 //
-// «Adesso» è lo stesso della scheda allieva (splitOpenSchedules): la
-// segreteria e la famiglia leggono la stessa cifra. Con più figlie la
-// prossima scadenza è una sola, la prima fra tutte.
+// Non «la prossima scadenza»: uno stage l'8 nasconderebbe la rata del 10.
 // ─────────────────────────────────────────────────────────────────────────
+
+export const DUE_SOON_DAYS = 30
 
 export type HomeSchedule = {
   id: string
@@ -27,18 +29,34 @@ export type HomeSchedule = {
   athleteName: string
 }
 
+const sumCents = (rows: { amountCents: number }[]) =>
+  rows.reduce((sum, s) => sum + s.amountCents, 0)
+
 export function summarizeDue<T extends HomeSchedule>(schedules: T[], at: Date) {
-  const { now, later, overdueCents, nowCents, laterCents } = splitOpenSchedules(
-    schedules,
-    at,
-  )
+  const rows = schedules.map((s) => ({ ...s, days: daysOverdue(s.dueDate, at) }))
+  const now = rows
+    .filter((s) => s.days >= -DUE_SOON_DAYS)
+    .map((s) => ({ ...s, overdue: s.days > 0 }))
+  const later = rows.filter((s) => s.days < -DUE_SOON_DAYS)
+
+  const byDate = new Map<number, typeof now>()
+  for (const s of now.filter((row) => !row.overdue)) {
+    const day = toDateOnly(s.dueDate).getTime()
+    byDate.set(day, [...(byDate.get(day) ?? []), s])
+  }
+
   return {
-    now: now.map((s) => ({ ...s, overdue: daysOverdue(s.dueDate, at) > 0 })),
+    now,
     later,
-    overdueCents,
-    laterCents,
-    nextCents: nowCents - overdueCents,
-    nextDate: now.find((s) => daysOverdue(s.dueDate, at) <= 0)?.dueDate ?? null,
+    overdueCents: sumCents(now.filter((s) => s.overdue)),
+    laterCents: sumCents(later),
+    upcoming: [...byDate.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, list]) => ({
+        dueDate: list[0].dueDate,
+        amountCents: sumCents(list),
+        what: describeKinds(list),
+      })),
   }
 }
 
@@ -46,6 +64,25 @@ export function summarizeDue<T extends HomeSchedule>(schedules: T[], at: Date) {
 // no: ognuno ha la sua causale, così l'importo accanto è quello giusto e in
 // segreteria si capisce cosa è stato pagato.
 const CONTRIBUTIONS: FeeType[] = ["ASSOCIATION", "MONTHLY", "TRIMESTER"]
+
+const EXTRA_LABELS: Partial<Record<FeeType, string>> = {
+  STAGE: "stage",
+  SHOWCASE_1: "saggio",
+  SHOWCASE_2: "saggio",
+  COSTUME: "costumi",
+}
+
+// «stage», «contributi e stage». Solo contributi: niente, è il caso normale
+function describeKinds(rows: HomeSchedule[]): string | null {
+  const kinds = rows.map((s) =>
+    CONTRIBUTIONS.includes(s.feeType)
+      ? "contributi"
+      : (EXTRA_LABELS[s.feeType] ?? "altro"),
+  )
+  const order = ["contributi", "stage", "saggio", "costumi", "altro"]
+  const found = order.filter((k) => kinds.includes(k))
+  return found.length === 1 && found[0] === "contributi" ? null : joinNames(found)
+}
 
 export type PaymentReference = {
   key: string

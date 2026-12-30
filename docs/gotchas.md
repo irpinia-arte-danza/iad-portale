@@ -498,10 +498,10 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Scheda o riga**: `xl:@4xl:` insieme, perché la pagina del referente è stretta anche su un Mac.
 
 **§17.61 Home della famiglia: quanto deve adesso, e cosa resta di una maggiorenne** (dicembre 2026):
-- **Mai il totale dell'anno**: le rate nascono tutte insieme fino a giugno. La home usa `summarizeDue` (`src/lib/portal/home-payments.ts`), cioè lo stesso `splitOpenSchedules` della scheda allieva: ritardi + prossima scadenza, il resto in «Prossime rate». Con più figlie la prossima scadenza è una sola, la prima fra tutte.
-- **Causale**: solo le rate di adesso. Iscrizione e mensili insieme; stage, saggio e costumi ognuno con la sua, perché l'importo accanto deve corrispondere.
+- **Mai il totale dell'anno**: le rate nascono tutte insieme fino a giugno. La home usa `summarizeDue` (`src/lib/portal/home-payments.ts`): ritardi + tutto ciò che scade entro 30 giorni, una riga per data; il resto in «Prossime rate». Non «la prossima scadenza» come nella scheda allieva (`splitOpenSchedules`): uno stage l'8 nasconderebbe la rata del 10.
+- **Causale**: le stesse rate, ritardi e 30 giorni. Iscrizione e mensili insieme; stage, saggio e costumi ognuno con la sua, perché l'importo accanto deve corrispondere.
 - **Nome del corso** solo quando la stessa allieva ha due corsi nello stesso mese (`courseLabeler`), e solo a schermo: `describeSchedule` resta senza corso, perché scrive anche le ricevute.
-- **Figlia maggiorenne**: ogni riga nuova dell'area genitori passa da `portal-visibility`. Niente riquadro del certificato; la causale per esteso solo sulla ricevuta intestata a chi guarda; uno stage non resta in elenco perché è iscritta lei.
+- **Figlia maggiorenne**: ogni riga nuova dell'area genitori passa da `portal-visibility`. Niente riquadro del certificato; la causale per esteso solo sulla ricevuta intestata a chi guarda; negli stage non compare (`personalDataScopeWhere` nell'elenco come nell'iscrizione).
 
 ---
 

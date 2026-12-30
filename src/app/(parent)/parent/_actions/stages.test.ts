@@ -2,18 +2,40 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const h = vi.hoisted(() => ({
   stage: {} as Record<string, unknown>,
-  athletes: [] as unknown[],
+  athletes: [] as { id: string; dateOfBirth: Date }[],
   enrollments: [] as unknown[],
+  // Il filtro vero delle query: età e id
+  find: async ({
+    where,
+  }: {
+    where: { dateOfBirth?: { gt: Date }; id?: { in: string[] } }
+  }) =>
+    h.athletes.filter(
+      (a) =>
+        (!where.dateOfBirth || a.dateOfBirth > where.dateOfBirth.gt) &&
+        (!where.id || where.id.in.includes(a.id)),
+    ),
+  enroll: vi.fn(async () => ({ ok: true, enrollmentId: "e" })),
 }))
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     stage: { findMany: async () => [h.stage] },
-    athlete: { findMany: async () => h.athletes },
+    athlete: { findMany: h.find },
     stageEnrollment: { findMany: async () => h.enrollments },
   },
 }))
 
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+vi.mock("@/lib/auth/require-portal-access", () => ({
+  requirePortalAccess: async () => ({
+    scope: { kind: "parent", parentId: "p" },
+    userId: "u",
+  }),
+}))
+vi.mock("@/lib/stages/enroll-athlete", () => ({ enrollAthleteCore: h.enroll }))
+
+import { parentEnrollAthletesInStage } from "./stage-actions"
 import { countOpenStagesForPortal, listStagesForPortal } from "./stages"
 
 const DAY = 24 * 60 * 60 * 1000
@@ -68,22 +90,28 @@ describe("stage dopo l'iscrizione", () => {
     expect(stage).toMatchObject({ registrationClosed: true, deadlinePassed: true })
   })
 
-  it("figlia maggiorenne iscritta: al genitore non compare", async () => {
+  // Audit M8: spuntando anche la maggiorenne l'invio era rifiutato per tutte
+  it("maggiorenne e minorenne: in elenco c'è solo la minorenne, e si iscrive", async () => {
+    const GIULIA = "7f0c1c1e-3f0e-4c57-9d0e-0a3f0f7d9a01"
+    const SARA = "7f0c1c1e-3f0e-4c57-9d0e-0a3f0f7d9a02"
+    const STAGE = "7f0c1c1e-3f0e-4c57-9d0e-0a3f0f7d9a03"
+    h.athletes = [athlete(GIULIA, 20), athlete(SARA, 8)]
+    const [stage] = await listStagesForPortal(scope)
+    const athleteIds = stage.myAthletes.map((a) => a.id)
+    expect(athleteIds).toEqual([SARA])
+
+    expect(
+      await parentEnrollAthletesInStage({ stageId: STAGE, athleteIds }),
+    ).toEqual({ ok: true, data: { enrolled: 1, failed: [] } })
+    expect(h.enroll).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ athleteId: SARA }),
+    )
+  })
+
+  it("solo una maggiorenne, iscritta o no: al genitore non compare", async () => {
     h.athletes = [athlete("Giulia", 20)]
+    expect(await listStagesForPortal(scope)).toEqual([])
     h.enrollments = [enrollment("Giulia")]
     expect(await listStagesForPortal(scope)).toEqual([])
-
-    // Con una sorella ancora da iscrivere si legge il nome, come prima
-    h.athletes = [athlete("Giulia", 20), athlete("Sara", 8)]
-    const [stage] = await listStagesForPortal(scope)
-    expect(stage.myAthletes.map((a) => [a.firstName, a.due])).toEqual([
-      ["Giulia", null],
-      ["Sara", null],
-    ])
-
-    // Iscritta anche la sorella: la maggiorenne sparisce, la sorella resta
-    h.enrollments = [enrollment("Giulia"), enrollment("Sara")]
-    const [after] = await listStagesForPortal(scope)
-    expect(after.myAthletes.map((a) => a.firstName)).toEqual(["Sara"])
   })
 })

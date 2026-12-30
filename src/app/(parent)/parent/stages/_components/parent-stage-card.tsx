@@ -25,7 +25,7 @@ import type { ParentStageItem } from "../../_actions/stages"
 import { parentEnrollAthletesInStage } from "../../_actions/stage-actions"
 
 import { joinNames } from "@/lib/medical-certificates/request-plan"
-import { formatDateShort, formatEuro } from "@/lib/utils/format"
+import { formatDateShortWithArticle, formatEuro } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
@@ -161,7 +161,7 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
           {stage.registrationClosed ? (
             <p className="mt-1 text-xs text-muted-foreground">
               {stage.deadlinePassed && stage.registrationDeadline
-                ? `Iscrizioni chiuse il ${formatDateShort(stage.registrationDeadline)}`
+                ? `Iscrizioni chiuse ${formatDateShortWithArticle(stage.registrationDeadline)}`
                 : "Iscrizioni chiuse"}
             </p>
           ) : stage.registrationDeadline ? (
@@ -182,7 +182,7 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
                 {a.paid
                   ? " · pagato"
                   : a.due
-                    ? ` · da pagare ${formatEuro(a.due.amountCents)} entro il ${formatDateShort(a.due.dueDate)}`
+                    ? ` · da pagare ${formatEuro(a.due.amountCents)} entro ${formatDateShortWithArticle(a.due.dueDate)}`
                     : ""}
               </li>
             ))}

@@ -23,6 +23,12 @@ describe("chi non può fare lezione", () => {
     ])
   })
 
+  it("«l'08», non «il 08»", () => {
+    expect(texts(genitore, [persona()], cert("2020-12-08"))[0]).toContain(
+      "scaduto l'08/12/2020.",
+    )
+  })
+
   it("certificato mancante", () => {
     expect(texts(genitore, [persona()], new Map())).toEqual([
       "Rebecca non può fare lezione: manca il certificato medico. Fallo fare dal medico e portalo in segreteria.",

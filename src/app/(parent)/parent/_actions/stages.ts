@@ -1,10 +1,7 @@
 import "server-only"
 
-import {
-  athleteScopeWhere,
-  type PortalScope,
-} from "@/lib/auth/portal-scope"
-import { canSeePersonalData } from "@/lib/auth/portal-visibility"
+import type { PortalScope } from "@/lib/auth/portal-scope"
+import { personalDataScopeWhere } from "@/lib/auth/portal-visibility"
 import { prisma } from "@/lib/prisma"
 
 function startOfUTCToday(): Date {
@@ -63,10 +60,11 @@ export async function listStagesForPortal(
 
   if (stages.length === 0) return []
 
-  // 2) Allieve attive dell'ambito: le figlie collegate, oppure sé stessa
+  // 2) Chi si può iscrivere, con lo stesso filtro dell'iscrizione: le figlie
+  // minorenni, oppure sé stessa. Una maggiorenne si iscrive dalla sua area
   const athletes = await prisma.athlete.findMany({
-    where: { deletedAt: null, ...athleteScopeWhere(scope) },
-    select: { id: true, firstName: true, lastName: true, dateOfBirth: true },
+    where: { deletedAt: null, ...personalDataScopeWhere(scope) },
+    select: { id: true, firstName: true, lastName: true },
     orderBy: { firstName: "asc" },
   })
   if (athletes.length === 0) return []
@@ -113,7 +111,6 @@ export async function listStagesForPortal(
                   dueDate: enr.paymentSchedule.dueDate,
                 }
               : null,
-          personalDataVisible: canSeePersonalData(scope, a),
         }
       })
       const deadlinePassed =
@@ -137,15 +134,7 @@ export async function listStagesForPortal(
         openForEnrollment,
         registrationClosed,
         deadlinePassed,
-        // A iscrizioni finite lo stage resta per chi è iscritta. Di una
-        // figlia maggiorenne no: che ci vada lo sa lei, e la sua rata resta
-        // comunque in home
-        myAthletes: myAthletesForStage
-          .filter((a) => openForEnrollment || a.personalDataVisible)
-          .map(({ personalDataVisible, ...a }) => ({
-            ...a,
-            due: personalDataVisible ? a.due : null,
-          })),
+        myAthletes: myAthletesForStage,
       }
     })
     .filter(

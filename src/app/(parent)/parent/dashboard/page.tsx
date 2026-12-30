@@ -13,14 +13,14 @@ import {
 } from "@/components/ui/card"
 import { requirePortalAccess } from "@/lib/auth/require-portal-access"
 import { joinNames } from "@/lib/medical-certificates/request-plan"
-import { courseLabeler, paymentReferences, summarizeDue } from "@/lib/portal/home-payments"
+import { courseLabeler, DUE_SOON_DAYS, paymentReferences, summarizeDue } from "@/lib/portal/home-payments"
 import { lessonBlockNotices } from "@/lib/portal/lesson-block"
 import { portalWording } from "@/lib/portal/wording"
 import { receiptPdfDownloadHref } from "@/lib/receipts/types"
 import { normalizeIban, prettyIban } from "@/lib/schemas/fiscal-validators"
 import { PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
 import { TONE_BADGE, TONE_SURFACE, TONE_TEXT } from "@/lib/status/tone"
-import { formatDateShort, formatEuro } from "@/lib/utils/format"
+import { formatDateShort, formatDateShortWithArticle, formatEuro } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 
 import {
@@ -138,7 +138,7 @@ export default async function ParentDashboardPage() {
         </p>
       ))}
 
-      {/* ── Da pagare: ritardi e prossima scadenza ────────────────────── */}
+      {/* ── Da pagare: ritardi e prossimi 30 giorni ───────────────────── */}
       <section aria-labelledby="da-pagare" className="space-y-3">
         <h2 id="da-pagare" className="text-lg font-semibold">
           Da pagare
@@ -164,12 +164,19 @@ export default async function ParentDashboardPage() {
                   className={cn(TONE_SURFACE.fix, TONE_TEXT.fix)}
                 />
               ) : null}
-              {due.nextDate ? (
+              {due.upcoming.map((u) => (
                 <DueTotal
-                  label={`Entro il ${formatDateShort(due.nextDate)}`}
-                  cents={due.nextCents}
+                  key={u.dueDate.getTime()}
+                  label={`Entro ${formatDateShortWithArticle(u.dueDate)}`}
+                  cents={u.amountCents}
+                  what={u.what}
                   className="bg-card"
                 />
+              ))}
+              {due.now.length === 0 ? (
+                <p className="rounded-lg border bg-card px-4 py-3 text-sm">
+                  Niente da pagare nei prossimi {DUE_SOON_DAYS} giorni.
+                </p>
               ) : null}
             </div>
 
@@ -422,21 +429,29 @@ export default async function ParentDashboardPage() {
 function DueTotal({
   label,
   cents,
+  what = null,
   className,
 }: {
   label: string
   cents: number
+  // Cosa scade, quando non sono solo contributi
+  what?: string | null
   className: string
 }) {
   return (
     <p
       className={cn(
-        "flex items-baseline justify-between gap-3 rounded-lg border px-4 py-3 font-semibold",
+        "flex flex-wrap items-baseline justify-between gap-x-3 rounded-lg border px-4 py-3 font-semibold",
         className,
       )}
     >
       <span>{label}:</span>
-      <span className="shrink-0 font-mono text-lg tabular-nums">{formatEuro(cents)}</span>
+      <span className="ml-auto text-right">
+        <span className="font-mono text-lg tabular-nums">{formatEuro(cents)}</span>
+        {what ? (
+          <span className="text-sm font-normal text-muted-foreground"> ({what})</span>
+        ) : null}
+      </span>
     </p>
   )
 }
@@ -466,7 +481,7 @@ function ScheduleRow({
             </Badge>
           ) : null}
           <span>
-            {overdue ? "Scadeva il" : "Scade il"} {formatDateShort(dueDate)}
+            {overdue ? "Scadeva" : "Scade"} {formatDateShortWithArticle(dueDate)}
           </span>
         </div>
       </div>

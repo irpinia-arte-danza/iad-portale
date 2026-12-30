@@ -29,7 +29,7 @@ type Props = {
   ibanPretty: string
   // Senza spazi: è quello che va incollato nell'app della banca
   ibanElectronic: string
-  // Solo le rate in ritardo e la prossima scadenza, ognuna con l'importo
+  // Solo le rate in ritardo e dei prossimi 30 giorni, ognuna con l'importo
   references: PaymentReference[]
 }
 

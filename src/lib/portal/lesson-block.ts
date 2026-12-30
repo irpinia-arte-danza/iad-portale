@@ -1,6 +1,6 @@
 import type { PortalScope } from "@/lib/auth/portal-scope"
 import { classifyCert } from "@/lib/medical-certificates/certificate-status"
-import { formatDateShort } from "@/lib/utils/format"
+import { formatDateShortWithArticle } from "@/lib/utils/format"
 
 // ─────────────────────────────────────────────────────────────────────────
 // Chi non può fare lezione, in cima alla home: una frase per ogni allieva
@@ -29,7 +29,7 @@ export function lessonBlockNotices(
     const who =
       scope.kind === "athlete" ? "Non puoi" : `${a.firstName} non può`
     const why = expiryDate
-      ? `certificato medico scaduto il ${formatDateShort(expiryDate)}. Fai il rinnovo e portalo in segreteria.`
+      ? `certificato medico scaduto ${formatDateShortWithArticle(expiryDate)}. Fai il rinnovo e portalo in segreteria.`
       : "manca il certificato medico. Fallo fare dal medico e portalo in segreteria."
     return [{ athleteId: a.id, text: `${who} fare lezione: ${why}` }]
   })
