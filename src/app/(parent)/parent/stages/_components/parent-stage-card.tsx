@@ -28,6 +28,7 @@ import { joinNames } from "@/lib/medical-certificates/request-plan"
 import { formatDateShortWithArticle, formatEuro } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { UnsavedChanges } from "@/components/forms/unsaved-dialog-guard"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
   day: "2-digit",
   month: "long",
@@ -48,6 +49,12 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useActionPending()
   const [selected, setSelected] = useState<Set<string>>(new Set())
+
+  // Uscendo senza iscrivere la scelta si perde: riaprendo si riparte da capo
+  function changeOpen(next: boolean) {
+    if (!next) setSelected(new Set())
+    setOpen(next)
+  }
 
   const enrollable = stage.myAthletes.filter((a) => !a.alreadyEnrolled)
   const alreadyEnrolled = stage.myAthletes.filter((a) => a.alreadyEnrolled)
@@ -190,7 +197,7 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
         )}
 
         {stage.openForEnrollment ? (
-          <Dialog open={open} onOpenChange={setOpen}>
+          <Dialog open={open} onOpenChange={changeOpen}>
             <DialogTrigger asChild>
               <Button
                 className="min-h-11 w-full"
@@ -201,6 +208,7 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
               </Button>
             </DialogTrigger>
             <DialogContent>
+              <UnsavedChanges when={!selfService && selected.size > 0} />
               <DialogHeader>
                 <DialogTitle>Iscrizione a «{stage.title}»</DialogTitle>
                 <DialogDescription>
@@ -232,7 +240,7 @@ export function ParentStageCard({ stage, wording, selfService }: Props) {
                 <Button
                   variant="outline"
                   className="min-h-11 w-full sm:w-auto"
-                  onClick={() => setOpen(false)}
+                  onClick={() => changeOpen(false)}
                   disabled={isPending}
                 >
                   Annulla

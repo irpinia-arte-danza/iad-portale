@@ -5,6 +5,10 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import {
+  UnsavedDialogScope,
+  useUnsavedDialogGuard,
+} from "@/components/forms/unsaved-dialog-guard"
 import { XIcon } from "lucide-react"
 
 function Dialog({
@@ -51,10 +55,17 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onEscapeKeyDown,
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  const { setCloseButton, ...guard } = useUnsavedDialogGuard({
+    onEscapeKeyDown,
+    onPointerDownOutside,
+  })
+
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -65,10 +76,24 @@ function DialogContent({
           className
         )}
         {...props}
+        onEscapeKeyDown={guard.onEscapeKeyDown}
+        onPointerDownOutside={guard.onPointerDownOutside}
       >
-        {children}
+        <UnsavedDialogScope
+          register={guard.register}
+          asking={guard.asking}
+          onAskingChange={guard.setAsking}
+          onLeave={guard.leave}
+        >
+          {children}
+        </UnsavedDialogScope>
+        <DialogPrimitive.Close ref={setCloseButton} hidden tabIndex={-1} />
         {showCloseButton && (
-          <DialogPrimitive.Close data-slot="dialog-close" asChild>
+          <DialogPrimitive.Close
+            data-slot="dialog-close"
+            asChild
+            onClick={guard.onCloseClick}
+          >
             <Button
               variant="ghost"
               className="absolute top-2 right-2"

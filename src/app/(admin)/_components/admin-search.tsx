@@ -212,6 +212,35 @@ function SearchPanel({
   )
 }
 
+// Il nome è un link vero (si apre in un'altra scheda, si copia), ma un tocco
+// normale passa da onGo: chiude il pannello e poi cambia pagina
+function NameLink({
+  href,
+  name,
+  onGo,
+}: {
+  href: string
+  name: string
+  onGo: (href: string) => void
+}) {
+  return (
+    <Link
+      href={href}
+      className="block truncate font-medium hover:underline"
+      onClick={(event) => {
+        event.stopPropagation()
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          return
+        }
+        event.preventDefault()
+        onGo(href)
+      }}
+    >
+      {name}
+    </Link>
+  )
+}
+
 function Row({
   children,
   action,
@@ -264,13 +293,7 @@ function AthleteRow({
         </Button>
       }
     >
-      <Link
-        href={`/admin/athletes/${hit.id}`}
-        className="block truncate font-medium hover:underline"
-        onClick={(event) => event.stopPropagation()}
-      >
-        {hit.name}
-      </Link>
+      <NameLink href={`/admin/athletes/${hit.id}`} name={hit.name} onGo={onGo} />
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         {meta.length > 0 ? <span className="truncate">{meta.join(" · ")}</span> : null}
         {hit.certificateMissing ? (
@@ -329,13 +352,7 @@ function ParentRow({
         ) : null
       }
     >
-      <Link
-        href={`/admin/parents/${hit.id}`}
-        className="block truncate font-medium hover:underline"
-        onClick={(event) => event.stopPropagation()}
-      >
-        {hit.name}
-      </Link>
+      <NameLink href={`/admin/parents/${hit.id}`} name={hit.name} onGo={onGo} />
       <p className="truncate text-xs text-muted-foreground">
         {hit.athletes.length > 0
           ? hit.athletes.join(" · ")

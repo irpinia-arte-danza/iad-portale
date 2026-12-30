@@ -5,6 +5,10 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import {
+  UnsavedDialogScope,
+  useUnsavedDialogGuard,
+} from "@/components/forms/unsaved-dialog-guard"
 
 function AlertDialog({
   ...props
@@ -47,10 +51,15 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   size = "default",
+  children,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm"
 }) {
+  // Qui il tocco sullo sfondo non chiude mai: resta solo Esc
+  const { setCloseButton, ...guard } = useUnsavedDialogGuard({ onEscapeKeyDown })
+
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
@@ -62,7 +71,18 @@ function AlertDialogContent({
           className
         )}
         {...props}
-      />
+        onEscapeKeyDown={guard.onEscapeKeyDown}
+      >
+        <UnsavedDialogScope
+          register={guard.register}
+          asking={guard.asking}
+          onAskingChange={guard.setAsking}
+          onLeave={guard.leave}
+        >
+          {children}
+        </UnsavedDialogScope>
+        <AlertDialogPrimitive.Action ref={setCloseButton} hidden tabIndex={-1} />
+      </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
   )
 }

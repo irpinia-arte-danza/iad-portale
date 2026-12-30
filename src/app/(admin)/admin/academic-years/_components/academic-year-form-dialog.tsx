@@ -31,6 +31,7 @@ import {
 import { dateOnly } from "@/lib/utils/date-only"
 import { toDateInputValue } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
+import { EuroInput } from "@/components/forms/euro-input"
 
 import { createAcademicYear, updateAcademicYear } from "../actions"
 
@@ -197,20 +198,9 @@ export function AcademicYearFormDialog({
                   <FormItem>
                     <FormLabel>Contributo di iscrizione (€)</FormLabel>
                     <FormControl>
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        step={0.5}
-                        min={0}
-                        max={1000}
-                        value={field.value ?? ""}
-                        onChange={(e) =>
-                          field.onChange(
-                            e.target.value === ""
-                              ? 0
-                              : Number(e.target.value),
-                          )
-                        }
+                      <EuroInput
+                        value={field.value}
+                        onValueChange={(eur) => field.onChange(eur ?? 0)}
                       />
                     </FormControl>
                     <FormMessage />

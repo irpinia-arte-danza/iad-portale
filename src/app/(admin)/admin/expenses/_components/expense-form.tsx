@@ -34,6 +34,7 @@ import {
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import { useIdempotencyKey } from "@/lib/forms/use-idempotency-key"
+import { EuroInput } from "@/components/forms/euro-input"
 
 import {
   SaveFailureNotice,
@@ -221,20 +222,11 @@ export function ExpenseForm({
               <FormItem>
                 <FormLabel>Importo (€)</FormLabel>
                 <FormControl>
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="0.00"
-                    value={field.value === 0 ? "" : field.value}
-                    onChange={(e) =>
-                      field.onChange(
-                        e.target.value === ""
-                          ? 0
-                          : parseFloat(e.target.value),
-                      )
-                    }
+                  <EuroInput
+                    blankZero
+                    value={field.value}
+                    onValueChange={(eur) => field.onChange(eur ?? 0)}
+                    placeholder="0,00"
                   />
                 </FormControl>
                 <FormMessage />

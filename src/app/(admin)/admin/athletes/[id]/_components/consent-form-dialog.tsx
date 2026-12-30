@@ -9,14 +9,8 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { UploadError } from "@/components/uploads/upload-error"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { DialogFooter } from "@/components/ui/dialog"
+import { FormPanel } from "@/components/forms/form-panel"
 import {
   Form,
   FormControl,
@@ -26,15 +20,7 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
-import { useIsBelowLg } from "@/hooks/use-is-below-lg"
 import {
   CONSENT_KIND_LABELS,
   CONSENT_KINDS,
@@ -74,8 +60,6 @@ export function ConsentFormDialog({
   const [busy, setBusy] = React.useState(false)
   const [submitError, setSubmitError] = React.useState<string | null>(null)
   const picker = useConsentFilePicker(busy)
-  // Sotto 1024 il modulo sale dal basso: è il gesto di iPad e telefono
-  const belowLg = useIsBelowLg()
 
   const defaults = React.useCallback(
     (): ConsentValues => ({
@@ -295,34 +279,14 @@ export function ConsentFormDialog({
     </Form>
   )
 
-  // Lo stesso modulo in due cornici: dialog da 1024 in su, pannello dal
-  // basso sotto. Non due moduli.
-  if (belowLg) {
-    return (
-      <Sheet open={open} onOpenChange={handleOpenChange}>
-        <SheetContent
-          side="bottom"
-          className="max-h-[92dvh] gap-0 overflow-y-auto p-0"
-        >
-          <SheetHeader className="border-b p-4 pr-12">
-            <SheetTitle>{TITLE}</SheetTitle>
-            <SheetDescription>{DESCRIPTION}</SheetDescription>
-          </SheetHeader>
-          <div className="p-4">{formBody}</div>
-        </SheetContent>
-      </Sheet>
-    )
-  }
-
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{TITLE}</DialogTitle>
-          <DialogDescription>{DESCRIPTION}</DialogDescription>
-        </DialogHeader>
-        {formBody}
-      </DialogContent>
-    </Dialog>
+    <FormPanel
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={TITLE}
+      description={DESCRIPTION}
+    >
+      {formBody}
+    </FormPanel>
   )
 }

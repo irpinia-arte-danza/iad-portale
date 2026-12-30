@@ -102,7 +102,7 @@ export function SettingsNav({ active, onChange }: SettingsNavProps) {
               type="button"
               onClick={() => onChange(t.key)}
               className={cn(
-                "inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+                "inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2 pointer-coarse:min-h-11 text-sm font-medium whitespace-nowrap transition-colors",
                 isActive
                   ? "border-foreground text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground",

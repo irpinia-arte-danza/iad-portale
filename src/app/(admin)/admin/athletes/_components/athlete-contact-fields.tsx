@@ -104,7 +104,7 @@ export function AthleteContactFields({ linkedParents }: Props) {
   if (!isOwnContact) {
     return (
       <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger className="flex items-center gap-2 text-sm font-medium transition-colors hover:text-foreground/80">
+        <CollapsibleTrigger className="flex items-center pointer-coarse:min-h-11 gap-2 text-sm font-medium transition-colors hover:text-foreground/80">
           {open ? (
             <ChevronDown className="h-4 w-4" />
           ) : (

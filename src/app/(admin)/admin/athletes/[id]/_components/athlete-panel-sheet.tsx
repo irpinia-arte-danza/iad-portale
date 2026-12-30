@@ -1,7 +1,6 @@
 "use client"
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useEffect } from "react"
 import { Maximize2 } from "lucide-react"
 
 import {
@@ -11,7 +10,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { useIsBelowLg } from "@/hooks/use-is-below-lg"
 
 // ─────────────────────────────────────────────────────────────────────────
 // Il pannello: la scheda allieva sopra la lista, da destra.
@@ -21,6 +19,9 @@ import { useIsBelowLg } from "@/hooks/use-is-below-lg"
 // vuol dire tornare indietro nella cronologia, che è anche quello che fa il
 // tasto Indietro del browser — così la lista dietro è esattamente com'era:
 // filtri, scorrimento, selezioni. Non è stata smontata.
+//
+// Sotto 1024 prende tutta la larghezza, e solo con il CSS: girare l'iPad non
+// ricarica e non rimonta niente, quello che si stava scrivendo resta.
 //
 // "Apri la scheda intera" è un link vero (<a>, non <Link>): l'indirizzo è
 // già questo, e solo una navigazione piena mostra la pagina al posto del
@@ -46,17 +47,6 @@ export function AthletePanelSheet({
   const pathname = usePathname()
   const query = useSearchParams().toString()
   const fullPageHref = query ? `${pathname}?${query}` : pathname
-  const belowLg = useIsBelowLg()
-
-  // Sotto 1024 il pannello non ci sta. I nomi nelle liste lì portano già
-  // alla pagina; ma se ci si arriva da un altro link della lista (la
-  // ricerca, "Collega un genitore") o si stringe la finestra, si passa alla
-  // pagina intera: l'indirizzo è lo stesso, basta ricaricarlo.
-  useEffect(() => {
-    if (belowLg) window.location.reload()
-  }, [belowLg])
-
-  if (belowLg) return null
 
   return (
     <Sheet
@@ -73,7 +63,7 @@ export function AthletePanelSheet({
         // Le larghezze vanno scritte con la stessa variante del componente
         // Sheet (data-[side=right]:…), altrimenti vince il suo max-w-sm
         // Scorre il corpo, non il pannello: intestazione e X restano ferme
-        className="gap-0 overflow-hidden p-0 data-[side=right]:w-[640px] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[640px]"
+        className="gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-none lg:data-[side=right]:w-[640px]"
       >
         <SheetHeader className="shrink-0 gap-3 border-b p-4 pr-12">
           <div className="space-y-1">

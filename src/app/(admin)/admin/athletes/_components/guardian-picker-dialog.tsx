@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FormProvider, useForm, useWatch } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { AlertTriangle, Loader2, Plus, Search, UserPlus } from "lucide-react"
 import { toast } from "sonner"
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import {
+  Form,
   FormControl,
   FormField,
   FormItem,
@@ -235,16 +236,23 @@ function ExistingParentForm({
       return
     }
     setIsSearching(true)
+    let superseded = false
     const timer = setTimeout(async () => {
       const found = await callAction(async () => ({
         ok: true as const,
         parents: await searchParentsForLinking(athleteId, trimmed),
       }))
+      // Una risposta vecchia non deve sovrascrivere una ricerca più recente:
+      // un «Nessun genitore trovato» sbagliato fa creare un doppione
+      if (superseded) return
       setResults(found.ok ? found.parents : [])
       if (!found.ok) toast.error(found.error)
       setIsSearching(false)
     }, 300)
-    return () => clearTimeout(timer)
+    return () => {
+      superseded = true
+      clearTimeout(timer)
+    }
   }, [search, athleteId])
 
   function onSubmit(values: LinkExistingValues) {
@@ -264,7 +272,7 @@ function ExistingParentForm({
   }
 
   return (
-    <FormProvider {...form}>
+    <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         <div className="space-y-2">
           <FormLabel>Cerca genitore</FormLabel>
@@ -357,7 +365,7 @@ function ExistingParentForm({
           </>
         )}
       </form>
-    </FormProvider>
+    </Form>
   )
 }
 
@@ -408,7 +416,7 @@ function NewParentForm({
   }
 
   return (
-    <FormProvider {...form}>
+    <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
           <FormField
@@ -518,6 +526,6 @@ function NewParentForm({
           </Button>
         </div>
       </form>
-    </FormProvider>
+    </Form>
   )
 }

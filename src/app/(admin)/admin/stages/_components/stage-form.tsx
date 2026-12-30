@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/form"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { EuroInput } from "@/components/forms/euro-input"
 
 import { createStage, updateStage } from "../actions"
 
@@ -260,19 +261,10 @@ export function StageForm({
               <FormItem>
                 <FormLabel>Contributo (€)</FormLabel>
                 <FormControl>
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min="0"
-                    value={field.value === 0 ? "" : field.value}
-                    onChange={(e) =>
-                      field.onChange(
-                        e.target.value === ""
-                          ? 0
-                          : parseFloat(e.target.value),
-                      )
-                    }
+                  <EuroInput
+                    blankZero
+                    value={field.value}
+                    onValueChange={(eur) => field.onChange(eur ?? 0)}
                   />
                 </FormControl>
                 <FormMessage />
