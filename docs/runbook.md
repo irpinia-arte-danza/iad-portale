@@ -607,9 +607,9 @@ USING (
 ### Verifica
 
 1. Login come admin → `/admin/medical-certificates` → upload + download cert: OK
-2. Login come parent: «Scarica il certificato» apre quello della figlia
-   minorenne; lo stesso link da un altro genitore, da un'insegnante o dal
-   referente tessere risponde `404`.
+2. Login come parent: si vedono solo stato e scadenza, nessun «Scarica». Il
+   link `/documenti/certificati/[id]` risponde `404` a tutti tranne l'admin,
+   anche al genitore dell'allieva e all'allieva maggiorenne.
 3. Audit log `CERT_CREATE` / `CERT_UPDATE` correttamente registrato.
 
 ### Note

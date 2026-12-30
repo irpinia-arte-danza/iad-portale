@@ -294,7 +294,7 @@ export default async function ParentDashboardPage() {
                   {athlete.personalDataVisible ? (
                     <>
                       <CertificateBlock
-                        certificate={athleteCertificates.get(athlete.id) ?? null}
+                        expiryDate={athleteCertificates.get(athlete.id)?.expiryDate ?? null}
                       />
                       <AthleteCardBlock card={athleteCards.get(athlete.id) ?? null} />
                       <p className="text-sm text-muted-foreground">

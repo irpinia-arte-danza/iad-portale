@@ -110,9 +110,7 @@ describe("GET /documenti/[kind]/[id]", () => {
     [ADMIN, "certificati", 2, "MedicalCertificate"],
     // Il modulo di un consenso nel Cestino resta apribile
     [ADMIN, "consensi", 4, "Consent"],
-    [PARENT, "certificati", 1, "MedicalCertificate"],
     [PARENT, "tessere", 1, "Affiliation"],
-    [ADULT, "certificati", 2, "MedicalCertificate"],
     [ADULT, "tessere", 2, "Affiliation"],
   ] as const)("%o apre %s %i", async (account, kind, n, entityType) => {
     state.account = account
@@ -139,12 +137,16 @@ describe("GET /documenti/[kind]/[id]", () => {
     [CARD_MANAGER, "tessere", id(1)],
     [OTHER_PARENT, "certificati", id(1)],
     [OTHER_PARENT, "tessere", id(1)],
+    // Il certificato è solo dell'admin: né la figlia minorenne né il proprio
+    [PARENT, "certificati", id(1)],
+    [ADULT, "certificati", id(2)],
     [PARENT, "consensi", id(1)],
-    [PARENT, "certificati", id(2)],
     [PARENT, "tessere", id(2)],
-    [PARENT, "certificati", id(3)],
-    [PARENT, "certificati", id(4)],
-    [ADULT, "certificati", id(1)],
+    [PARENT, "tessere", id(3)],
+    [PARENT, "tessere", id(4)],
+    [PARENT, "tessere", id(5)],
+    [ADULT, "tessere", id(1)],
+    [ADULT, "consensi", id(2)],
     [ADMIN, "certificati", id(4)],
     [ADMIN, "certificati", id(5)],
     [ADMIN, "certificati", id(99)],

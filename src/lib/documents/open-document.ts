@@ -29,9 +29,11 @@ const SIGN: Record<DocumentKind, (filePath: string) => Promise<string | null>> =
 // Chi apre cosa:
 // - admin: tutto, tranne certificati e tessere nel Cestino (il modulo di un
 //   consenso cestinato si apre: serve a decidere se ripristinarlo)
-// - genitore e allieva maggiorenne: certificati e tessere delle allieve di
-//   cui vedono i dati personali (personalDataScopeWhere: di una figlia
-//   maggiorenne niente). I consensi no: portano la firma dell'altro genitore
+// - genitore e allieva maggiorenne: solo la tessera delle allieve di cui
+//   vedono i dati personali (personalDataScopeWhere: di una figlia
+//   maggiorenne niente). Del certificato vedono stato e scadenza, mai il
+//   file: è un dato sanitario. I consensi portano la firma dell'altro
+//   genitore
 // - insegnante e referente tessere: niente da qui
 // null in ogni altro caso, senza dire perché.
 export async function findDocumentPath(
@@ -39,31 +41,33 @@ export async function findDocumentPath(
   kind: DocumentKind,
   id: string,
 ): Promise<string | null> {
-  const isAdmin = account.role === UserRole.ADMIN
+  if (account.role === UserRole.ADMIN) {
+    const row =
+      kind === "consensi"
+        ? await prisma.consent.findUnique({ where: { id }, select: { filePath: true } })
+        : kind === "certificati"
+          ? await prisma.medicalCertificate.findFirst({
+              where: { id, deletedAt: null },
+              select: { filePath: true },
+            })
+          : await prisma.affiliation.findFirst({
+              where: { id, deletedAt: null },
+              select: { filePath: true },
+            })
+    return row?.filePath ?? null
+  }
+
   const scope = portalScopeOf(account)
-  if (!isAdmin && !scope) return null
-
-  if (kind === "consensi") {
-    if (!isAdmin) return null
-    const consent = await prisma.consent.findUnique({
-      where: { id },
-      select: { filePath: true },
-    })
-    return consent?.filePath ?? null
-  }
-
-  const where = {
-    id,
-    deletedAt: null,
-    ...(scope
-      ? { athlete: { deletedAt: null, ...personalDataScopeWhere(scope) } }
-      : {}),
-  }
-  const row =
-    kind === "certificati"
-      ? await prisma.medicalCertificate.findFirst({ where, select: { filePath: true } })
-      : await prisma.affiliation.findFirst({ where, select: { filePath: true } })
-  return row?.filePath ?? null
+  if (!scope || kind !== "tessere") return null
+  const card = await prisma.affiliation.findFirst({
+    where: {
+      id,
+      deletedAt: null,
+      athlete: { deletedAt: null, ...personalDataScopeWhere(scope) },
+    },
+    select: { filePath: true },
+  })
+  return card?.filePath ?? null
 }
 
 export function signDocument(kind: DocumentKind, filePath: string): Promise<string | null> {

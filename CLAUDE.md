@@ -36,7 +36,7 @@ Il gestionale sostituisce il lavoro manuale della titolare **Giuseppina Ciociola
 - Ricevere comunicazioni dall'admin (email, broadcast)
 - Vedere **calendario lezioni** dei propri figli
 - Vedere **presenze/assenze** dei propri figli
-- Scaricare **tessera** e **certificato medico** delle figlie minorenni (o i propri, se allieva maggiorenne). I moduli dei consensi no
+- Scaricare la **tessera** delle figlie minorenni (o la propria, se allieva maggiorenne). Del **certificato medico** vedono solo stato e scadenza, mai il file; i moduli dei consensi no
 - Vedere **storico pagamenti** e scaricare ricevute PDF
 - Vedere **quote in sospeso**
 - **Gestire dati anagrafici** propri e dei figli (aggiornare indirizzo, telefono, ecc.)

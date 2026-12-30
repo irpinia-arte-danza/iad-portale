@@ -464,16 +464,11 @@ export async function getMyAthleteCertificates(scope: PortalScope) {
       athlete: { deletedAt: null, ...personalDataScopeWhere(scope) },
     },
     orderBy: CURRENT_CERTIFICATE_ORDER,
-    select: { id: true, athleteId: true, expiryDate: true, filePath: true },
+    select: { id: true, athleteId: true, expiryDate: true },
   })
-  // Come per le tessere: niente percorso del file fuori dal server
-  const rows = certificates.map(({ filePath, ...certificate }) => ({
-    ...certificate,
-    hasFile: Boolean(filePath),
-  }))
   // Solo il corrente per allieva (lo stesso ordine delle pagine admin)
-  const byAthlete = new Map<string, (typeof rows)[number]>()
-  for (const certificate of rows) {
+  const byAthlete = new Map<string, (typeof certificates)[number]>()
+  for (const certificate of certificates) {
     if (!byAthlete.has(certificate.athleteId)) {
       byAthlete.set(certificate.athleteId, certificate)
     }
