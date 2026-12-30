@@ -1,8 +1,7 @@
 import { NoResults, type ActiveFilter } from "@/components/lists/no-results"
 import { isSearchable } from "@/lib/search/person-search"
-import Link from "next/link"
 import { redirect } from "next/navigation"
-import { ReceiptText, X } from "lucide-react"
+import { ReceiptText } from "lucide-react"
 import { FeeType, PaymentStatus } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
@@ -14,6 +13,7 @@ import {
   pageHref,
   parsePageParam,
 } from "../_components/list-pagination"
+import { LinkedFilterChip } from "../_components/linked-filter-chip"
 import { ListSearch } from "../_components/list-search"
 import { ResourceContent } from "../_components/resource-content"
 import { ResourceHeader } from "../_components/resource-header"
@@ -39,6 +39,8 @@ interface PageProps {
     ricevuta?: string
     // ?incassa=<id allieva> — ci arriva il tasto "Incassa" della ricerca
     incassa?: string
+    // ?pagamento=<id> — ci arriva l'avviso di un incasso già registrato
+    pagamento?: string
     page?: string
   }>
 }
@@ -72,6 +74,7 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
   const status = parseStatus(resolved.status)
   const missingReceipt = resolved.ricevuta === "mancante"
   const incassaAthleteId = uuidSchema.safeParse(resolved.incassa)
+  const paymentId = uuidSchema.safeParse(resolved.pagamento).data
   const page = parsePageParam(resolved.page)
 
   // Parametri da conservare nei link di pagina
@@ -80,6 +83,7 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
   if (feeType) params.feeType = feeType
   if (status) params.status = status
   if (missingReceipt) params.ricevuta = "mancante"
+  if (paymentId) params.pagamento = paymentId
 
   const [{ items, totalCount }, athletes, openSchedulesByAthlete] =
     await Promise.all([
@@ -88,6 +92,7 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
         feeType,
         status,
         missingReceipt,
+        id: paymentId,
         limit: PAGE_SIZE,
         offset: (page - 1) * PAGE_SIZE,
       }),
@@ -124,6 +129,9 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
   if (missingReceipt) {
     activeFilters.push({ label: "Senza ricevuta", param: "ricevuta" })
   }
+  if (paymentId) {
+    activeFilters.push({ label: "Un solo pagamento", param: "pagamento" })
+  }
   const searching = isSearchable(search)
 
   // Pagina oltre la fine (link vecchio, pagamenti eliminati): all'ultima
@@ -158,22 +166,18 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
               defaultFeeType={feeType}
               defaultStatus={status}
             />
-            {/* Filtro che arriva dalla dashboard: va detto che è attivo e
-                come toglierlo, altrimenti l'elenco sembra incompleto */}
             {missingReceipt ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-900 dark:text-amber-200">
-                  <ReceiptText className="h-3.5 w-3.5" />
-                  Senza ricevuta
-                </span>
-                <Link
-                  href={PAYMENTS_PATH}
-                  className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  Togli il filtro
-                </Link>
-              </div>
+              <LinkedFilterChip
+                icon={<ReceiptText className="h-3.5 w-3.5" />}
+                label="Senza ricevuta"
+                clearHref={PAYMENTS_PATH}
+              />
+            ) : null}
+            {paymentId ? (
+              <LinkedFilterChip
+                label="Un solo pagamento"
+                clearHref={PAYMENTS_PATH}
+              />
             ) : null}
           </div>
           {items.length === 0 && (searching || activeFilters.length > 0) ? (

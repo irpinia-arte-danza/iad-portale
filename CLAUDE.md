@@ -378,6 +378,8 @@ Tipologie (enum `FeeType`):
 
 Metodi (enum `PaymentMethod`): `CASH`, `TRANSFER`, `POS`, `SUMUP_LINK` (V2), `OTHER`
 
+Incassi e spese portano una **chiave di idempotenza** del modulo: lo stesso invio ripetuto salva una riga sola (vedi `docs/gotchas.md` §17.58)
+
 ### Uscite (`Expense`)
 Tipologie (enum `ExpenseType`):
 - `RENT` - Affitto palestra

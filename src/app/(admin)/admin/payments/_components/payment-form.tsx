@@ -3,8 +3,7 @@
 import { useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react"
-import { toast } from "sonner"
+import { AlertTriangle, Loader2 } from "lucide-react"
 
 import {
   collectionCapCents,
@@ -19,8 +18,8 @@ import {
 import {
   FEE_TYPE_LABELS,
   PAYMENT_METHOD_LABELS,
-  paymentCreateSchema,
-  type PaymentCreateValues,
+  paymentFormSchema,
+  type PaymentFormValues,
 } from "@/lib/schemas/payment"
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
@@ -44,20 +43,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  callAction,
-  isConnectionFailure,
-} from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useIdempotencyKey } from "@/lib/forms/use-idempotency-key"
 
-import { registerPayment } from "../actions"
+import {
+  SaveFailureNotice,
+  type SaveFailure,
+} from "../../_components/save-failure-notice"
 import type { AthleteWithFormRelations, OpenScheduleOption } from "../queries"
+import { submitPayment } from "./submit-payment"
 
 interface PaymentFormProps {
   athletes: AthleteWithFormRelations[]
   // Scadenze da incassare per allieva (id allieva → scadenze aperte)
   openSchedulesByAthlete: Record<string, OpenScheduleOption[]>
-  defaultValues?: Partial<PaymentCreateValues>
+  defaultValues?: Partial<PaymentFormValues>
   // Riceve l'id del pagamento creato: serve per emettere subito la ricevuta
   onSuccess?: (paymentId: string) => void
 }
@@ -107,16 +107,11 @@ export function PaymentForm({
   onSuccess,
 }: PaymentFormProps) {
   const [isPending, startTransition] = useActionPending()
-  // L'esito resta scritto nel modulo, accanto al tasto. Con la connessione
-  // caduta il pagamento può essere già registrato: si controlla prima di
-  // riprovare
-  const [failure, setFailure] = useState<{
-    message: string
-    checkPayments: boolean
-  } | null>(null)
+  const [failure, setFailure] = useState<SaveFailure | null>(null)
+  const [idempotencyKey, renewIdempotencyKey] = useIdempotencyKey()
 
-  const form = useForm<PaymentCreateValues>({
-    resolver: zodResolver(paymentCreateSchema),
+  const form = useForm<PaymentFormValues>({
+    resolver: zodResolver(paymentFormSchema),
     defaultValues: {
       athleteId: "",
       parentId: "",
@@ -247,10 +242,11 @@ export function PaymentForm({
     setTotalFrom(form.getValues("paymentScheduleIds"), amounts)
   }
 
-  function onSubmit(values: PaymentCreateValues) {
+  function onSubmit(values: PaymentFormValues) {
     const ids = values.paymentScheduleIds
-    const payload: PaymentCreateValues = {
+    const payload = {
       ...values,
+      idempotencyKey,
       // Solo le righe spuntate
       scheduleAmountsEur: Object.fromEntries(
         Object.entries(values.scheduleAmountsEur ?? {}).filter(([id]) =>
@@ -259,22 +255,16 @@ export function PaymentForm({
       ),
     }
     setFailure(null)
-    startTransition(async () => {
-      const result = await callAction(() => registerPayment(payload))
-      if (result.ok) {
-        toast.success("Pagamento registrato")
-        for (const warning of result.data?.warnings ?? []) {
-          toast.warning(warning)
-        }
-        form.reset()
-        if (result.data) onSuccess?.(result.data.id)
-      } else {
-        setFailure({
-          message: result.error,
-          checkPayments: isConnectionFailure(result),
-        })
-      }
-    })
+    startTransition(() =>
+      submitPayment(payload, {
+        saved: (paymentId) => {
+          renewIdempotencyKey()
+          form.reset()
+          onSuccess?.(paymentId)
+        },
+        failed: setFailure,
+      }),
+    )
   }
 
   return (
@@ -722,26 +712,7 @@ export function PaymentForm({
           </div>
         ) : null}
 
-        {failure ? (
-          <div
-            role="alert"
-            className="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
-          >
-            <p>{failure.message}</p>
-            {/* In un'altra scheda: qui i dati scritti restano */}
-            {failure.checkPayments ? (
-              <a
-                href="/admin/payments"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-1.5 font-medium underline underline-offset-4"
-              >
-                Apri Pagamenti
-                <ExternalLink className="h-4 w-4" />
-              </a>
-            ) : null}
-          </div>
-        ) : null}
+        <SaveFailureNotice failure={failure} />
 
         <div className="flex sm:justify-end">
           <Button

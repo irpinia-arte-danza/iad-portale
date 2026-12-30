@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -7,8 +8,8 @@ import { toast } from "sonner"
 
 import {
   EXPENSE_TYPE_LABELS,
-  expenseCreateSchema,
-  type ExpenseCreateValues,
+  expenseFormSchema,
+  type ExpenseFormValues,
 } from "@/lib/schemas/expense"
 import { expenseRecipientLabel } from "@/lib/expenses/labels"
 import { PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
@@ -32,13 +33,19 @@ import {
 } from "@/components/ui/select"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useIdempotencyKey } from "@/lib/forms/use-idempotency-key"
 
-import { registerExpense, updateExpense } from "../actions"
+import {
+  SaveFailureNotice,
+  type SaveFailure,
+} from "../../_components/save-failure-notice"
+import { updateExpense } from "../actions"
+import { submitExpense } from "./submit-expense"
 
 interface ExpenseFormProps {
   mode?: "create" | "edit"
   expenseId?: string
-  defaultValues?: Partial<ExpenseCreateValues>
+  defaultValues?: Partial<ExpenseFormValues>
   submitLabel?: string
   onSuccess?: () => void
 }
@@ -72,9 +79,11 @@ export function ExpenseForm({
   onSuccess,
 }: ExpenseFormProps) {
   const [isPending, startTransition] = useActionPending()
+  const [failure, setFailure] = useState<SaveFailure | null>(null)
+  const [idempotencyKey, renewIdempotencyKey] = useIdempotencyKey()
 
-  const form = useForm<ExpenseCreateValues>({
-    resolver: zodResolver(expenseCreateSchema),
+  const form = useForm<ExpenseFormValues>({
+    resolver: zodResolver(expenseFormSchema),
     defaultValues: {
       type: "RENT",
       method: "TRANSFER",
@@ -95,18 +104,27 @@ export function ExpenseForm({
     useWatch({ control: form.control, name: "type" }),
   )
 
-  function onSubmit(values: ExpenseCreateValues) {
+  function onSubmit(values: ExpenseFormValues) {
+    setFailure(null)
     startTransition(async () => {
-      const result =
-        mode === "edit" && expenseId
-          ? await callAction(() => updateExpense(expenseId, values))
-          : await callAction(() => registerExpense(values))
-
-      if (result.ok) {
-        toast.success(
-          mode === "edit" ? "Spesa aggiornata" : "Spesa registrata",
+      if (mode !== "edit" || !expenseId) {
+        await submitExpense(
+          { ...values, idempotencyKey },
+          {
+            saved: () => {
+              renewIdempotencyKey()
+              form.reset()
+              onSuccess?.()
+            },
+            failed: setFailure,
+          },
         )
-        if (mode === "create") form.reset()
+        return
+      }
+
+      const result = await callAction(() => updateExpense(expenseId, values))
+      if (result.ok) {
+        toast.success("Spesa aggiornata")
         onSuccess?.()
       } else {
         toast.error(result.error)
@@ -286,6 +304,8 @@ export function ExpenseForm({
             </FormItem>
           )}
         />
+
+        <SaveFailureNotice failure={failure} />
 
         <div className="flex sm:justify-end">
           <Button

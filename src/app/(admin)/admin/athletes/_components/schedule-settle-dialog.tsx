@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import type { PaymentCreateValues } from "@/lib/schemas/payment"
+import type { PaymentFormValues } from "@/lib/schemas/payment"
 
 import type {
   AthleteWithFormRelations,
@@ -65,7 +65,7 @@ function paymentDefaults(
   schedule: SettleSchedule,
   athleteId: string,
   defaultMethod?: PaymentMethod | null,
-): Partial<PaymentCreateValues> {
+): Partial<PaymentFormValues> {
   const selection =
     schedule.selection ??
     (schedule.id

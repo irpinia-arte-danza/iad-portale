@@ -6,7 +6,7 @@ import { Prisma } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
-import type { ActionResult } from "@/lib/schemas/common"
+import type { ActionResult, KeyedActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
 import {
   expenseCreateSchema,
@@ -16,6 +16,8 @@ import {
 } from "@/lib/schemas/expense"
 import { fiscalYearForDate } from "@/lib/fiscal-years"
 import { toDateOnly } from "@/lib/utils/date-only"
+import { emptyToNull } from "@/lib/utils/empty-to-null"
+import { formatDateShort, formatEuro } from "@/lib/utils/format"
 import { logError } from "@/lib/logging/log-error"
 import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
 import { logAudit } from "@/lib/audit/log-audit"
@@ -31,12 +33,6 @@ function mapPrismaError(error: unknown): string {
   }
   logError("[expenses action] unexpected error", error)
   return GENERIC_ERROR_MESSAGE
-}
-
-function emptyToNull(value: string | undefined | null): string | null {
-  if (value === undefined || value === null) return null
-  const trimmed = value.trim()
-  return trimmed === "" ? null : trimmed
 }
 
 // Anni dalla data della spesa, non dagli anni "correnti": stipendi e F24 di
@@ -63,9 +59,56 @@ async function resolveYearIds(
   }
 }
 
+// L'esito di un tentativo precedente con la stessa chiave (§17.58), come
+// previousAttempt in register-payment.ts
+async function previousAttempt(
+  values: ExpenseCreateValues,
+): Promise<KeyedActionResult<{ id: string }> | null> {
+  const saved = await prisma.expense.findUnique({
+    where: { idempotencyKey: values.idempotencyKey },
+    select: {
+      id: true,
+      type: true,
+      method: true,
+      amountCents: true,
+      expenseDate: true,
+      description: true,
+      recipient: true,
+      notes: true,
+      deletedAt: true,
+    },
+  })
+  if (!saved) return null
+
+  const what = `la spesa di ${formatEuro(saved.amountCents)} del ${formatDateShort(saved.expenseDate)} («${saved.description}»)`
+  const again = "Per registrarne un'altra chiudi questa finestra e riaprila."
+  if (saved.deletedAt) {
+    return {
+      ok: false,
+      error: `Non ho registrato niente: ${what} era già arrivata al primo tentativo e poi è stata eliminata. ${again}`,
+    }
+  }
+  const same =
+    saved.type === values.type &&
+    saved.method === values.method &&
+    saved.amountCents === Math.round(values.amountEur * 100) &&
+    saved.expenseDate.getTime() === toDateOnly(values.expenseDate).getTime() &&
+    saved.description === values.description &&
+    saved.recipient === emptyToNull(values.recipient) &&
+    saved.notes === emptyToNull(values.notes)
+  if (!same) {
+    return {
+      ok: false,
+      error: `Non ho registrato niente: ${what} c'è già, è arrivata al primo tentativo con dati diversi da quelli scritti ora. ${again}`,
+      existingId: saved.id,
+    }
+  }
+  return { ok: true, data: { id: saved.id } }
+}
+
 export async function registerExpense(
   values: ExpenseCreateValues,
-): Promise<ActionResult<{ id: string }>> {
+): Promise<KeyedActionResult<{ id: string }>> {
   const { userId } = await requireAdmin()
 
   const parsed = expenseCreateSchema.safeParse(values)
@@ -80,6 +123,12 @@ export async function registerExpense(
   const amountCents = Math.round(parsed.data.amountEur * 100)
 
   try {
+    const earlier = await previousAttempt(parsed.data)
+    if (earlier) {
+      revalidatePath(EXPENSES_PATH)
+      return earlier
+    }
+
     const years = await resolveYearIds(expenseDate)
     const created = await prisma.expense.create({
       data: {
@@ -92,6 +141,7 @@ export async function registerExpense(
         description: parsed.data.description,
         recipient: emptyToNull(parsed.data.recipient),
         notes: emptyToNull(parsed.data.notes),
+        idempotencyKey: parsed.data.idempotencyKey,
       },
       select: { id: true },
     })
@@ -106,6 +156,14 @@ export async function registerExpense(
     revalidatePath(EXPENSES_PATH)
     return { ok: true, data: { id: created.id } }
   } catch (error) {
+    // Due invii insieme: il secondo si ferma sull'indice unico
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const concurrent = await previousAttempt(parsed.data).catch(() => null)
+      if (concurrent) return concurrent
+    }
     return { ok: false, error: mapPrismaError(error) }
   }
 }

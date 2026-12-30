@@ -5,6 +5,12 @@ export const uuidSchema = z.string().uuid({
   message: "Identificativo non valido",
 })
 
+// Chiave di idempotenza dei moduli che registrano denaro (§17.58). La genera
+// il modulo: se manca o è rotta la pagina è vecchia
+export const idempotencyKeySchema = z
+  .string({ message: "Ricarica la pagina e riprova" })
+  .uuid({ message: "Ricarica la pagina e riprova" })
+
 // Email optional (Parent può non avere email)
 export const emailOptionalSchema = z
   .string()
@@ -62,6 +68,12 @@ export const nonEmptyStringSchema = (fieldLabel: string) =>
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string }
+
+// Come ActionResult, per i salvataggi con chiave di idempotenza: se il primo
+// tentativo era già arrivato con dati diversi, dice quale riga c'è già
+export type KeyedActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; existingId?: string }
 
 // Upper bound per Zod .max() su date da <Input type="date"> — evita il
 // border bug in cui il midnight UTC del picker viene rigettato come futuro.
