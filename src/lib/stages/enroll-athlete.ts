@@ -65,7 +65,7 @@ function computeScheduleDueDate(
 function mapPrismaError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") return "Iscrizione duplicata"
-    if (error.code === "P2003") return "Riferimento a record inesistente"
+    if (error.code === "P2003") return "Un dato collegato non esiste più: ricarica la pagina e riprova"
     if (error.code === "P2025") return "Risorsa non trovata"
   }
   logError("[stage enroll] unexpected error", error)

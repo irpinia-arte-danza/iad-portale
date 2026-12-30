@@ -56,11 +56,16 @@ export function BulkSendReceiptsDialog({
     notAttempted: number
   } | null>(null)
 
-  const total = targets.length
+  // Le ricevute di questo invio, fissate alla partenza: quelle inviate escono
+  // da «Da consegnare» e la selezione dietro si svuota («9 di 0 inviate»)
+  const [batch, setBatch] = useState<Target[] | null>(null)
+
+  const total = (batch ?? targets).length
   const percent = total === 0 ? 0 : Math.round((processed / total) * 100)
   const overQuota = total > quota.remaining
 
   async function run() {
+    setBatch(targets)
     setPhase("running")
     let sent = 0
     const failed: Failure[] = []
@@ -95,13 +100,17 @@ export function BulkSendReceiptsDialog({
     }
 
     setPhase("done")
-    router.refresh()
   }
 
   function handleOpenChange(next: boolean) {
     if (phase === "running") return
     onOpenChange(next)
-    if (!next && phase === "done") onFinished()
+    if (!next && phase === "done") {
+      onFinished()
+      // Solo alla chiusura: se l'elenco si aggiorna prima, può restare vuoto e
+      // portarsi via il riepilogo
+      router.refresh()
+    }
   }
 
   function blockWhileRunning(event: Event) {

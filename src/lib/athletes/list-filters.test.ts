@@ -9,6 +9,7 @@ import {
   isStepFilter,
   parseAthleteListFilter,
   parseAthleteListSort,
+  athleteStatusWhere,
   parseAthleteStatusFilter,
   type AthleteListFilterStep,
   type AthleteListSort,
@@ -224,6 +225,11 @@ describe("attive e ritirate", () => {
 
   it("le ritirate si chiedono per nome", () => {
     expect(parseAthleteStatusFilter("ritirate")).toBe("ritirate")
+    expect(parseAthleteStatusFilter("solo-attive")).toBe("solo-attive")
+    expect(parseAthleteStatusFilter("in-prova")).toBe("in-prova")
+    expect(athleteStatusWhere("solo-attive")).toBe("ACTIVE")
+    expect(athleteStatusWhere("in-prova")).toBe("TRIAL")
+    expect(athleteStatusWhere("attive")).toEqual({ not: "WITHDRAWN" })
   })
 })
 

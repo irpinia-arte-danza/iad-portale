@@ -36,8 +36,6 @@ export const getUserProfile = cache(async (userId: string) => {
       lastName: true,
       phone: true,
       role: true,
-      themePreference: true,
-      localePreference: true,
     },
   })
   if (!user) throw new Error("Utente non trovato")

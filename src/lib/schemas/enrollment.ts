@@ -1,10 +1,10 @@
 import { z } from "zod"
 
 import { FIRST_MONTH_CHOICES } from "@/lib/fees/first-month"
-import { isNotInFuture, uuidSchema } from "./common"
+import { isNotInFuture } from "./common"
 
 export const enrollmentCreateSchema = z.object({
-  courseId: uuidSchema,
+  courseId: z.string().uuid({ message: "Scegli un corso" }),
   enrollmentDate: z
     .date()
     .refine(isNotInFuture, {

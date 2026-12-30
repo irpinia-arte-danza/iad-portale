@@ -23,13 +23,17 @@ import { formatEuro } from "@/lib/utils/format"
 // alti 44 px a tutta larghezza: si usa con una mano, dal telefono.
 // ─────────────────────────────────────────────────────────────────────────
 
+const INTRO =
+  "Con un bonifico, copiando i dati qui sotto nell'app della banca, oppure in contanti in sala."
+
 type Props = {
   accountHolder: string
   // Già con gli spazi ogni quattro (prettyIban): si legge e si ricopia
   ibanPretty: string
   // Senza spazi: è quello che va incollato nell'app della banca
   ibanElectronic: string
-  // Solo le rate in ritardo e dei prossimi 30 giorni, ognuna con l'importo
+  // Solo le rate in ritardo e dei prossimi 30 giorni, ognuna con l'importo.
+  // Nessuna: il blocco è chiuso, da aprire
   references: PaymentReference[]
 }
 
@@ -39,37 +43,61 @@ export function PaymentInstructions({
   ibanElectronic,
   references,
 }: Props) {
+  const details = (
+    <>
+      <CopyBlock label="Intestatario" value={accountHolder} copyValue={accountHolder} />
+      <CopyBlock label="IBAN" value={ibanPretty} copyValue={ibanElectronic} mono />
+      {references.length === 0 ? (
+        <p className="text-sm">
+          Nella causale scrivi nome e cognome di chi frequenta e il mese che paghi.
+        </p>
+      ) : null}
+      {references.length > 1 ? (
+        <p className="text-sm">
+          Un bonifico per ogni causale, con l&apos;importo scritto accanto.
+        </p>
+      ) : null}
+      {references.map((r) => (
+        <CopyBlock
+          key={r.key}
+          label={references.length > 1 ? `Causale per ${r.athleteName}` : "Causale"}
+          value={r.reference}
+          copyValue={r.reference}
+          amountCents={r.amountCents}
+        />
+      ))}
+      <p className="text-sm text-muted-foreground">
+        <strong className="font-medium text-foreground">Oppure in contanti in sala</strong>: la
+        ricevuta la trovi qui appena la segreteria la registra.
+      </p>
+    </>
+  )
+
+  // Niente in scadenza: chiuso, ma sempre lì (stesso stile di «Prossime rate»)
+  if (references.length === 0) {
+    return (
+      <details className="group rounded-lg border bg-card">
+        <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm font-medium">
+          <span>Come pagare</span>
+          <span className="text-xs text-muted-foreground transition group-open:rotate-180">
+            ▾
+          </span>
+        </summary>
+        <div className="space-y-4 border-t px-4 py-4">
+          <p className="text-sm text-muted-foreground">{INTRO}</p>
+          {details}
+        </div>
+      </details>
+    )
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Come pagare</CardTitle>
-        <CardDescription>
-          Con un bonifico, copiando i tre dati qui sotto nell&apos;app della banca, oppure in
-          contanti in sala.
-        </CardDescription>
+        <CardDescription>{INTRO}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <CopyBlock label="Intestatario" value={accountHolder} copyValue={accountHolder} />
-        <CopyBlock label="IBAN" value={ibanPretty} copyValue={ibanElectronic} mono />
-        {references.length > 1 ? (
-          <p className="text-sm">
-            Un bonifico per ogni causale, con l&apos;importo scritto accanto.
-          </p>
-        ) : null}
-        {references.map((r) => (
-          <CopyBlock
-            key={r.key}
-            label={references.length > 1 ? `Causale per ${r.athleteName}` : "Causale"}
-            value={r.reference}
-            copyValue={r.reference}
-            amountCents={r.amountCents}
-          />
-        ))}
-        <p className="text-sm text-muted-foreground">
-          <strong className="font-medium text-foreground">Oppure in contanti in sala</strong>: la
-          ricevuta la trovi qui appena la segreteria la registra.
-        </p>
-      </CardContent>
+      <CardContent className="space-y-4">{details}</CardContent>
     </Card>
   )
 }

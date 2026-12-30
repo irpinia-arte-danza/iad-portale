@@ -156,10 +156,7 @@ export function ShowcaseInfoTab({ showcase }: Props) {
                       Cancellare il saggio?
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                      Verrà marcato come «Cancellato» (soft delete). Le
-                      partecipazioni e gli storici di pagamento restano
-                      intatti. Operazione reversibile dal Cestino. Blocca se
-                      esistono pagamenti già registrati.
+                      Il saggio va nel Cestino, da dove si può ripristinare. Le partecipazioni restano salvate. Se ci sono pagamenti già registrati non si può cancellare.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>

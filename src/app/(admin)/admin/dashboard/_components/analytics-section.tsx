@@ -30,8 +30,7 @@ export function AnalyticsSection({
       <div>
         <h2 className="text-lg font-semibold">Andamento</h2>
         <p className="text-sm text-muted-foreground">
-          Ultimi 12 mesi · Corsi e retention sull&apos;anno accademico
-          corrente.
+          Ultimi 12 mesi · Corsi e rinnovi dell&apos;anno accademico corrente.
         </p>
       </div>
 

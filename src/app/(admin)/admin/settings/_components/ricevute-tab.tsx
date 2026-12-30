@@ -1,10 +1,20 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import {
   Card,
   CardContent,
@@ -31,6 +41,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useBeforeUnloadGuard } from "@/lib/hooks/use-dirty-form"
+import { isCounterJump } from "@/lib/receipts/counter-jump"
 import {
   counterCandidate,
   formatReceiptNumber,
@@ -81,6 +92,7 @@ export function RicevuteTab({
   onDirtyChange,
 }: RicevuteTabProps) {
   const [isPending, startTransition] = useActionPending()
+  const [toConfirm, setToConfirm] = useState<RicevuteValues | null>(null)
 
   const form = useForm<RicevuteValues>({
     resolver: zodResolver(ricevuteSchema),
@@ -133,7 +145,19 @@ export function RicevuteTab({
       ? "serie unica"
       : `periodo ${preview.storedPeriod}`
 
+  // Il valore salvato: dopo un salvataggio è quello nuovo
+  const savedCounter =
+    form.formState.defaultValues?.receiptNumber ?? initial.receiptNumber
+
   function onSubmit(values: RicevuteValues) {
+    if (isCounterJump(savedCounter, values.receiptNumber)) {
+      setToConfirm(values)
+      return
+    }
+    save(values)
+  }
+
+  function save(values: RicevuteValues) {
     startTransition(async () => {
       const res = await callAction(() => updateRicevute(values))
       if (res.ok) {
@@ -328,8 +352,7 @@ export function RicevuteTab({
           <CardHeader>
             <CardTitle>Testo in calce (opzionale)</CardTitle>
             <CardDescription>
-              Note legali o messaggio breve stampato nel footer della ricevuta
-              PDF (es. art. 15 TUIR).
+              Note legali o messaggio breve stampato in fondo alla ricevuta (es. art. 15 TUIR).
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -359,6 +382,36 @@ export function RicevuteTab({
           onSave={form.handleSubmit(onSubmit)}
           onDiscard={onDiscard}
         />
+
+        <AlertDialog
+          open={toConfirm !== null}
+          onOpenChange={(open) => {
+            if (!open) setToConfirm(null)
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Ultimo numero da {savedCounter} a {toConfirm?.receiptNumber}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Prima era <strong>{savedCounter}</strong>, adesso hai scritto{" "}
+                <strong>{toConfirm?.receiptNumber}</strong>. La prossima ricevuta
+                sarà la <strong className="font-mono">{nextNumber}</strong>.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Torna a correggere</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  if (toConfirm) save(toConfirm)
+                }}
+              >
+                Sì, salva {toConfirm?.receiptNumber}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </form>
     </Form>
   )

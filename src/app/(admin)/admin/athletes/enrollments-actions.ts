@@ -51,7 +51,7 @@ function mapPrismaError(error: unknown): string {
       return "Allieva già iscritta a questo corso per l'anno corrente"
     }
     if (error.code === "P2025") return "Iscrizione non trovata"
-    if (error.code === "P2003") return "Riferimento a record inesistente"
+    if (error.code === "P2003") return "Un dato collegato non esiste più: ricarica la pagina e riprova"
   }
   logError("[enrollments action] unexpected error", error)
   return GENERIC_ERROR_MESSAGE

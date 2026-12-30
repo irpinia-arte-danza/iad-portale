@@ -91,8 +91,7 @@ export function SchedulesSection({ courseId, schedules }: Props) {
             {schedules.length === 0
               ? "Nessun orario configurato"
               : `${schedules.length} ${
-                  schedules.length === 1 ? "slot" : "slot"
-                } settimanali`}
+                  schedules.length === 1 ? "orario" : "orari" } a settimana`}
           </CardDescription>
         </div>
         <Button size="sm" onClick={openCreate}>

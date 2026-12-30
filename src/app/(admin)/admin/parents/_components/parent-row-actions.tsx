@@ -178,7 +178,7 @@ export function ParentRowActions({
             <AlertDialogTitle>Eliminare questo genitore?</AlertDialogTitle>
             <AlertDialogDescription>
               Stai per eliminare {parent.firstName} {parent.lastName}.
-              L&apos;operazione è reversibile (soft delete) ma il genitore non sarà
+              Si può ripristinare dal Cestino, ma il genitore non sarà
               più visibile nell&apos;elenco e non potrà più entrare nell&apos;area
               genitori finché non viene ripristinato dal Cestino.
             </AlertDialogDescription>

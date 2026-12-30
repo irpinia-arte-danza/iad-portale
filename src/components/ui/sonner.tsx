@@ -4,6 +4,9 @@ import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
+// La barra in alto è di 56-64 px
+const BELOW_HEADER = "calc(env(safe-area-inset-top, 0px) + 4.5rem)"
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
 
@@ -15,6 +18,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      // In alto, sotto la barra: in basso copriva «Salva», la barra dei
+      // genitori e le barre di selezione
+      position="top-center"
+      offset={{ top: BELOW_HEADER }}
+      mobileOffset={{ top: BELOW_HEADER }}
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />

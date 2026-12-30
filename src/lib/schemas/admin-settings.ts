@@ -13,7 +13,6 @@ import {
   phoneSchema,
 } from "./common"
 import {
-  hexColorSchema,
   italianIbanSchema,
   italianVatSchema,
   organizationFiscalCodeSchema,
@@ -92,16 +91,6 @@ export const associationSchema = z
 export type AssociationValues = z.infer<typeof associationSchema>
 
 // ============================================================================
-// Tab Brand
-// ============================================================================
-export const brandSchema = z.object({
-  primaryColor: hexColorSchema,
-  secondaryColor: hexColorSchema,
-})
-
-export type BrandValues = z.infer<typeof brandSchema>
-
-// ============================================================================
 // Tab Ricevute
 // ============================================================================
 // L'anno scritto nel numero e quello che fa ripartire il progressivo devono
@@ -169,8 +158,6 @@ export const profileSchema = z.object({
   lastName: nonEmptyStringSchema("Cognome"),
   email: emailRequiredSchema,
   phone: phoneSchema,
-  themePreference: z.enum(["light", "dark", "system"]),
-  localePreference: z.enum(["it", "en"]),
 })
 
 export type ProfileValues = z.infer<typeof profileSchema>

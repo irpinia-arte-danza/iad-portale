@@ -4,10 +4,11 @@ import { useCallback, useState } from "react"
 
 import type {
   AssociationValues,
-  BrandValues,
   ProfileValues,
   RicevuteValues,
 } from "@/lib/schemas/admin-settings"
+import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard"
+import { leavePage } from "@/lib/forms/leave-guard"
 import type { AdminLoginRow, KnownDevice, PreviousLogin } from "@/lib/auth/admin-logins"
 import type { NumberingPreviewContext } from "@/lib/receipts/numbering-context"
 import type { ReminderConfigValues } from "@/lib/schemas/reminder-config"
@@ -22,7 +23,6 @@ import { AccountTab } from "./account-tab"
 import { AdminTab } from "./admin-tab"
 import { AssociationTab } from "./association-tab"
 import { BrandTab } from "./brand-tab"
-import { DirtyGuardDialog } from "./dirty-guard-dialog"
 import { ReminderTab } from "./reminder-tab"
 import { RicevuteTab } from "./ricevute-tab"
 import {
@@ -37,7 +37,6 @@ interface SettingsShellProps {
   initialTab?: string
   initialAssociation: AssociationValues
   initialBrand: {
-    colors: BrandValues
     logos: {
       logoUrl: string | null
       logoDarkUrl: string | null
@@ -47,8 +46,8 @@ interface SettingsShellProps {
   }
   initialRicevute: RicevuteValues
   receiptPreview: NumberingPreviewContext
-  initialReminder: ReminderConfigValues
-  initialReminderPreview: CronPreview
+  // null: la scheda «Promemoria» non c'è (AUTO_REMINDERS_ENABLED)
+  reminders: { config: ReminderConfigValues; preview: CronPreview } | null
   initialProfile: ProfileValues
   admins: {
     id: string
@@ -77,25 +76,16 @@ export function SettingsShell(props: SettingsShellProps) {
       : "associazione",
   )
   const [dirty, setDirty] = useState(false)
-  const [pendingTab, setPendingTab] = useState<SettingsTabKey | null>(null)
 
   const onDirtyChange = useCallback((d: boolean) => setDirty(d), [])
 
   function onNavChange(next: SettingsTabKey) {
     if (next === active) return
-    if (dirty) {
-      setPendingTab(next)
-      return
-    }
-    setActive(next)
-  }
-
-  function onConfirmDiscard() {
-    if (pendingTab) {
+    // Con modifiche non salvate chiede UnsavedChangesGuard
+    leavePage(() => {
       setDirty(false)
-      setActive(pendingTab)
-      setPendingTab(null)
-    }
+      setActive(next)
+    })
   }
 
   return (
@@ -122,12 +112,7 @@ export function SettingsShell(props: SettingsShellProps) {
         {active === "accessi" ? <AccessTab key="accessi" {...props.access} /> : null}
 
         {active === "brand" ? (
-          <BrandTab
-            key="brand"
-            initialColors={props.initialBrand.colors}
-            initialLogos={props.initialBrand.logos}
-            onDirtyChange={onDirtyChange}
-          />
+          <BrandTab key="brand" initialLogos={props.initialBrand.logos} />
         ) : null}
 
         {active === "ricevute" ? (
@@ -139,11 +124,11 @@ export function SettingsShell(props: SettingsShellProps) {
           />
         ) : null}
 
-        {active === "reminder" ? (
+        {active === "reminder" && props.reminders ? (
           <ReminderTab
             key="reminder"
-            initial={props.initialReminder}
-            initialPreview={props.initialReminderPreview}
+            initial={props.reminders.config}
+            initialPreview={props.reminders.preview}
             onDirtyChange={onDirtyChange}
           />
         ) : null}
@@ -159,13 +144,7 @@ export function SettingsShell(props: SettingsShellProps) {
         ) : null}
       </div>
 
-      <DirtyGuardDialog
-        open={pendingTab !== null}
-        onOpenChange={(o) => {
-          if (!o) setPendingTab(null)
-        }}
-        onConfirm={onConfirmDiscard}
-      />
+      <UnsavedChangesGuard dirty={dirty} />
     </div>
   )
 }

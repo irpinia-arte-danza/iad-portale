@@ -73,8 +73,6 @@ const profile = (email: string) => ({
   lastName: "Admin",
   email,
   phone: "",
-  themePreference: "dark" as const,
-  localePreference: "it" as const,
 })
 
 beforeEach(() => {

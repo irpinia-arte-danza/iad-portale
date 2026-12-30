@@ -32,7 +32,7 @@ function mapPrismaError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") return "Codice fiscale già esistente"
     if (error.code === "P2025") return "Allieva non trovata"
-    if (error.code === "P2003") return "Riferimento a record inesistente"
+    if (error.code === "P2003") return "Un dato collegato non esiste più: ricarica la pagina e riprova"
   }
   logError("[athletes action] unexpected error", error)
   return GENERIC_ERROR_MESSAGE

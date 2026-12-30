@@ -16,6 +16,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import type { EmailStatus } from "@prisma/client"
+import { EMAIL_STATUS_LABELS } from "@/lib/email/status-labels"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 
@@ -34,7 +36,8 @@ type EmailLogRow = {
   recipientEmail: string
   recipientName: string | null
   subject: string
-  status: string
+  status: EmailStatus
+  failureReason: string | null
   sentAt: Date
 }
 
@@ -52,7 +55,7 @@ export function StageEmailTab({ stageId, stageTitle, logs }: Props) {
   function onSend() {
     if (
       !confirm(
-        `Inviare l'invito a tutte le allieve attive con genitore email-consenzante per «${stageTitle}»?`,
+        `Mandare l'invito per «${stageTitle}» a tutte le allieve attive la cui famiglia ha accettato le comunicazioni per email?`,
       )
     )
       return
@@ -64,7 +67,7 @@ export function StageEmailTab({ stageId, stageTitle, logs }: Props) {
         return
       }
       const d = res.data!
-      const msg = `Inviate: ${d.sent} · Già inviate: ${d.alreadySent} · Senza email: ${d.skippedNoEmail} · Senza consenso: ${d.skippedNoCommsConsent} · Fallite: ${d.failed}`
+      const msg = `Inviate: ${d.sent} · Già inviate: ${d.alreadySent} · Senza email: ${d.skippedNoEmail} · Senza consenso: ${d.skippedNoCommsConsent} · Non inviate: ${d.failed}`
       setResultMsg(msg)
       if (d.transportError) toast.error(d.transportError)
       else if (d.sent > 0) toast.success(`${d.sent} email inviate`)
@@ -80,8 +83,7 @@ export function StageEmailTab({ stageId, stageTitle, logs }: Props) {
           <CardTitle>Invito allieve</CardTitle>
           <p className="text-sm text-muted-foreground">
             Manda un&apos;email a tutte le famiglie attive con consenso
-            comunicazioni. Idempotente: ciascuna allieva riceve l&apos;invito
-            una sola volta per stage.
+            comunicazioni. Chi l&apos;ha già ricevuto per questo stage non lo riceve di nuovo.
           </p>
         </div>
         <Button onClick={onSend} disabled={isPending}>
@@ -135,7 +137,14 @@ export function StageEmailTab({ stageId, stageTitle, logs }: Props) {
                     </TableCell>
                     <TableCell className="text-sm">{l.subject}</TableCell>
                     <TableCell>
-                      <StatusBadge status={l.status} />
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <StatusBadge status={l.status} />
+                        {l.failureReason ? (
+                          <span className="text-xs text-muted-foreground">
+                            {l.failureReason}
+                          </span>
+                        ) : null}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -148,12 +157,12 @@ export function StageEmailTab({ stageId, stageTitle, logs }: Props) {
   )
 }
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status }: { status: EmailStatus }) {
   if (status === "SENT" || status === "DELIVERED" || status === "OPENED") {
-    return <Badge>{status}</Badge>
+    return <Badge>{EMAIL_STATUS_LABELS[status]}</Badge>
   }
   if (status === "BOUNCED" || status === "FAILED" || status === "COMPLAINED") {
-    return <Badge variant="destructive">{status}</Badge>
+    return <Badge variant="destructive">{EMAIL_STATUS_LABELS[status]}</Badge>
   }
-  return <Badge variant="secondary">{status}</Badge>
+  return <Badge variant="secondary">{EMAIL_STATUS_LABELS[status]}</Badge>
 }

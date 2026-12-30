@@ -155,7 +155,7 @@ export function AthleteRowActions({
             <AlertDialogTitle>Eliminare questa allieva?</AlertDialogTitle>
             <AlertDialogDescription>
               Stai per eliminare {athlete.firstName} {athlete.lastName}.
-              L&apos;operazione è reversibile (soft delete) ma l&apos;allieva
+              Si può ripristinare dal Cestino, ma l&apos;allieva
               non sarà più visibile nell&apos;elenco. I genitori collegati
               restano intatti.
             </AlertDialogDescription>

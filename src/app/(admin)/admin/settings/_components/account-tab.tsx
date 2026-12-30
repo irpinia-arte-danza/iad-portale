@@ -24,13 +24,6 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { useBeforeUnloadGuard } from "@/lib/hooks/use-dirty-form"
 import { passwordPolicyHint } from "@/lib/auth/password-policy"
 import {
@@ -115,8 +108,7 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
             <CardHeader>
               <CardTitle>Dati personali</CardTitle>
               <CardDescription>
-                Nome, email e contatti personali. L&apos;email è usata anche per il
-                login.
+                Nome, email e contatti personali. L&apos;email serve anche per entrare.
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -176,62 +168,6 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
                         value={field.value ?? ""}
                       />
                     </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Preferenze</CardTitle>
-              <CardDescription>
-                Tema e lingua dell&apos;interfaccia. Si applicano solo al tuo
-                account.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="themePreference"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Tema</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="system">Automatico</SelectItem>
-                        <SelectItem value="light">Chiaro</SelectItem>
-                        <SelectItem value="dark">Scuro</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="localePreference"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Lingua</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="it">Italiano</SelectItem>
-                        <SelectItem value="en">English</SelectItem>
-                      </SelectContent>
-                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}

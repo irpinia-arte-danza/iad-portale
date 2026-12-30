@@ -244,7 +244,7 @@ export async function saveAttendance(
     logError("[teacher session] save attendance failed", error)
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === "P2003") {
-        return { ok: false, error: "Riferimento a record inesistente" }
+        return { ok: false, error: "Un dato collegato non esiste più: ricarica la pagina e riprova" }
       }
     }
     return { ok: false, error: "Errore salvataggio presenze" }

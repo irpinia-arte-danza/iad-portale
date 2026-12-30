@@ -1,5 +1,6 @@
 import "server-only"
 
+import { withFailureReason } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
 
@@ -179,6 +180,7 @@ export async function getStageEmailLogs(stageId: string) {
       recipientName: true,
       subject: true,
       status: true,
+      errorMessage: true,
       sentAt: true,
       athleteId: true,
     },
@@ -186,5 +188,5 @@ export async function getStageEmailLogs(stageId: string) {
     take: 200,
   })
 
-  return logs
+  return logs.map(withFailureReason)
 }

@@ -2,6 +2,7 @@ import "server-only"
 
 import { AuditAction, EmailStatus, EmailTrigger } from "@prisma/client"
 
+import { sendFailureReason } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { renderTemplate } from "@/lib/resend/render-template"
 import { sendEmail } from "@/lib/resend/send-email"
@@ -126,7 +127,7 @@ export async function sendReceiptEmailCore(params: {
       ok: false,
       code: "TEMPLATE",
       error:
-        "Il template «ricevuta-emessa» manca o è disattivato: controllalo in Testi delle email.",
+        "Il testo «ricevuta-emessa» manca o è disattivato: controllalo in Testi delle email.",
     }
   }
 
@@ -166,7 +167,7 @@ export async function sendReceiptEmailCore(params: {
       code: code ?? "SEND_FAILED",
       error: providerMessage(
         code ?? "SEND_FAILED",
-        `Invio non riuscito: ${result.error}`,
+        `Invio non riuscito: ${sendFailureReason(result.error)}`,
       ),
     }
   }

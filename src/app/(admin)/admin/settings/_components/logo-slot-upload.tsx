@@ -155,8 +155,7 @@ export function LogoSlotUpload({
               <AlertDialogHeader>
                 <AlertDialogTitle>Elimina logo</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Il file verrà rimosso dallo storage e l&apos;UI tornerà al
-                  placeholder.
+                  Il file viene eliminato e al suo posto torna il logo provvisorio.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

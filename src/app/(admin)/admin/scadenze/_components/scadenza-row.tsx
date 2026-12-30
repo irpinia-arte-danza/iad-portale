@@ -247,12 +247,7 @@ export function ScadenzaRow({
               </DropdownMenuItem>
             ) : null}
             {s.status !== "PAID" ? (
-              <DropdownMenuItem
-                onSelect={(e) => {
-                  e.preventDefault()
-                  onEditAmount()
-                }}
-              >
+              <DropdownMenuItem onSelect={onEditAmount}>
                 <PencilLine className="h-4 w-4" />
                 Modifica importo
               </DropdownMenuItem>

@@ -6,6 +6,7 @@ import { EmailStatus, EmailTrigger, type EmailLog } from "@prisma/client"
 
 import { isPersonalLinkMilestone } from "@/lib/auth/access-status-types"
 import { requireAdmin } from "@/lib/auth/require-admin"
+import { sendFailureReason } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { sendReceiptEmailCore } from "@/lib/receipts/send-receipt-email"
 import { RECEIPT_EMAIL_TEMPLATE_SLUG } from "@/lib/resend/template-usage"
@@ -27,13 +28,13 @@ export async function resendFromLog(
   })
 
   if (!log) {
-    return { ok: false, error: "Log non trovato" }
+    return { ok: false, error: "Email non trovata: ricarica la pagina" }
   }
 
   if (log.status !== EmailStatus.FAILED) {
     return {
       ok: false,
-      error: "Solo email con stato FAILED possono essere reinviate",
+      error: "Si reinviano solo le email non inviate",
     }
   }
 
@@ -122,7 +123,9 @@ export async function resendFromLog(
   for (const l of logs) revalidateLogPages(l)
   if (log.paymentScheduleId) revalidatePath("/admin/scadenze")
 
-  return result.success ? { ok: true } : { ok: false, error: result.error }
+  return result.success
+    ? { ok: true }
+    : { ok: false, error: `Email non inviata: ${sendFailureReason(result.error)}` }
 }
 
 // Le righe della stessa email fallita, una per rata. Quelle fallite non hanno

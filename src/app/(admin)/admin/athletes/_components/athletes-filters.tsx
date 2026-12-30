@@ -17,6 +17,7 @@ import { GUARDIAN_GAP_FILTER } from "@/lib/athletes/guardian-gap"
 import {
   ATHLETE_FILTER_LABELS,
   ATHLETE_SORT_LABELS,
+  ATHLETE_STATUS_FILTER_LABELS,
   OVERDUE_FILTER,
   athleteSortParam,
   type AthleteListFilter,
@@ -159,6 +160,19 @@ export function AthletesFilters({
             onClick={() => updateParams({ filtro: null })}
           >
             <span>{ATHLETE_FILTER_LABELS[extra]}</span>
+            <X className="h-3.5 w-3.5 opacity-80" />
+          </Button>
+        ) : null}
+        {/* Dai riquadri «Attive» e «In prova» della dashboard */}
+        {stato === "solo-attive" || stato === "in-prova" ? (
+          <Button
+            type="button"
+            variant="default"
+            aria-pressed
+            className="h-11 gap-2 rounded-full px-4"
+            onClick={() => updateParams({ stato: null })}
+          >
+            <span>{ATHLETE_STATUS_FILTER_LABELS[stato]}</span>
             <X className="h-3.5 w-3.5 opacity-80" />
           </Button>
         ) : null}

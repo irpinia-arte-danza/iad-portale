@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { CourseType, ExpenseType } from "@prisma/client"
 import { ArchiveRestore, Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -46,6 +47,8 @@ import {
   normalizeCertType,
 } from "@/lib/schemas/medical-certificate"
 
+import { COURSE_TYPE_LABELS } from "@/lib/schemas/course"
+import { EXPENSE_TYPE_LABELS } from "@/lib/schemas/expense"
 import { callAction } from "@/lib/actions/call-action"
 
 import {
@@ -122,13 +125,13 @@ type Teacher = {
 type CourseRow = {
   id: string
   name: string
-  type: string
+  type: CourseType
   isActive: boolean
   deletedAt: Date | null
 }
 type ExpenseRow = {
   id: string
-  type: string
+  type: ExpenseType
   amountCents: number
   expenseDate: Date
   description: string | null
@@ -313,7 +316,7 @@ export function CestinoClient({
         id: c.id,
         cells: [
           c.name,
-          c.type,
+          COURSE_TYPE_LABELS[c.type],
           c.isActive ? (
             <Badge key={`${c.id}-active`}>Attivo</Badge>
           ) : (
@@ -336,13 +339,13 @@ export function CestinoClient({
       rows: expenses.map((e) => ({
         id: e.id,
         cells: [
-          e.type,
+          EXPENSE_TYPE_LABELS[e.type],
           formatEuro(e.amountCents),
           formatDateShort(new Date(e.expenseDate)),
           e.description ?? "—",
           daysAgo(e.deletedAt),
         ],
-        label: `${e.type} · ${formatEuro(e.amountCents)} · ${formatDateShort(new Date(e.expenseDate))}`,
+        label: `${EXPENSE_TYPE_LABELS[e.type]} · ${formatEuro(e.amountCents)} · ${formatDateShort(new Date(e.expenseDate))}`,
         kind: "expense",
       })),
     },

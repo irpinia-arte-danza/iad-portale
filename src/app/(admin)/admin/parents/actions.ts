@@ -41,7 +41,7 @@ function mapPrismaError(error: unknown): string {
       return "Valore duplicato"
     }
     if (error.code === "P2025") return "Genitore non trovato"
-    if (error.code === "P2003") return "Riferimento a record inesistente"
+    if (error.code === "P2003") return "Un dato collegato non esiste più: ricarica la pagina e riprova"
   }
   logError("[parents action] unexpected error", error)
   return GENERIC_ERROR_MESSAGE

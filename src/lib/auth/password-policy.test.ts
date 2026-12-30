@@ -68,7 +68,7 @@ describe("passwordErrorMessage: weak_password dice la regola vera", () => {
 
   it("testo che non riconosciamo: quello di Supabase, non una regola inventata", () => {
     expect(passwordErrorMessage(weak("Password must be stronger.", []))).toBe(
-      "Supabase non accetta questa password: Password must be stronger.",
+      "Questa password non è accettata: Password must be stronger.",
     )
   })
 })

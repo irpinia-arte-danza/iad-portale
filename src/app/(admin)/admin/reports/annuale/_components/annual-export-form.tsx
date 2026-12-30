@@ -90,8 +90,7 @@ export function AnnualExportForm({
   if (years.length === 0) {
     return (
       <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-        Nessun anno fiscale configurato. Crea un FiscalYear nelle
-        impostazioni per abilitare l&apos;export.
+        Nessun anno fiscale configurato. Senza un anno fiscale l&apos;export non si può scaricare: avvisa chi segue il portale.
       </div>
     )
   }
@@ -169,7 +168,7 @@ export function AnnualExportForm({
           </li>
           <li>
             <span className="font-mono">03_Bilancio_{selected || "{year}"}.pdf</span>{" "}
-            — sintesi KPI + entrate e uscite per tipologia
+            — riepilogo, entrate e uscite per tipologia
           </li>
           <li>
             <span className="font-mono">04_Ricevute_{selected || "{year}"}.xlsx</span>{" "}
