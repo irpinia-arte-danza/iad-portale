@@ -316,9 +316,7 @@ export function AcademicYearsClient({ years, prepareNext }: Props) {
               Impostare {makingCurrent?.label} come anno corrente?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Le dashboard genitori e insegnanti mostreranno i dati di questo
-              anno. L&apos;anno corrente attuale (se presente) verrà
-              riclassificato come storico.
+              Genitori e insegnanti vedranno i dati di questo anno. L&apos;anno corrente di adesso passa fra quelli conclusi.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

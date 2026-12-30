@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ScrollFade } from "@/components/scroll-fade"
+import { AUTO_REMINDERS_ENABLED } from "@/lib/scadenze/auto-reminders"
 import { cn } from "@/lib/utils"
 
 export type SettingsTabKey =
@@ -29,19 +30,25 @@ export type SettingsTabKey =
   | "reminder"
   | "admin"
 
-export const SETTINGS_TABS: {
+type SettingsTab = {
   key: SettingsTabKey
   label: string
   icon: React.ComponentType<{ className?: string }>
-}[] = [
+}
+
+const ALL_TABS: SettingsTab[] = [
   { key: "account", label: "Account", icon: UserRound },
   { key: "accessi", label: "Accessi", icon: History },
   { key: "associazione", label: "Associazione", icon: Building2 },
-  { key: "brand", label: "Brand", icon: Palette },
+  { key: "brand", label: "Logo e colori", icon: Palette },
   { key: "ricevute", label: "Ricevute", icon: FileText },
   { key: "reminder", label: "Promemoria", icon: BellRing },
   { key: "admin", label: "Admin", icon: ShieldCheck },
 ]
+
+export const SETTINGS_TABS = ALL_TABS.filter(
+  (t) => t.key !== "reminder" || AUTO_REMINDERS_ENABLED,
+)
 
 interface SettingsNavProps {
   active: SettingsTabKey

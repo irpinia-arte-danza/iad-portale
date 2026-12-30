@@ -27,13 +27,13 @@ export async function resendFromLog(
   })
 
   if (!log) {
-    return { ok: false, error: "Log non trovato" }
+    return { ok: false, error: "Email non trovata: ricarica la pagina" }
   }
 
   if (log.status !== EmailStatus.FAILED) {
     return {
       ok: false,
-      error: "Solo email con stato FAILED possono essere reinviate",
+      error: "Si reinviano solo le email non inviate",
     }
   }
 

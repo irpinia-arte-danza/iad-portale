@@ -136,21 +136,6 @@ export default async function TeacherDetailPage({ params }: PageProps) {
             </CardContent>
           </Card>
         </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Compensi</CardTitle>
-            <CardDescription>
-              Disponibile dopo Sprint 4 (Finanze + compensi sportivi)
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              In questa sezione troverai storico compensi, totale anno corrente
-              e stato soglia €15.000 per regime sportivo dilettantistico.
-            </p>
-          </CardContent>
-        </Card>
       </ResourceContent>
     </>
   )

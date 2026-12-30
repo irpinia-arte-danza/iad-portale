@@ -25,7 +25,7 @@ export function RetentionKPI({ data }: RetentionKPIProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <UserCheck className="h-4 w-4 text-muted-foreground" />
-          Retention anno su anno
+          Rinnovi da un anno all&apos;altro
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4">
@@ -61,7 +61,7 @@ export function RetentionKPI({ data }: RetentionKPIProps) {
             </p>
             <p className="text-xs text-muted-foreground">
               Servono almeno due anni accademici con iscrizioni per
-              calcolare la retention.
+              calcolare i rinnovi.
             </p>
           </div>
         )}

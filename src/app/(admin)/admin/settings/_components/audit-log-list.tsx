@@ -4,7 +4,7 @@ import { formatDateShort } from "@/lib/utils/format"
 import type { AuditLogRow } from "../queries"
 
 const ACTION_LABELS: Record<string, string> = {
-  UPDATE_BRAND: "Brand aggiornato",
+  UPDATE_BRAND: "Colori aggiornati",
   UPDATE_ASSOCIATION: "Dati associazione aggiornati",
   UPDATE_RICEVUTE: "Numerazione ricevute aggiornata",
   UPDATE_PROFILE: "Profilo aggiornato",

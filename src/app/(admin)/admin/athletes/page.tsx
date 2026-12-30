@@ -15,6 +15,7 @@ import { listCoursesForFilter } from "../scadenze/queries"
 import { GUARDIAN_GAP_FILTER } from "@/lib/athletes/guardian-gap"
 import {
   ATHLETE_FILTER_LABELS,
+  ATHLETE_STATUS_FILTER_LABELS,
   OVERDUE_FILTER,
   athleteSortParam,
   parseAthleteListFilter,
@@ -132,8 +133,11 @@ export default async function AthletesPage({ searchParams }: PageProps) {
       param: "corso",
     })
   }
-  if (stato === "ritirate") {
-    activeFilters.push({ label: "Ritirate", param: "stato" })
+  if (stato !== "attive") {
+    activeFilters.push({
+      label: ATHLETE_STATUS_FILTER_LABELS[stato],
+      param: "stato",
+    })
   }
   const searching = isSearchable(search)
   // Il filtro da solo ha già la sua frase, ed è una buona notizia

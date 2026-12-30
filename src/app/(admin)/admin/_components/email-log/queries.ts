@@ -9,30 +9,16 @@ const emailLogRowArgs = Prisma.validator<Prisma.EmailLogDefaultArgs>()({
   select: {
     id: true,
     sentAt: true,
-    deliveredAt: true,
-    openedAt: true,
-    bouncedAt: true,
-    complainedAt: true,
     status: true,
-    triggeredBy: true,
     milestoneKey: true,
     subject: true,
     bodyHtml: true,
     bodyText: true,
     recipientEmail: true,
     recipientName: true,
-    templateSlug: true,
-    providerId: true,
-    errorMessage: true,
     athleteId: true,
     parentId: true,
     paymentScheduleId: true,
-    sentByUser: {
-      select: { id: true, firstName: true, lastName: true, email: true },
-    },
-    template: {
-      select: { slug: true, name: true, category: true },
-    },
   },
 })
 

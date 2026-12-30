@@ -211,12 +211,12 @@ export function SendReminderDialog({
 
   const templateSelect = (
     <div className="space-y-2">
-      <Label htmlFor="template-select">Template</Label>
+      <Label htmlFor="template-select">Testo da mandare</Label>
       {isLoadingTemplates && templates === null ? (
         <Skeleton className="h-10 w-full" />
       ) : templatesEmpty ? (
         <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-          Nessun template attivo. Crea un template in Impostazioni.
+          Nessun testo in uso: attivane uno in Testi delle email.
         </div>
       ) : (
         <Select
@@ -225,7 +225,7 @@ export function SendReminderDialog({
           disabled={isSending}
         >
           <SelectTrigger id="template-select">
-            <SelectValue placeholder="Seleziona template" />
+            <SelectValue placeholder="Scegli il testo" />
           </SelectTrigger>
           <SelectContent>
             {templates?.map((t) => (

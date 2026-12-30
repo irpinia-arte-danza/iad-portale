@@ -77,7 +77,7 @@ export async function updateEmailTemplate(
     })
 
     if (!before) {
-      return { ok: false, error: "Template non trovato" }
+      return { ok: false, error: "Testo non trovato: ricarica la pagina" }
     }
 
     const changes = diffTemplate(before, parsed.data)

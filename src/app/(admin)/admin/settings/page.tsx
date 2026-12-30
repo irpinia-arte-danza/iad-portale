@@ -8,6 +8,7 @@ import { adminHasVerifiedFactor, getSessionLevel } from "@/lib/auth/mfa"
 import { countUnusedRecoveryCodes } from "@/lib/auth/recovery-codes"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { loadNumberingPreviewContext } from "@/lib/receipts/numbering-context"
+import { AUTO_REMINDERS_ENABLED } from "@/lib/scadenze/auto-reminders"
 import type {
   AssociationValues,
   BrandValues,
@@ -45,8 +46,7 @@ export default async function SettingsPage({ searchParams }: PageProps) {
     profile,
     adminUsers,
     auditRows,
-    reminder,
-    reminderPreview,
+    reminders,
     logins,
     devices,
     deviceId,
@@ -58,8 +58,10 @@ export default async function SettingsPage({ searchParams }: PageProps) {
     getUserProfile(userId),
     getAdminUsers(),
     getSettingsAuditLog(50),
-    getReminderConfig(),
-    previewCronReminders(),
+    // Scheda nascosta: niente anteprima da calcolare a ogni apertura
+    AUTO_REMINDERS_ENABLED
+      ? Promise.all([getReminderConfig(), previewCronReminders()])
+      : null,
     // Accessi: i propri, degli ultimi 90 giorni, e i propri dispositivi
     listAdminLogins(userId),
     listKnownDevices(userId),
@@ -150,7 +152,7 @@ export default async function SettingsPage({ searchParams }: PageProps) {
       <ResourceHeader
         breadcrumbs={[{ label: "Impostazioni" }]}
         title="Impostazioni"
-        description="Dati associazione, brand, numerazione ricevute, account e amministratori."
+        description="Dati associazione, logo e colori, numerazione ricevute, account e amministratori."
       />
       <ResourceContent>
         <SettingsShell
@@ -160,8 +162,9 @@ export default async function SettingsPage({ searchParams }: PageProps) {
           initialBrand={initialBrand}
           initialRicevute={initialRicevute}
           receiptPreview={receiptPreview}
-          initialReminder={reminder}
-          initialReminderPreview={reminderPreview}
+          reminders={
+            reminders && { config: reminders[0], preview: reminders[1] }
+          }
           initialProfile={initialProfile}
           admins={admins}
           cardManagers={cardManagers}

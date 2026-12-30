@@ -173,19 +173,6 @@ export default async function ParentDetailPage({ params }: PageProps) {
           </Card>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Riepilogo pagamenti</CardTitle>
-            <CardDescription>In arrivo nei prossimi sprint.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              In questa sezione troverai totali pagati, scadenze aperte, saldo
-              corrente e azioni rapide per inviare solleciti.
-            </p>
-          </CardContent>
-        </Card>
-
         <EmailLogTable
           title="Storico email"
           description="Tutte le email inviate a questo genitore, in ordine cronologico."

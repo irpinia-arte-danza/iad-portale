@@ -65,8 +65,7 @@ export function ScheduleUnwaiveDialog({
           <AlertDialogTitle>Rimettere la scadenza come dovuta?</AlertDialogTitle>
           <AlertDialogDescription>
             {schedule.courseName} — scadenza {formatDate(schedule.dueDate)}. La
-            scadenza tornerà da pagare e il motivo verrà cancellato (resta
-            nell&apos;audit).
+            scadenza tornerà da pagare e il motivo verrà cancellato (resta nel registro delle modifiche).
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

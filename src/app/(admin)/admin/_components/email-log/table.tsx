@@ -2,15 +2,11 @@
 
 import { useState } from "react"
 import {
-  Clock,
   Eye,
-  Info,
-  KeyRound,
   Loader2,
   MailX,
   MoreHorizontal,
   RefreshCw,
-  UserCog,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -48,11 +44,11 @@ import { EmailStatus } from "@prisma/client"
 import { isPersonalLinkMilestone } from "@/lib/auth/access-status-types"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { EMAIL_STATUS_LABELS } from "@/lib/email/status-labels"
 
 import { resendFromLog } from "./actions"
 import { EmailLogPreviewDialog } from "./preview-dialog"
 import type { EmailLogRow } from "./queries"
-import { EmailLogTechnicalDialog } from "./technical-dialog"
 
 const DATETIME_IT = new Intl.DateTimeFormat("it-IT", {
   day: "2-digit",
@@ -61,16 +57,6 @@ const DATETIME_IT = new Intl.DateTimeFormat("it-IT", {
   hour: "2-digit",
   minute: "2-digit",
 })
-
-const STATUS_LABEL: Record<EmailStatus, string> = {
-  PENDING: "In attesa",
-  SENT: "Inviata",
-  DELIVERED: "Consegnata",
-  OPENED: "Aperta",
-  BOUNCED: "Bounce",
-  COMPLAINED: "Spam",
-  FAILED: "Errore",
-}
 
 const STATUS_CLASS: Record<EmailStatus, string> = {
   PENDING:
@@ -96,7 +82,6 @@ interface Props {
 
 export function EmailLogTable({ title, description, logs }: Props) {
   const [previewLog, setPreviewLog] = useState<EmailLogRow | null>(null)
-  const [technicalLog, setTechnicalLog] = useState<EmailLogRow | null>(null)
   const [resendingId, setResendingId] = useState<string | null>(null)
   const [, startResend] = useActionPending()
 
@@ -135,14 +120,10 @@ export function EmailLogTable({ title, description, logs }: Props) {
                   <TableRow>
                     <TableHead className="w-[140px]">Data</TableHead>
                     <TableHead>Oggetto</TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      Template
-                    </TableHead>
                     <TableHead className="hidden lg:table-cell">
                       Destinatario
                     </TableHead>
-                    <TableHead className="w-[120px]">Stato</TableHead>
-                    <TableHead className="w-[80px]">Trigger</TableHead>
+                    <TableHead className="w-[150px]">Stato</TableHead>
                     <TableHead className="w-[60px] text-right">
                       <span className="sr-only">Azioni</span>
                     </TableHead>
@@ -154,28 +135,6 @@ export function EmailLogTable({ title, description, logs }: Props) {
                     const canResend =
                       log.status === EmailStatus.FAILED &&
                       !isPersonalLinkMilestone(log.milestoneKey)
-                    const triggerIcon =
-                      log.triggeredBy === "CRON" ? (
-                        <Clock className="h-3.5 w-3.5" />
-                      ) : log.triggeredBy === "SELF_SERVICE" ? (
-                        <KeyRound className="h-3.5 w-3.5" />
-                      ) : (
-                        <UserCog className="h-3.5 w-3.5" />
-                      )
-                    const triggerTooltip =
-                      log.triggeredBy === "CRON"
-                        ? "Invio automatico (cron)"
-                        : log.triggeredBy === "SELF_SERVICE"
-                          ? "Richiesta dall'utente (password dimenticata)"
-                          : `Invio manuale da ${
-                            [
-                              log.sentByUser.firstName,
-                              log.sentByUser.lastName,
-                            ]
-                              .filter(Boolean)
-                              .join(" ") || log.sentByUser.email
-                          }`
-
                     return (
                       <TableRow key={log.id}>
                         <TableCell className="text-xs tabular-nums">
@@ -183,16 +142,6 @@ export function EmailLogTable({ title, description, logs }: Props) {
                         </TableCell>
                         <TableCell className="max-w-[300px] truncate font-medium">
                           {log.subject}
-                        </TableCell>
-                        <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
-                          {log.template?.name ??
-                            (log.templateSlug ? (
-                              <span className="italic">
-                                {log.templateSlug} (eliminato)
-                              </span>
-                            ) : (
-                              "—"
-                            ))}
                         </TableCell>
                         <TableCell className="hidden lg:table-cell text-xs">
                           <Tooltip>
@@ -211,18 +160,8 @@ export function EmailLogTable({ title, description, logs }: Props) {
                             variant="outline"
                             className={STATUS_CLASS[log.status]}
                           >
-                            {STATUS_LABEL[log.status]}
+                            {EMAIL_STATUS_LABELS[log.status]}
                           </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span className="inline-flex items-center gap-1 text-muted-foreground">
-                                {triggerIcon}
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent>{triggerTooltip}</TooltipContent>
-                          </Tooltip>
                         </TableCell>
                         <TableCell className="text-right">
                           <DropdownMenu>
@@ -247,12 +186,6 @@ export function EmailLogTable({ title, description, logs }: Props) {
                               >
                                 <Eye className="mr-2 h-4 w-4" />
                                 Anteprima contenuto
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => setTechnicalLog(log)}
-                              >
-                                <Info className="mr-2 h-4 w-4" />
-                                Dettagli tecnici
                               </DropdownMenuItem>
                               {canResend ? (
                                 <>
@@ -283,14 +216,6 @@ export function EmailLogTable({ title, description, logs }: Props) {
         open={previewLog !== null}
         onOpenChange={(o) => {
           if (!o) setPreviewLog(null)
-        }}
-      />
-
-      <EmailLogTechnicalDialog
-        log={technicalLog}
-        open={technicalLog !== null}
-        onOpenChange={(o) => {
-          if (!o) setTechnicalLog(null)
         }}
       />
     </>

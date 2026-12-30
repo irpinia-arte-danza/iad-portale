@@ -39,8 +39,8 @@ function mapPrismaError(error: unknown): string {
       }
       return "Questo genitore è già collegato a questa allieva"
     }
-    if (error.code === "P2025") return "Record non trovato"
-    if (error.code === "P2003") return "Riferimento a record inesistente"
+    if (error.code === "P2025") return "Questo dato non esiste più: ricarica la pagina"
+    if (error.code === "P2003") return "Un dato collegato non esiste più: ricarica la pagina e riprova"
   }
   logError("[guardians action] unexpected error", error)
   return GENERIC_ERROR_MESSAGE
@@ -297,7 +297,7 @@ export async function updateGuardianRelation(
       return pivot.athleteId
     })
     if (!athleteId) {
-      return { ok: false, error: "Record non trovato" }
+      return { ok: false, error: "Questo dato non esiste più: ricarica la pagina" }
     }
     await logAudit({
       userId,

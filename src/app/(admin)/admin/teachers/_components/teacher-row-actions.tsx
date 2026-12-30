@@ -146,7 +146,7 @@ export function TeacherRowActions({ teacher, accessStatus }: TeacherRowActionsPr
             <AlertDialogTitle>Eliminare questo insegnante?</AlertDialogTitle>
             <AlertDialogDescription>
               Stai per eliminare {teacher.firstName} {teacher.lastName}.
-              L&apos;operazione è reversibile (soft delete) ma l&apos;insegnante
+              Si può ripristinare dal Cestino, ma l&apos;insegnante
               non sarà più visibile nell&apos;elenco e non potrà più entrare
               nell&apos;area insegnanti finché non viene ripristinato dal Cestino.
             </AlertDialogDescription>

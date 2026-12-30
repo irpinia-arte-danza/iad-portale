@@ -73,6 +73,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.60 Certificati: vale l'emissione più recente. Tessere: il controllo prima di salvare
   - §17.61 Home della famiglia: quanto deve adesso, e cosa resta di una maggiorenne
   - §17.62 Ricevute per il commercialista: quadratura, anno, testo in Excel
+  - §17.63 Modifiche non salvate, messaggi in alto, testi a schermo
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -510,6 +511,13 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Estremi dell'anno**: `startDate`/`endDate` di `FiscalYear` sono `@db.Date`, si usano così. `setHours(0,0,0,0)` fuori da un server in UTC li sposta al giorno prima (§17.40).
 - **Testo che sembra una formula** (= + - @): negli .xlsx cella di tipo testo con formato `@`, senza apostrofo (`excel.ts`); nei CSV l'apostrofo davanti, perché il tipo di cella non esiste (`csv.ts`). Gli importi non si toccano.
 - **Ricevute, ricerca**: cerca in tutti gli anni e, senza un filtro scelto, fra tutte; altrimenti a gennaio una ricevuta di dicembre non si troverebbe.
+
+**§17.63 Modifiche non salvate, messaggi in alto, testi a schermo** (dicembre 2026):
+- **`beforeunload` non basta**: i link del portale cambiano pagina senza scaricarla. `UnsavedChangesGuard` (`src/components/forms/`) ferma link e tasto Indietro; chi naviga da codice (ricerca, Esci) passa da `leavePage` (`src/lib/forms/leave-guard.ts`). Per Indietro aggiunge un passo con lo stesso indirizzo alla cronologia, tolto da solo dopo il salvataggio.
+- **Toast in alto, sotto la barra**: in basso coprivano «Salva», la barra dei genitori e le barre di selezione.
+- **Riepilogo di un invio di gruppo**: l'elenco delle righe si fissa alla partenza e `router.refresh()` parte alla chiusura. Le righe inviate escono dal filtro, e il conteggio diventava «9 di 0».
+- **`AUTO_REMINDERS_ENABLED`** (`src/lib/scadenze/auto-reminders.ts`) nasconde la scheda «Promemoria» finché il cron è spento.
+- **Mai un enum a schermo**: etichette da `EMAIL_STATUS_LABELS`, `EXPENSE_TYPE_LABELS`, `COURSE_TYPE_LABELS`.
 
 ---
 

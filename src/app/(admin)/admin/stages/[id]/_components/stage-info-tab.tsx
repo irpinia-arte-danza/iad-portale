@@ -145,10 +145,7 @@ export function StageInfoTab({ stage }: Props) {
                   <AlertDialogHeader>
                     <AlertDialogTitle>Cancellare lo stage?</AlertDialogTitle>
                     <AlertDialogDescription>
-                      Verrà marcato come «Cancellato» (soft delete) e le
-                      iscrizioni esistenti saranno preservate. Le iscrizioni
-                      saranno chiuse automaticamente. Operazione reversibile
-                      dal Cestino.
+                      Lo stage esce dagli elenchi e nessuna può più iscriversi. Le iscrizioni già fatte restano salvate. Dal portale non si può ripristinare.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>

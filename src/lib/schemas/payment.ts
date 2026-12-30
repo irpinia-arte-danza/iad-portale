@@ -68,7 +68,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 }
 
 const paymentFields = z.object({
-  athleteId: uuidSchema,
+  athleteId: z.string().uuid({ message: "Scegli un'allieva" }),
   parentId: z.string().uuid().optional().or(z.literal("")),
   // Scadenze che il pagamento chiude: anche più d'una, una sola ricevuta.
   // Vuoto = pagamento libero (es. lezione di prova), e va detto con

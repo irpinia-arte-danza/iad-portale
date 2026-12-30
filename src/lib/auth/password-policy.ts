@@ -148,8 +148,8 @@ export function weakPasswordMessage(error: PasswordAuthError): string {
 
   // weak_password con un testo che non riconosciamo: quello di Supabase
   return text
-    ? `Supabase non accetta questa password: ${text}`
-    : "Supabase non accetta questa password: scegline una più lunga o più varia."
+    ? `Questa password non è accettata: ${text}`
+    : "Questa password non è accettata: scegline una più lunga o più varia."
 }
 
 const SESSION_CODES = new Set([
@@ -182,7 +182,7 @@ export function passwordErrorMessage(error: PasswordAuthError): string {
     return "Troppi tentativi in poco tempo: aspetta qualche minuto e riprova."
   }
   if (error.name === "AuthRetryableFetchError") {
-    return "Supabase non risponde: controlla la connessione e riprova."
+    return "Il servizio di accesso non risponde: controlla la connessione e riprova."
   }
   const detail = [error.message, error.code ? `codice ${error.code}` : null]
     .filter(Boolean)

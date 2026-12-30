@@ -129,7 +129,7 @@ export function TeacherDetailHeader({ teacher }: TeacherDetailHeaderProps) {
             <AlertDialogTitle>Eliminare questa insegnante?</AlertDialogTitle>
             <AlertDialogDescription>
               Stai per eliminare {teacher.firstName} {teacher.lastName}.
-              L&apos;operazione è reversibile (soft delete) ma l&apos;insegnante
+              Si può ripristinare dal Cestino, ma l&apos;insegnante
               non sarà più visibile nell&apos;elenco.
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -111,8 +111,7 @@ export function AdminTab({ currentUserId, admins, cardManagers, auditRows }: Adm
         <CardHeader>
           <CardTitle>Invita un amministratore</CardTitle>
           <CardDescription>
-            Spedisce un magic link via email. Al primo accesso l&apos;utente
-            imposta la password.
+            Manda un&apos;email con un link personale. Al primo accesso si sceglie la password.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -126,7 +125,7 @@ export function AdminTab({ currentUserId, admins, cardManagers, auditRows }: Adm
         <CardHeader>
           <CardTitle>Attività recente</CardTitle>
           <CardDescription>
-            Ultime modifiche effettuate alle impostazioni. Il log è immutabile.
+            Ultime modifiche effettuate alle impostazioni. Questo elenco non si può modificare.
           </CardDescription>
         </CardHeader>
         <CardContent>

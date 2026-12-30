@@ -31,6 +31,7 @@ import {
 } from "@/lib/search/person-search"
 import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
+import { leavePage } from "@/lib/forms/leave-guard"
 import { callAction } from "@/lib/actions/call-action"
 
 import { searchPeople } from "./search-actions"
@@ -94,7 +95,7 @@ export function AdminSearch() {
 
   function go(href: string) {
     close()
-    router.push(href)
+    leavePage(() => router.push(href))
   }
 
   const panel = (

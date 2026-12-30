@@ -39,9 +39,12 @@ export function ResourceHeader({
         >
           <Link
             href="/admin/dashboard"
-            className="flex items-center hover:text-foreground"
+            aria-label="Torna alla dashboard"
+            // 44 px da toccare, 12 da vedere: i margini negativi tengono la
+            // riga alta come prima
+            className="-m-4 flex size-11 shrink-0 items-center justify-center hover:text-foreground"
           >
-            <Home className="h-3 w-3" />
+            <Home className="h-3 w-3" aria-hidden />
           </Link>
           {breadcrumbs.map((crumb, idx) => (
             <div key={idx} className="flex items-center gap-1">

@@ -64,7 +64,7 @@ export function BrandTab({
     startTransition(async () => {
       const res = await callAction(() => updateBrand(values))
       if (res.ok) {
-        toast.success("Colori brand aggiornati")
+        toast.success("Colori aggiornati")
         form.reset(values)
       } else {
         toast.error(res.error)
@@ -82,7 +82,7 @@ export function BrandTab({
         <CardHeader>
           <CardTitle>Loghi</CardTitle>
           <CardDescription>
-            Carica i loghi dell&apos;ASD. Appaiono in dashboard, email e ricevute.
+            Carica i loghi dell&apos;ASD. Compaiono nel portale, nelle email e nelle ricevute.
             Dimensione massima 2 MB per file.
           </CardDescription>
         </CardHeader>
@@ -90,14 +90,14 @@ export function BrandTab({
           <LogoSlotUpload
             slot="logo-light"
             title="Logo principale (tema chiaro)"
-            description="Usato in header e ricevute"
+            description="In alto nel portale e nelle ricevute"
             hint="PNG/JPG/WebP/SVG · Sfondo chiaro consigliato"
             initialUrl={initialLogos.logoUrl}
           />
           <LogoSlotUpload
             slot="logo-dark"
             title="Logo alternativo (tema scuro)"
-            description="Visualizzato quando il tema dark è attivo"
+            description="Si vede quando il tema è scuro"
             hint="PNG/JPG/WebP/SVG · Ottimizzato per sfondi scuri"
             initialUrl={initialLogos.logoDarkUrl}
           />
@@ -110,8 +110,8 @@ export function BrandTab({
           />
           <LogoSlotUpload
             slot="favicon"
-            title="Favicon"
-            description="Icona mostrata nella tab del browser"
+            title="Icona del sito"
+            description="La piccola icona nella scheda del browser"
             hint="PNG/SVG/ICO 32×32 o 64×64"
             initialUrl={initialLogos.faviconUrl}
             previewClassName="h-24"
@@ -125,7 +125,7 @@ export function BrandTab({
             <CardHeader>
               <CardTitle>Colori</CardTitle>
               <CardDescription>
-                Colore primario (accent) e secondario, usati in UI e ricevute.
+                Colore principale e secondario.
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">

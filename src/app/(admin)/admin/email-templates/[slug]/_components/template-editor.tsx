@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 
+import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard"
 import { useBeforeUnloadGuard } from "@/lib/hooks/use-dirty-form"
 import {
   MOCK_TEMPLATE_VARS,
@@ -161,7 +162,7 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
         isActive,
       }))
       if (result.ok) {
-        toast.success("Template aggiornato")
+        toast.success("Testo aggiornato")
         router.refresh()
       } else {
         toast.error(result.error)
@@ -199,10 +200,10 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
           <div className="flex items-center justify-between rounded-md border p-3">
             <div className="flex flex-col">
               <Label htmlFor="is-active" className="text-sm font-medium">
-                Template attivo
+                Testo in uso
               </Label>
               <span className="text-xs text-muted-foreground">
-                Se disattivato non compare nel dialog invio sollecito.
+                Se lo spegni non compare fra i testi da mandare.
               </span>
             </div>
             <Switch
@@ -224,15 +225,15 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
               placeholder="Oggetto email"
             />
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Puoi inserire variabili come {"{allieva_nome}"}.</span>
+              <span>Puoi inserire segnaposto come {"{allieva_nome}"}.</span>
               <span>{subject.length}/200</span>
             </div>
           </div>
 
           <Tabs defaultValue="html" className="w-full">
             <TabsList>
-              <TabsTrigger value="html">HTML</TabsTrigger>
-              <TabsTrigger value="text">Testo (opzionale)</TabsTrigger>
+              <TabsTrigger value="html">Email (HTML)</TabsTrigger>
+              <TabsTrigger value="text">Solo testo (facoltativo)</TabsTrigger>
             </TabsList>
             <TabsContent value="html" className="mt-3">
               <Textarea
@@ -250,7 +251,7 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
                 value={bodyText}
                 onChange={(e) => setBodyText(e.target.value)}
                 onFocus={() => setActiveField("text")}
-                placeholder="Opzionale. Fallback plain-text per client senza HTML."
+                placeholder="Facoltativo: lo vede chi legge le email senza grafica."
                 className="min-h-[360px] font-mono text-xs"
               />
             </TabsContent>
@@ -271,7 +272,7 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
               {preview.bodyText ? (
                 <div>
                   <div className="mb-1 text-xs font-medium text-muted-foreground">
-                    Fallback testo
+                    Versione solo testo
                   </div>
                   <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded border bg-muted/30 p-3 font-mono text-xs">
                     {preview.bodyText}
@@ -284,9 +285,9 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
 
         <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
           <div className="rounded-md border p-3">
-            <div className="mb-1 text-sm font-medium">Variabili disponibili</div>
+            <div className="mb-1 text-sm font-medium">Segnaposto disponibili</div>
             <p className="text-xs text-muted-foreground">
-              Click per inserirle nel campo attivo ({activeFieldLabel(activeField)}).
+              Toccane uno per inserirlo nel campo in uso ({activeFieldLabel(activeField)}).
             </p>
           </div>
           {TEMPLATE_VAR_GROUPS.map((group) => (
@@ -324,12 +325,13 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
         onSave={handleSave}
         onDiscard={handleDiscard}
       />
+      <UnsavedChangesGuard dirty={isDirty} />
     </div>
   )
 }
 
 function activeFieldLabel(field: ActiveField): string {
   if (field === "subject") return "Oggetto"
-  if (field === "html") return "HTML"
-  return "Testo"
+  if (field === "html") return "Email"
+  return "Solo testo"
 }

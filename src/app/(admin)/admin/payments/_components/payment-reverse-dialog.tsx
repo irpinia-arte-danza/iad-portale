@@ -85,9 +85,9 @@ export function PaymentReverseDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Stornare questo pagamento?</AlertDialogTitle>
           <AlertDialogDescription>
-            Stai per stornare il pagamento di {payment.athleteName}. Lo status
-            verrà impostato a <strong>Stornato</strong>. L&apos;operazione è
-            tracciata ma non è reversibile dall&apos;interfaccia.
+            Il pagamento di {payment.athleteName} resta nell&apos;elenco, segnato come{" "}
+            <strong>Stornato</strong>. Non si può tornare indietro: per
+            correggerlo si registra un incasso nuovo.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {payment.validReceiptNumber ? (

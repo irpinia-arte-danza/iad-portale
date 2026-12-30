@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { leavePage } from "@/lib/forms/leave-guard"
 
 // Il menu utente in alto a destra, uguale nelle quattro aree (admin,
 // referente, genitori, insegnanti): tema Scuro/Chiaro ed Esci. È l'unico
@@ -74,7 +75,7 @@ export function UserMenu({ label }: { label?: string | null }) {
         <DropdownMenuItem
           className="min-h-11"
           disabled={isPending}
-          onSelect={onLogout}
+          onSelect={() => leavePage(onLogout)}
         >
           <LogOut className="size-4" />
           {isPending ? "Uscita..." : "Esci"}

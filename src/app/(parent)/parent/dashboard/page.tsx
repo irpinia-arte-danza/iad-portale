@@ -115,6 +115,19 @@ export default async function ParentDashboardPage() {
   const paymentsByAthlete = groupBy(payments, (p) => p.athleteId)
   const iban = brand?.iban ? normalizeIban(brand.iban) : ""
 
+  // Serve l'IBAN compilato. Sempre in pagina: aperto sotto «Da pagare» se c'è
+  // qualcosa in scadenza, altrimenti chiuso in fondo
+  const howToPay = iban ? (
+    <section aria-label="Come pagare">
+      <PaymentInstructions
+        accountHolder={brand?.accountHolder ?? ""}
+        ibanPretty={prettyIban(iban)}
+        ibanElectronic={iban}
+        references={paymentReferences(due.now)}
+      />
+    </section>
+  ) : null
+
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6">
       <header className="space-y-1">
@@ -232,17 +245,8 @@ export default async function ParentDashboardPage() {
         )}
       </section>
 
-      {/* ── Come pagare: con l'IBAN compilato e qualcosa da pagare ────── */}
-      {iban && due.now.length > 0 ? (
-        <section aria-label="Come pagare">
-          <PaymentInstructions
-            accountHolder={brand?.accountHolder ?? ""}
-            ibanPretty={prettyIban(iban)}
-            ibanElectronic={iban}
-            references={paymentReferences(due.now)}
-          />
-        </section>
-      ) : null}
+      {/* ── Come pagare: qui, aperto, se c'è da pagare adesso ─────────── */}
+      {due.now.length > 0 ? howToPay : null}
 
       {/* ── Ricevute ──────────────────────────────────────────────────── */}
       <section aria-labelledby="ricevute" className="space-y-3">
@@ -421,6 +425,8 @@ export default async function ParentDashboardPage() {
           </div>
         </details>
       </section>
+
+      {due.now.length === 0 ? howToPay : null}
     </div>
   )
 }

@@ -91,7 +91,7 @@ export const attendanceMarkSchema = z.object({
       }),
     )
     .min(1, "Nessuna presenza da aggiornare")
-    .max(500, "Troppe presenze in un solo batch"),
+    .max(500, "Troppe presenze in una volta sola"),
 })
 
 export type StageCreateValues = z.infer<typeof stageCreateSchema>

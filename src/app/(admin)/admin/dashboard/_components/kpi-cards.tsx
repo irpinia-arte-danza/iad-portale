@@ -14,6 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { athleteStatusHref } from "@/lib/athletes/list-filters"
 
 interface KpiCardsProps {
   stats: {
@@ -48,7 +49,7 @@ export function KpiCards({ stats }: KpiCardsProps) {
             title: "Attive",
             value: stats.athletesActive,
             icon: UserCheck,
-            href: "/admin/athletes",
+            href: athleteStatusHref("solo-attive"),
             description: "Iscrizione confermata",
             emphasis: false,
           },
@@ -57,7 +58,7 @@ export function KpiCards({ stats }: KpiCardsProps) {
       title: "In prova",
       value: stats.athletesTrial,
       icon: AlertCircle,
-      href: "/admin/athletes",
+      href: athleteStatusHref("in-prova"),
       description: "Lezioni di prova",
       emphasis: false,
     },

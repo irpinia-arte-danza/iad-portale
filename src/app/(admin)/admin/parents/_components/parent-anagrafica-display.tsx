@@ -85,14 +85,14 @@ export function ParentAnagraficaDisplay({
           </div>
           <div className="flex flex-wrap gap-1">
             {parent.receivesEmailCommunications ? (
-              <Badge variant="secondary">Email: on</Badge>
+              <Badge variant="secondary">Email: sì</Badge>
             ) : (
-              <Badge variant="outline">Email: off</Badge>
+              <Badge variant="outline">Email: no</Badge>
             )}
             {parent.remindersEnabled ? (
-              <Badge variant="secondary">Solleciti: on</Badge>
+              <Badge variant="secondary">Solleciti: sì</Badge>
             ) : (
-              <Badge variant="outline">Solleciti: off</Badge>
+              <Badge variant="outline">Solleciti: no</Badge>
             )}
           </div>
         </div>

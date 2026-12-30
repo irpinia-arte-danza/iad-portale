@@ -20,6 +20,7 @@ import {
 } from "@/lib/scadenze/reminder-trace"
 import { daysOverdue } from "@/lib/scadenze/due-label"
 import { isMinorAt } from "@/lib/utils/age"
+import { compareScadenze, type ScadenzeSort } from "@/lib/scadenze/order"
 import { todayDateOnly } from "@/lib/utils/date-only"
 
 export type ScadenzeStatoFilter =
@@ -29,7 +30,7 @@ export type ScadenzeStatoFilter =
   | "IN_SCADENZA_7GG"
   | "TUTTE"
 
-export type ScadenzeSort = "dueDate_asc" | "dueDate_desc" | "amount_desc"
+export type { ScadenzeSort }
 
 export type ScadenzeFilter = {
   stato: ScadenzeStatoFilter
@@ -222,19 +223,6 @@ export function scadenzeWhere(
   return withActiveCourseOrAssociationScheduleFilter({ AND: conditions })
 }
 
-function buildOrderBy(
-  sort: ScadenzeSort = "dueDate_asc",
-): Prisma.PaymentScheduleOrderByWithRelationInput {
-  switch (sort) {
-    case "dueDate_desc":
-      return { dueDate: "desc" }
-    case "amount_desc":
-      return { amountCents: "desc" }
-    default:
-      return { dueDate: "asc" }
-  }
-}
-
 export async function getScadenze(
   filter: ScadenzeFilter,
 ): Promise<ScadenzaWithDetails[]> {
@@ -246,11 +234,9 @@ export async function getScadenze(
       ? await recentlyRemindedIds()
       : undefined,
   )
-  const orderBy = buildOrderBy(filter.sortBy)
 
   const schedules = await prisma.paymentSchedule.findMany({
     where,
-    orderBy,
     include: {
       academicYear: { select: { id: true, label: true } },
       courseEnrollment: {
@@ -314,7 +300,7 @@ export async function getScadenze(
 
   const today = todayDateOnly()
 
-  return schedules.flatMap((s) => {
+  const rows = schedules.flatMap((s) => {
     const athlete = s.courseEnrollment?.athlete ?? s.athlete
     if (!athlete) return []
 
@@ -376,6 +362,9 @@ export async function getScadenze(
       },
     ]
   })
+  // L'allieva sta su due relazioni (iscrizione o rata diretta): l'ordine per
+  // nome si fa qui, non nella query
+  return rows.sort(compareScadenze(filter.sortBy))
 }
 
 export type ScadenzeCount = {

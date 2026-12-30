@@ -124,7 +124,7 @@ export default async function StageDetailPage({
             activeKey={activeTab}
             tabs={[
               { key: "info", label: "Info" },
-              { key: "roster", label: `Roster (${stage.enrollments.length})` },
+              { key: "roster", label: `Iscritte (${stage.enrollments.length})` },
               {
                 key: "presenze",
                 label: "Presenze",

@@ -178,7 +178,7 @@ export async function updateBrand(
     return { ok: true }
   } catch (error) {
     logError("[settings] updateBrand failed", error)
-    return { ok: false, error: "Errore aggiornamento brand" }
+    return { ok: false, error: "I colori non sono stati salvati: riprova" }
   }
 }
 

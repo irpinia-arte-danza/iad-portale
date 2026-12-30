@@ -19,6 +19,7 @@ import {
   type AthleteListFilter,
   type AthleteListFilterStep,
   type AthleteListSort,
+  athleteStatusWhere,
   type AthleteStatusFilter,
 } from "@/lib/athletes/list-filters"
 import { GUARDIAN_GAP_FILTER } from "@/lib/athletes/guardian-gap"
@@ -287,8 +288,7 @@ export async function listAthletes(
     ...nameSearchWhere(search ?? ""),
     // Attive e ritirate sono due elenchi diversi: "Attiva" su ogni riga non
     // diceva niente, e chi ha smesso si guarda a parte
-    status:
-      stato === "ritirate" ? "WITHDRAWN" : { not: "WITHDRAWN" as const },
+    status: athleteStatusWhere(stato),
   }
 
   const [athletes, currentAcademicYear, overdue] = await Promise.all([

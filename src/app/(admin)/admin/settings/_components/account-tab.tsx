@@ -115,8 +115,7 @@ export function AccountTab({ initial, onDirtyChange }: AccountTabProps) {
             <CardHeader>
               <CardTitle>Dati personali</CardTitle>
               <CardDescription>
-                Nome, email e contatti personali. L&apos;email è usata anche per il
-                login.
+                Nome, email e contatti personali. L&apos;email serve anche per entrare.
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">

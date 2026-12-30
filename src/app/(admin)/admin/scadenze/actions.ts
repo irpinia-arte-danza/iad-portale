@@ -11,6 +11,7 @@ import {
   ScheduleStatus,
 } from "@prisma/client"
 
+import { logError } from "@/lib/logging/log-error"
 import { prisma } from "@/lib/prisma"
 import { REQUEST_SCOPE_CONTRIBUTION } from "@/lib/medical-certificates/request-trace"
 import {
@@ -597,6 +598,7 @@ export async function sendReminderBatch(
         text: rendered.bodyText,
       })
     } catch (err) {
+      logError("[scadenze] testo del sollecito", err, { templateSlug })
       emails.failed += 1
       failedFamilies.push(first.recipientName)
       for (const item of items) {
@@ -606,7 +608,7 @@ export async function sendReminderBatch(
           recipientName: item.recipientName,
           status: "FAILED",
           error:
-            err instanceof Error ? err.message : "Errore rendering template",
+            "Il testo dell'email non si è potuto comporre: controllalo in Testi delle email",
         })
       }
     }

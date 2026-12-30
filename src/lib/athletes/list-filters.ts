@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client"
+
 import { GUARDIAN_GAP_FILTER } from "@/lib/athletes/guardian-gap"
 import type { SetupStepId } from "@/lib/athletes/setup-checklist"
 
@@ -72,13 +74,46 @@ export const ATHLETE_FILTER_LABELS: Record<AthleteListFilter, string> = {
 // ── Attive / Ritirate ────────────────────────────────────────────────────
 // Due popolazioni separate e non una colonna "Stato" con "Attiva" su ogni
 // riga: chi ha smesso si guarda a parte, e di default non si guarda.
-export const ATHLETE_STATUS_FILTERS = ["attive", "ritirate"] as const
+// «solo-attive» e «in-prova» arrivano dai riquadri della dashboard: «attive»
+// da sola comprende anche chi è in prova o sospesa.
+export const ATHLETE_STATUS_FILTERS = [
+  "attive",
+  "ritirate",
+  "solo-attive",
+  "in-prova",
+] as const
 export type AthleteStatusFilter = (typeof ATHLETE_STATUS_FILTERS)[number]
+
+export const ATHLETE_STATUS_FILTER_LABELS: Record<AthleteStatusFilter, string> = {
+  attive: "Attive",
+  ritirate: "Ritirate",
+  "solo-attive": "Iscrizione confermata",
+  "in-prova": "In prova",
+}
+
+export function athleteStatusWhere(
+  stato: AthleteStatusFilter,
+): Prisma.AthleteWhereInput["status"] {
+  switch (stato) {
+    case "ritirate":
+      return "WITHDRAWN"
+    case "solo-attive":
+      return "ACTIVE"
+    case "in-prova":
+      return "TRIAL"
+    case "attive":
+      return { not: "WITHDRAWN" }
+  }
+}
+
+export function athleteStatusHref(stato: AthleteStatusFilter): string {
+  return `/admin/athletes?stato=${stato}`
+}
 
 export function parseAthleteStatusFilter(
   value: string | undefined,
 ): AthleteStatusFilter {
-  return value === "ritirate" ? "ritirate" : "attive"
+  return ATHLETE_STATUS_FILTERS.find((stato) => stato === value) ?? "attive"
 }
 
 // ── Ordinamento ──────────────────────────────────────────────────────────

@@ -189,7 +189,7 @@ export function CorrispettiviFilters({
 
       <div className="flex justify-end">
         <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
-          Reset filtri
+          Togli i filtri
         </Button>
       </div>
     </div>

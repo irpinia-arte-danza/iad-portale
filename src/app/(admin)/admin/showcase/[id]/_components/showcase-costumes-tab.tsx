@@ -337,9 +337,7 @@ function CostumeCard({
                 <AlertDialogHeader>
                   <AlertDialogTitle>Cestinare il costume?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Il costume sarà cestinato (soft delete). Operazione
-                    reversibile dal Cestino. Bloccato se ci sono ancora
-                    assegnazioni: rimuovile prima.
+                    Il costume va nel Cestino, da dove si può ripristinare. Se è ancora assegnato a qualcuna non si può: togli prima le assegnazioni.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
