@@ -13,11 +13,8 @@ import {
 } from "@/lib/search/person-search"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { withActiveCourseOrAssociationScheduleFilter } from "@/lib/queries/active-schedule-filter"
-import {
-  summarizeReminders,
-  type ReminderSummary,
-  type ReminderTrace,
-} from "@/lib/scadenze/reminder-trace"
+import type { ReminderSummary } from "@/lib/scadenze/reminder-trace"
+import { loadReminderSummaries } from "@/lib/scadenze/reminder-traces"
 import { daysOverdue } from "@/lib/scadenze/due-label"
 import { isMinorAt } from "@/lib/utils/age"
 import { compareScadenze, type ScadenzeSort } from "@/lib/scadenze/order"
@@ -253,50 +250,7 @@ export async function getScadenze(
     },
   })
 
-  const scheduleIds = schedules.map((s) => s.id)
-
-  // Le singole righe e non un groupBy: dell'ultimo sollecito serve sapere
-  // anche da che canale è partito
-  const emailLogs =
-    scheduleIds.length > 0
-      ? await prisma.emailLog.findMany({
-          where: {
-            paymentScheduleId: { in: scheduleIds },
-            // Gli invii falliti non contano: nessuno li ha ricevuti
-            status: { not: EmailStatus.FAILED },
-          },
-          select: { paymentScheduleId: true, sentAt: true },
-        })
-      : []
-
-  // Solleciti aperti su WhatsApp: non sono email, stanno in AuditLog come la
-  // ricevuta condivisa. Qui si rimettono insieme le due fonti.
-  const whatsappRows =
-    scheduleIds.length > 0
-      ? await prisma.auditLog.findMany({
-          where: {
-            action: AuditAction.REMINDER_WHATSAPP_OPENED,
-            entityType: "PaymentSchedule",
-            entityId: { in: scheduleIds },
-          },
-          select: { entityId: true, createdAt: true },
-        })
-      : []
-
-  const tracesByScheduleId = new Map<string, ReminderTrace[]>()
-  function addTrace(scheduleId: string, trace: ReminderTrace) {
-    const list = tracesByScheduleId.get(scheduleId)
-    if (list) list.push(trace)
-    else tracesByScheduleId.set(scheduleId, [trace])
-  }
-  for (const log of emailLogs) {
-    if (!log.paymentScheduleId) continue
-    addTrace(log.paymentScheduleId, { at: log.sentAt, channel: "EMAIL" })
-  }
-  for (const row of whatsappRows) {
-    if (!row.entityId) continue
-    addTrace(row.entityId, { at: row.createdAt, channel: "WHATSAPP" })
-  }
+  const reminders = await loadReminderSummaries(schedules.map((s) => s.id))
 
   const today = todayDateOnly()
 
@@ -358,7 +312,7 @@ export async function getScadenze(
           id: s.academicYear.id,
           label: s.academicYear.label,
         },
-        reminders: summarizeReminders(tracesByScheduleId.get(s.id) ?? []),
+        reminders: reminders[s.id],
       },
     ]
   })

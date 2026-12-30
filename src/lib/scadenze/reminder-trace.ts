@@ -36,25 +36,23 @@ export function summarizeReminders(traces: ReminderTrace[]): ReminderSummary {
   return { count: traces.length, last }
 }
 
-const CHANNEL_LABEL: Record<ReminderChannel, string> = {
-  EMAIL: "per email",
-  WHATSAPP: "su WhatsApp",
+export const REMINDER_CHANNEL_LABEL: Record<ReminderChannel, string> = {
+  EMAIL: "email",
+  WHATSAPP: "WhatsApp",
 }
 
-// "Mai sollecitata" · "Sollecitata 2 volte · ultima 28/09 su WhatsApp"
+// "Mai sollecitata" · "Sollecitata il 28/09/2026 (WhatsApp) · 2 volte"
 export function reminderSummaryLabel(
   summary: ReminderSummary,
   at: Date = new Date(),
 ): string {
   if (!summary.last) return "Mai sollecitata"
 
-  const volte = summary.count === 1 ? "1 volta" : `${summary.count} volte`
   const quando = isSameDay(summary.last.at, at)
     ? "oggi"
-    : formatDateShort(summary.last.at)
-  const come = CHANNEL_LABEL[summary.last.channel]
-
-  return `Sollecitata ${volte} · ultima ${quando} ${come}`
+    : `il ${formatDateShort(summary.last.at)}`
+  const label = `Sollecitata ${quando} (${REMINDER_CHANNEL_LABEL[summary.last.channel]})`
+  return summary.count === 1 ? label : `${label} · ${summary.count} volte`
 }
 
 // Confronto sul giorno di Roma: "oggi" deve valere anche per un sollecito

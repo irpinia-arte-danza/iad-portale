@@ -10,6 +10,10 @@ import {
 } from "@/components/ui/card"
 import { associationFeeDescription } from "@/lib/fees/association-fee-label"
 import {
+  reminderSummaryLabel,
+  type ReminderSummary,
+} from "@/lib/scadenze/reminder-trace"
+import {
   computeScheduleDisplayStatus,
   type ScheduleDisplayStatus,
 } from "@/lib/utils/schedule-status"
@@ -39,6 +43,8 @@ type FlattenedSchedule = AthletePaymentSchedule & {
 interface SchedulesSectionProps {
   enrollments: AthleteEnrollment[]
   associationSchedules: AthleteAssociationSchedule[]
+  // Per rata: quando e come è stata sollecitata
+  reminders: Record<string, ReminderSummary>
 }
 
 function formatDate(date: Date): string {
@@ -74,6 +80,7 @@ function flatten(
 export function SchedulesSection({
   enrollments,
   associationSchedules,
+  reminders,
 }: SchedulesSectionProps) {
   const all = flatten(enrollments, associationSchedules)
 
@@ -148,7 +155,7 @@ export function SchedulesSection({
                       </h4>
                       <ul className="space-y-2">
                         {group.items.map((s) => (
-                          <ScheduleRow key={s.id} schedule={s} />
+                          <ScheduleRow key={s.id} schedule={s} reminders={reminders[s.id]} />
                         ))}
                       </ul>
                     </section>
@@ -161,7 +168,13 @@ export function SchedulesSection({
   )
 }
 
-function ScheduleRow({ schedule }: { schedule: FlattenedSchedule }) {
+function ScheduleRow({
+  schedule,
+  reminders,
+}: {
+  schedule: FlattenedSchedule
+  reminders: ReminderSummary | undefined
+}) {
   const displayStatus = computeScheduleDisplayStatus(schedule)
 
   return (
@@ -182,6 +195,12 @@ function ScheduleRow({ schedule }: { schedule: FlattenedSchedule }) {
           isPaid={schedule.status === "PAID"}
         />
         <StatusBadge status={displayStatus} />
+        {/* Sulle pagate e non dovute la storia dei solleciti non serve più */}
+        {reminders?.last && schedule.status === "DUE" ? (
+          <span className="text-xs text-muted-foreground">
+            {reminderSummaryLabel(reminders)}
+          </span>
+        ) : null}
       </div>
       <ScheduleRowActions
         schedule={{

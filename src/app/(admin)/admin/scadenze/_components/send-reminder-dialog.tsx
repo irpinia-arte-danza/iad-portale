@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { TwoChannelReminderDialog } from "@/components/reminders/two-channel-dialog"
@@ -16,17 +16,18 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { callAction, isConnectionFailure } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { composeReminder } from "@/lib/scadenze/reminder-message"
 
 import {
   listReminderTemplates,
-  planReminderBatch,
-  previewReminder,
+  loadReminder,
   recordWhatsappReminder,
   sendReminderBatch,
-  type ReminderPlan,
-  type ReminderPreview,
+  type ReminderPreselect,
+  type ReminderSetup,
   type ReminderTemplateOption,
 } from "../actions"
+import { ReminderRates } from "./reminder-rates"
 
 type Channel = "WHATSAPP" | "EMAIL"
 
@@ -39,6 +40,8 @@ interface SendReminderDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   scheduleIds: string[]
+  // Dalla riga di una rata: tutta la famiglia già spuntata
+  preselect?: ReminderPreselect
   defaultTemplateSlug?: string
   onSent?: () => void
 }
@@ -47,6 +50,7 @@ export function SendReminderDialog({
   open,
   onOpenChange,
   scheduleIds,
+  preselect = "FAMILY",
   defaultTemplateSlug,
   onSent,
 }: SendReminderDialogProps) {
@@ -55,24 +59,27 @@ export function SendReminderDialog({
     null,
   )
   const [templateSlug, setTemplateSlug] = useState<string>("")
-  const [preview, setPreview] = useState<ReminderPreview | null>(null)
-  const [previewError, setPreviewError] = useState<string | null>(null)
-  // Solo di gruppo: quante email partono e chi resta fuori
-  const [plan, setPlan] = useState<ReminderPlan | null>(null)
-  const [isLoadingPlan, startLoadingPlan] = useActionPending()
+  const [setup, setSetup] = useState<ReminderSetup | null>(null)
+  const [setupError, setSetupError] = useState<string | null>(null)
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [isLoadingSetup, startLoadingSetup] = useActionPending()
   const [isLoadingTemplates, startLoadingTemplates] = useActionPending()
-  const [isLoadingPreview, startLoadingPreview] = useActionPending()
   const [isSending, startSending] = useActionPending()
   const [channel, setChannel] = useState<Channel>("WHATSAPP")
   // Il testo per WhatsApp è modificabile: il modello è un punto di partenza,
-  // non una gabbia
-  const [whatsappText, setWhatsappText] = useState("")
+  // non una gabbia. null finché non si tocca
+  const [editedText, setEditedText] = useState<string | null>(null)
+  const recordingRef = useRef(false)
+  // Messaggio già aperto in WhatsApp ma da non mandare. Sta nel pannello e non
+  // in un toast: si legge tornando da WhatsApp, e non copre i tasti
+  const [doNotSend, setDoNotSend] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) {
-      setPreview(null)
-      setPreviewError(null)
-      setPlan(null)
+      setSetup(null)
+      setSetupError(null)
+      setEditedText(null)
+      setDoNotSend(null)
       return
     }
 
@@ -97,57 +104,84 @@ export function SendReminderDialog({
     })
   }, [open, defaultTemplateSlug, startLoadingTemplates])
 
-  // WhatsApp si manda a una famiglia per volta: il gruppo è solo per email
-  const count = scheduleIds.length
-  const isBulk = count > 1
-
-  useEffect(() => {
-    if (!open || !isBulk) return
-    startLoadingPlan(async () => {
-      const result = await callAction(() => planReminderBatch(scheduleIds))
+  function load(ids: string[], mode: ReminderPreselect) {
+    startLoadingSetup(async () => {
+      setSetupError(null)
+      const result = await callAction(() => loadReminder(ids, mode))
       if (!result.ok) {
-        setPreviewError(result.error)
+        setSetup(null)
+        setSetupError(result.error)
         return
       }
-      setPlan(result.plan)
-      if (result.plan.emails === 0) {
-        setPreviewError("Nessuna delle famiglie scelte può ricevere l'email.")
-      }
-    })
-  }, [open, isBulk, scheduleIds, startLoadingPlan])
-
-  // Nel gruppo l'anteprima è della prima famiglia che riceve davvero
-  const previewId = isBulk
-    ? (plan?.previewScheduleId ?? null)
-    : (scheduleIds[0] ?? null)
-
-  useEffect(() => {
-    if (!open || !templateSlug || !previewId) return
-
-    setPreviewError(null)
-    startLoadingPreview(async () => {
-      const result = await callAction(() =>
-        previewReminder(previewId, templateSlug),
-      )
-      if (!result.ok) {
-        setPreview(null)
-        setPreviewError(result.error)
-        return
-      }
-      const p = result.preview
-      setPreview(p)
-      setWhatsappText(p.whatsappText)
+      const next = result.setup
+      setSetup(next)
+      setEditedText(null)
+      setChecked(new Set(next.kind === "FAMILY" ? next.checkedIds : []))
       // Canale predefinito: WhatsApp se c'è il numero. È il canale che
       // Giuseppina usa già con le famiglie.
-      setChannel(p.recipientPhone ? "WHATSAPP" : "EMAIL")
+      setChannel(next.family?.recipientPhone ? "WHATSAPP" : "EMAIL")
     })
-  }, [open, templateSlug, previewId, startLoadingPreview])
+  }
+
+  // Una stringa e non l'array: chi apre il pannello può rifarlo a ogni render
+  const idsKey = scheduleIds.join(",")
+  useEffect(() => {
+    if (!open || !idsKey) return
+    load(idsKey.split(","), preselect)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `load` cambia a ogni render
+  }, [open, idsKey, preselect])
+
+  // WhatsApp si manda a una famiglia per volta: il gruppo è solo per email
+  const isBulk = setup?.kind === "GROUP"
+  const family = setup?.family ?? null
+  const template = templates?.find((t) => t.slug === templateSlug) ?? null
+  const chosen = useMemo(
+    () =>
+      isBulk
+        ? (family?.rates ?? [])
+        : (family?.rates.filter((r) => checked.has(r.scheduleId)) ?? []),
+    [family, isBulk, checked],
+  )
+  // Lo stesso testo che compone l'invio, con le rate scelte adesso
+  const message = useMemo(
+    () =>
+      template && family && chosen.length > 0
+        ? composeReminder(template, family.recipientName, chosen)
+        : null,
+    [template, family, chosen],
+  )
+  const previewError =
+    setupError ??
+    (setup && isBulk && !family
+      ? "Nessuna delle famiglie scelte può ricevere l'email."
+      : setup && chosen.length === 0
+        ? "Scegli almeno una rata."
+        : null)
+
+  // Rate o modello cambiati: il messaggio si riscrive, o il totale sarebbe
+  // quello di prima
+  function rewriteMessage() {
+    if (editedText !== null) {
+      toast.info("Messaggio riscritto: le tue modifiche al testo non ci sono più.")
+    }
+    setEditedText(null)
+  }
+
+  function toggleRate(scheduleId: string, on: boolean) {
+    const next = new Set(checked)
+    if (on) next.add(scheduleId)
+    else next.delete(scheduleId)
+    setChecked(next)
+    rewriteMessage()
+  }
+
+  const idsToSend = isBulk ? scheduleIds : chosen.map((r) => r.scheduleId)
 
   async function handleSend() {
-    if (!templateSlug || scheduleIds.length === 0) return
+    if (!templateSlug || idsToSend.length === 0) return
 
     startSending(async () => {
-      const response = await callAction(() => sendReminderBatch(scheduleIds, templateSlug))
+      const response = await callAction(() => sendReminderBatch(idsToSend, templateSlug))
       if ("failure" in response) {
         toast.error(response.error)
         return
@@ -183,30 +217,39 @@ export function SendReminderDialog({
         toast.error(summaryText, { duration: 15_000 })
       }
 
+      router.refresh()
       onSent?.()
       onOpenChange(false)
     })
   }
 
   const templatesEmpty = templates !== null && templates.length === 0
-  const emails = plan?.emails ?? 0
+  const emails = setup?.kind === "GROUP" ? setup.emails : 1
   const activeChannel: Channel = isBulk ? "EMAIL" : channel
 
   function openWhatsapp() {
-    const scheduleId = scheduleIds[0]
-    if (!scheduleId) return
+    if (recordingRef.current) return
+    recordingRef.current = true
+    setDoNotSend(null)
     // La traccia parte qui e non aspetta: il link si apre comunque, e la
     // riga si aggiorna quando il server ha registrato
-    void callAction(() => recordWhatsappReminder(scheduleId)).then((result) => {
-      // Rifiutata: la rata è stata incassata mentre il messaggio era aperto.
-      // La chat è già davanti, il messaggio no: si avvisa di non mandarlo.
+    void callAction(() => recordWhatsappReminder(idsToSend)).then((result) => {
+      recordingRef.current = false
+      router.refresh()
+      // Rifiutata: una rata è stata incassata mentre il messaggio era aperto.
+      // La chat è già davanti, il messaggio no: si avvisa di non mandarlo, e
+      // qui resta quello giusto.
+      if (!isConnectionFailure(result) && !result.ok) {
+        setDoNotSend(result.error)
+        load(idsToSend, "GIVEN")
+        return
+      }
       if (isConnectionFailure(result)) {
         toast.error("Connessione assente o lenta: il sollecito può non risultare nello storico.")
-      } else if (!result.ok) toast.error(`${result.error} Non mandare il messaggio.`)
-      router.refresh()
+      }
+      onSent?.()
+      onOpenChange(false)
     })
-    onSent?.()
-    onOpenChange(false)
   }
 
   const templateSelect = (
@@ -221,7 +264,10 @@ export function SendReminderDialog({
       ) : (
         <Select
           value={templateSlug}
-          onValueChange={setTemplateSlug}
+          onValueChange={(slug) => {
+            setTemplateSlug(slug)
+            rewriteMessage()
+          }}
           disabled={isSending}
         >
           <SelectTrigger id="template-select">
@@ -253,39 +299,75 @@ export function SendReminderDialog({
       title="Sollecita"
       description={
         isBulk
-          ? `Una email per famiglia, con l'elenco delle rate. ${count} scadenze scelte.`
+          ? "Una email per famiglia, con l'elenco delle rate scelte."
           : activeChannel === "WHATSAPP"
-            ? "Si apre WhatsApp con il messaggio già scritto: l'invio lo fai tu."
-            : "Verrà inviata 1 email al contatto della famiglia."
+            ? "Un messaggio per la famiglia, con le rate spuntate. L'invio su WhatsApp lo fai tu."
+            : "Una email alla famiglia, con le rate spuntate."
       }
       isBulk={isBulk}
       channel={channel}
       onChannelChange={setChannel}
-      preview={preview}
+      preview={
+        family && message
+          ? {
+              ...family,
+              athleteName: message.athleteNames,
+              subject: message.subject,
+              bodyHtml: message.bodyHtml,
+            }
+          : null
+      }
       previewError={previewError}
-      isLoadingPreview={isLoadingPreview || isLoadingPlan}
-      whatsappText={whatsappText}
-      onWhatsappTextChange={setWhatsappText}
+      previewLabel={isBulk ? "Anteprima (prima famiglia)" : "Anteprima"}
+      isLoadingPreview={isLoadingSetup || isLoadingTemplates}
+      whatsappText={editedText ?? message?.whatsappText ?? ""}
+      onWhatsappTextChange={setEditedText}
       onWhatsappOpened={openWhatsapp}
       onSendEmail={handleSend}
       isSending={isSending}
       canSendEmail={
-        !!templateSlug &&
-        !templatesEmpty &&
+        message !== null &&
         !previewError &&
-        (isBulk ? emails > 0 : count > 0)
+        !isLoadingSetup &&
+        (isBulk ? emails > 0 : Boolean(family?.recipientEmail))
       }
-      sendLabel={isBulk && plan ? `Invia ${emails} email` : "Invia email"}
+      sendLabel={isBulk ? `Invia ${emails} email` : "Invia email"}
       beforePreview={
         <>
-          {isBulk && plan?.leftOut ? (
+          {doNotSend ? (
+            <p
+              role="alert"
+              className="rounded-md border border-status-block-border bg-status-block-bg px-3 py-2 text-sm text-status-block"
+            >
+              {doNotSend}{" "}
+              <span className="font-medium">
+                Non mandare il messaggio aperto in WhatsApp
+              </span>
+              {setup ? ": qui sotto c'è quello aggiornato." : "."}
+            </p>
+          ) : setup?.leftOut ? (
             <p
               data-slot="reminder-left-out"
               className="rounded-md border border-status-fix-border bg-status-fix-bg px-3 py-2 text-sm text-status-fix"
             >
               <span className="font-medium">Restano fuori:</span>{" "}
-              {plan.leftOut}
+              {setup.leftOut}
             </p>
+          ) : null}
+          {setup?.kind === "GROUP" && setup.notChosen ? (
+            <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
+              Hanno altre rate in ritardo, non scelte: {setup.notChosen}
+            </p>
+          ) : null}
+          {setup?.kind === "FAMILY" ? (
+            <ReminderRates
+              rates={setup.family.rates}
+              checked={checked}
+              disabled={isSending || isLoadingSetup}
+              onToggle={toggleRate}
+            />
+          ) : isLoadingSetup ? (
+            <Skeleton className="h-28 w-full" />
           ) : null}
           {templateSelect}
         </>

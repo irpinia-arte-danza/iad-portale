@@ -6,10 +6,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 type Status = "DUE" | "OVERDUE" | "PAID" | "WAIVED"
 const db = vi.hoisted(() => ({
   schedules: [] as Record<string, unknown>[],
-  audits: [] as unknown[],
+  audits: [] as { entityId: string }[],
   logs: [] as Record<string, unknown>[],
 }))
 const sendBatch = vi.hoisted(() => vi.fn())
+const TEMPLATE = vi.hoisted(() => ({
+  subject: "S",
+  bodyHtml: "<p>T</p>",
+  bodyText: "il contributo di {mese} per {allieva_nome}, {importo}",
+}))
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@/lib/auth/require-admin", () => ({
@@ -19,23 +24,36 @@ vi.mock("@/lib/queries/active-schedule-filter", () => ({
   withActiveCourseOrAssociationScheduleFilter: (where: unknown) => where,
 }))
 vi.mock("@/lib/resend/render-template", () => ({
-  renderTemplate: async (_slug: string, vars: { mese: string }) => ({
-    subject: "S",
-    bodyHtml: "<p>T</p>",
-    bodyText: `il contributo di ${vars.mese}`,
-  }),
+  getActiveTemplate: async () => TEMPLATE,
 }))
 vi.mock("@/lib/resend/send-batch", () => ({ sendBatch }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     paymentSchedule: {
-      findFirst: async ({ where }: { where: { id: string } }) =>
-        db.schedules.find((s) => s.id === where.id) ?? null,
-      findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
-        db.schedules.filter((s) => where.id.in.includes(s.id as string)),
+      // Per id, oppure le rate in ritardo di una famiglia
+      findMany: async ({
+        where,
+      }: {
+        where: {
+          id?: { in: string[] }
+          status?: { in: string[] }
+          dueDate?: { lt: Date }
+        }
+      }) =>
+        db.schedules.filter((s) =>
+          where.id
+            ? where.id.in.includes(s.id as string)
+            : where.status!.in.includes(s.status as string) &&
+              (s.dueDate as Date) < where.dueDate!.lt,
+        ),
     },
-    auditLog: { create: async ({ data }: { data: unknown }) => db.audits.push(data) },
+    auditLog: {
+      findMany: async () => [],
+      createMany: async ({ data }: { data: { entityId: string }[] }) =>
+        db.audits.push(...data),
+    },
     emailLog: {
+      findMany: async () => [],
       createMany: async ({ data }: { data: Record<string, unknown>[] }) =>
         db.logs.push(...data),
     },
@@ -43,11 +61,12 @@ vi.mock("@/lib/prisma", () => ({
 }))
 
 const {
-  planReminderBatch,
-  previewReminder,
+  loadReminder,
   recordWhatsappReminder,
   sendReminderBatch,
 } = await import("./actions")
+
+const { composeReminder } = await import("@/lib/scadenze/reminder-message")
 
 const ID = "00000000-0000-4000-8000-000000000001"
 const ID2 = "00000000-0000-4000-8000-000000000002"
@@ -111,23 +130,116 @@ beforeEach(() => {
   }))
 })
 
+// Stessa mamma per tutte le rate date, figlie diverse
+function siblings(rates: [id: string, athlete: string, status?: Status][]) {
+  return rates.map(([id, firstName, status = "DUE"]) => {
+    const s = schedule(id, status)
+    const athlete = s.courseEnrollment.athlete
+    Object.assign(athlete, { id: `a-${firstName}`, firstName })
+    Object.assign(athlete.parentRelations[0].parent, {
+      id: "mamma",
+      email: "mamma@example.com",
+    })
+    return s
+  })
+}
+
+const ID3 = "00000000-0000-4000-8000-000000000003"
+const ID4 = "00000000-0000-4000-8000-000000000004"
+
+describe("una famiglia: tutte le rate in ritardo", () => {
+  const famiglia = () =>
+    siblings([
+      [ID, "Noemi"],
+      [ID2, "Noemi"],
+      [ID3, "Sara"],
+      [ID4, "Sara"],
+    ])
+
+  it("dalla riga: quattro rate, tutte spuntate", async () => {
+    db.schedules = [...famiglia(), schedule("altra", "DUE")]
+    const result = await loadReminder([ID], "FAMILY")
+    expect(result).toMatchObject({
+      ok: true,
+      setup: { kind: "FAMILY", checkedIds: [ID, ID2, ID3, ID4], leftOut: null },
+    })
+  })
+
+  it("dalla selezione: si vedono tutte, spuntate solo le scelte", async () => {
+    db.schedules = famiglia()
+    const result = await loadReminder([ID, ID3], "GIVEN")
+    expect(result).toMatchObject({ setup: { kind: "FAMILY", checkedIds: [ID, ID3] } })
+    expect(result.ok && result.setup.family?.rates).toHaveLength(4)
+  })
+
+  it("una figlia per cui riceve un altro genitore resta fuori", async () => {
+    const rows = famiglia()
+    Object.assign(rows[3].courseEnrollment.athlete, { id: "a-Altra" })
+    Object.assign(rows[3].courseEnrollment.athlete.parentRelations[0].parent, { id: "papà" })
+    db.schedules = rows
+    expect(await loadReminder([ID], "FAMILY")).toMatchObject({
+      setup: { checkedIds: [ID, ID2, ID3] },
+    })
+  })
+
+  it("WhatsApp: una traccia per ogni rata elencata, la quarta no", async () => {
+    db.schedules = famiglia()
+    expect(await recordWhatsappReminder([ID, ID2, ID3])).toEqual({ ok: true })
+    expect(db.audits.map((a) => a.entityId)).toEqual([ID, ID2, ID3])
+  })
+
+  it("una incassata nel frattempo: non registra, e il messaggio nuovo non la ha", async () => {
+    const rows = famiglia()
+    rows[1].status = "PAID"
+    db.schedules = rows
+    expect(await recordWhatsappReminder([ID, ID2])).toEqual({
+      ok: false,
+      error: "Nel frattempo dicembre 2026 di Noemi Prova non è più da sollecitare.",
+    })
+    expect(db.audits).toHaveLength(0)
+    expect(await loadReminder([ID, ID2], "GIVEN")).toMatchObject({
+      setup: { checkedIds: [ID], leftOut: "Prova: rata già incassata" },
+    })
+  })
+
+  it("email: una sola, stesso testo del pannello, tutte le rate segnate", async () => {
+    db.schedules = famiglia()
+    const setup = await loadReminder([ID], "FAMILY")
+    if (!setup.ok || !setup.setup.family) throw new Error("manca")
+    const { recipientName, rates } = setup.setup.family
+    const three = rates.slice(0, 3)
+    const response = await sendReminderBatch(three.map((r) => r.scheduleId), "t")
+    expect(response.emails).toEqual({ sent: 1, failed: 0 })
+    expect(sendBatch.mock.calls[0][0]).toHaveLength(1)
+    expect(sendBatch.mock.calls[0][0][0].text).toBe(
+      composeReminder(TEMPLATE, recipientName, three).whatsappText,
+    )
+    expect(db.logs.map((l) => l.paymentScheduleId)).toEqual([ID, ID2, ID3])
+  })
+
+  it("rate di due famiglie non finiscono in una chat sola", async () => {
+    db.schedules = [schedule(ID, "DUE"), schedule(ID2, "DUE")]
+    expect(await recordWhatsappReminder([ID, ID2])).toMatchObject({ ok: false })
+    expect(db.audits).toHaveLength(0)
+  })
+})
+
 describe("WhatsApp rilegge la rata", () => {
   it.each(["DUE", "OVERDUE"] as const)("%s: anteprima e traccia", async (status) => {
     db.schedules = [schedule(ID, status)]
-    expect(await previewReminder(ID, "t")).toMatchObject({
+    expect(await loadReminder([ID], "FAMILY")).toMatchObject({
       ok: true,
-      preview: { recipientPhone: "392 1234567" },
+      setup: { family: { recipientPhone: "392 1234567" } },
     })
-    expect(await recordWhatsappReminder(ID)).toEqual({ ok: true })
+    expect(await recordWhatsappReminder([ID])).toEqual({ ok: true })
     expect(db.audits).toHaveLength(1)
   })
 
   it("incassata da un altro dispositivo: lo dice e non registra", async () => {
     db.schedules = [schedule(ID, "PAID")]
-    const preview = await previewReminder(ID, "t")
-    expect(preview).toMatchObject({ ok: false, error: expect.stringContaining("già incassata") })
-    const trace = await recordWhatsappReminder(ID)
-    expect(trace).toMatchObject({ ok: false, error: expect.stringContaining("già incassata") })
+    const error = expect.stringContaining("già incassata")
+    expect(await loadReminder([ID], "FAMILY")).toMatchObject({ ok: false, error })
+    expect(await recordWhatsappReminder([ID])).toMatchObject({ ok: false, error })
     expect(db.audits).toHaveLength(0)
   })
 
@@ -135,19 +247,19 @@ describe("WhatsApp rilegge la rata", () => {
     "minorenne, telefono del genitore %s: nessun numero e nessuna traccia",
     async (phone) => {
       db.schedules = [schedule(ID, "DUE", phone)]
-      expect(await previewReminder(ID, "t")).toMatchObject({
+      expect(await loadReminder([ID], "FAMILY")).toMatchObject({
         ok: true,
-        preview: { recipientPhone: null },
+        setup: { family: { recipientPhone: null } },
       })
-      expect(await recordWhatsappReminder(ID)).toMatchObject({ ok: false })
+      expect(await recordWhatsappReminder([ID])).toMatchObject({ ok: false })
       expect(db.audits).toHaveLength(0)
     },
   )
 
   it("minorenne senza genitori: nemmeno la sua email in anteprima", async () => {
     db.schedules = [schedule(ID, "DUE", "nessun genitore")]
-    expect(await previewReminder(ID, "t")).toMatchObject({
-      preview: { recipientEmail: null, warning: expect.any(String) },
+    expect(await loadReminder([ID], "FAMILY")).toMatchObject({
+      setup: { family: { recipientEmail: null, warning: expect.any(String) } },
     })
   })
 })
@@ -167,8 +279,8 @@ describe("3 gennaio 2027: la rata del 10 non si sollecita", () => {
   it("né anteprima, né WhatsApp, né email", async () => {
     db.schedules = [{ ...schedule(ID, "DUE"), dueDate: new Date("2027-01-10") }]
     const error = expect.stringContaining("non ancora scaduta")
-    expect(await previewReminder(ID, "t")).toMatchObject({ ok: false, error })
-    expect(await recordWhatsappReminder(ID)).toMatchObject({ ok: false, error })
+    expect(await loadReminder([ID], "FAMILY")).toMatchObject({ ok: false, error })
+    expect(await recordWhatsappReminder([ID])).toMatchObject({ ok: false, error })
     expect((await sendReminderBatch([ID], "t")).results[0]).toMatchObject({
       status: "SKIPPED",
       error,
@@ -190,9 +302,9 @@ describe("chi resta fuori dal gruppo", () => {
   it("una famiglia senza email: un'email in meno, e la nomina prima e dopo", async () => {
     db.schedules = [family(ID, "Zoina", null), family(ID2, "Bianchi", "b@example.com")]
     const leftOut = "Zoina senza email: usa WhatsApp"
-    expect(await planReminderBatch([ID, ID2])).toEqual({
+    expect(await loadReminder([ID, ID2], "GIVEN")).toMatchObject({
       ok: true,
-      plan: { emails: 1, leftOut, previewScheduleId: ID2 },
+      setup: { kind: "GROUP", emails: 1, leftOut, family: { rates: [{ scheduleId: ID2 }] } },
     })
     expect(await sendReminderBatch([ID, ID2], "t")).toMatchObject({
       emails: { sent: 1, failed: 0 },
@@ -201,12 +313,43 @@ describe("chi resta fuori dal gruppo", () => {
     })
   })
 
-  it("minorenne senza genitore; nessuna email possibile", async () => {
-    db.schedules = [schedule(ID, "DUE", "nessun genitore")]
-    expect(await planReminderBatch([ID])).toEqual({
-      ok: true,
-      plan: { emails: 0, leftOut: "Prova senza genitore", previewScheduleId: null },
+  it("nessuna email possibile", async () => {
+    db.schedules = [family(ID, "Zoina", null), schedule(ID2, "DUE", "nessun genitore")]
+    expect(await loadReminder([ID, ID2], "GIVEN")).toMatchObject({
+      setup: {
+        emails: 0,
+        family: null,
+        leftOut: "Zoina senza email: usa WhatsApp · Prova senza genitore",
+      },
     })
+  })
+
+  it("chi ha altre rate in ritardo non scelte si nomina, e non le riceve", async () => {
+    db.schedules = [...siblings([[ID, "Noemi"], [ID2, "Noemi"]]), schedule(ID3, "DUE")]
+    expect(await loadReminder([ID, ID3], "GIVEN")).toMatchObject({
+      setup: { kind: "GROUP", emails: 2, notChosen: "Anna Prova (1 rata)" },
+    })
+    await sendReminderBatch([ID, ID3], "t")
+    expect(db.logs.map((l) => l.paymentScheduleId)).toEqual([ID, ID3])
+  })
+
+  it("tre famiglie con più rate: tre email, anteprima uguale alla prima", async () => {
+    db.schedules = [
+      ...siblings([[ID, "Noemi"], [ID2, "Sara"]]),
+      schedule(ID3, "DUE"),
+      schedule(ID4, "DUE"),
+    ]
+    const ids = [ID, ID2, ID3, ID4]
+    const plan = await loadReminder(ids, "GIVEN")
+    if (!plan.ok || !plan.setup.family) throw new Error("manca")
+    expect(plan.setup).toMatchObject({ kind: "GROUP", emails: 3 })
+    const response = await sendReminderBatch(ids, "t")
+    expect(response.emails).toEqual({ sent: 3, failed: 0 })
+    const { recipientName, rates } = plan.setup.family
+    expect(rates).toHaveLength(2)
+    expect(sendBatch.mock.calls[0][0][0].text).toBe(
+      composeReminder(TEMPLATE, recipientName, rates).bodyText,
+    )
   })
 
   it("invio non riuscito: il nome della famiglia", async () => {
@@ -221,15 +364,11 @@ describe("chi resta fuori dal gruppo", () => {
 })
 
 describe("contributo di iscrizione", () => {
-  const TEXT = "il contributo di iscrizione 2026/2027"
-
-  it("si legge bene in email, WhatsApp e gruppo", async () => {
-    const iscrizione = { ...schedule(ID, "DUE"), feeType: "ASSOCIATION" }
-    db.schedules = [iscrizione, schedule(ID2, "DUE")]
-    expect(await previewReminder(ID, "t")).toMatchObject({
-      preview: { bodyText: TEXT, whatsappText: TEXT },
-    })
-    await sendReminderBatch([ID, ID2], "t")
-    expect(sendBatch.mock.calls[0][0][0].text).toBe(TEXT)
+  it("si legge bene nel pannello e nell'email", async () => {
+    db.schedules = [{ ...schedule(ID, "DUE"), feeType: "ASSOCIATION" }]
+    await sendReminderBatch([ID], "t")
+    expect(sendBatch.mock.calls[0][0][0].text.replace(/\u00a0/g, " ")).toBe(
+      "il contributo di iscrizione 2026/2027 per Lia Prova, 40,00 €",
+    )
   })
 })
