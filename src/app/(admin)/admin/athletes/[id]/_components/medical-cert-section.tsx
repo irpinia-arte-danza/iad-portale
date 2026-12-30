@@ -3,7 +3,6 @@
 import * as React from "react"
 import {
   Download,
-  Loader2,
   Pencil,
   Plus,
   ShieldAlert,
@@ -48,9 +47,9 @@ import {
 import { formatDateShort } from "@/lib/utils/format"
 
 import {
-  refreshMedicalCertSignedUrl,
   softDeleteMedicalCertificate,
 } from "../medical-cert-actions"
+import { documentHref } from "@/lib/documents/document-kinds"
 import { MedicalCertFormDialog } from "./medical-cert-form-dialog"
 import { callAction } from "@/lib/actions/call-action"
 
@@ -82,7 +81,6 @@ export function MedicalCertSection({
   const [editingId, setEditingId] = React.useState<string | null>(null)
   const [deletingId, setDeletingId] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
-  const [downloadingId, setDownloadingId] = React.useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = React.useState(false)
 
   // Corrente = scadenza più lontana, come in lista allieve e riepilogo
@@ -103,23 +101,6 @@ export function MedicalCertSection({
   function openEdit(id: string) {
     setEditingId(id)
     setFormOpen(true)
-  }
-
-  // Il link nasce qui, al clic, e vive cinque minuti: nessuna copia salvata
-  // da usare come ripiego
-  async function onDownload(certId: string) {
-    setDownloadingId(certId)
-    try {
-      const result = await callAction(() => refreshMedicalCertSignedUrl(certId))
-      const target = result.ok ? result.data?.signedUrl : null
-      if (!target) {
-        toast.error(result.ok ? "URL non disponibile" : result.error)
-        return
-      }
-      window.open(target, "_blank", "noopener,noreferrer")
-    } finally {
-      setDownloadingId(null)
-    }
   }
 
   async function onConfirmDelete() {
@@ -162,8 +143,6 @@ export function MedicalCertSection({
           <CertCard
             cert={latest}
             isLatest
-            onDownload={onDownload}
-            downloading={downloadingId === latest.id}
             onDelete={() => setDeletingId(latest.id)}
             onEdit={() => openEdit(latest.id)}
             onRenew={openCreate}
@@ -196,8 +175,6 @@ export function MedicalCertSection({
                     key={c.id}
                     cert={c}
                     isLatest={false}
-                    onDownload={onDownload}
-                    downloading={downloadingId === c.id}
                     onDelete={() => setDeletingId(c.id)}
                   />
                 ))}
@@ -260,16 +237,12 @@ export function MedicalCertSection({
 function CertCard({
   cert,
   isLatest,
-  onDownload,
-  downloading,
   onDelete,
   onEdit,
   onRenew,
 }: {
   cert: CertItem
   isLatest: boolean
-  onDownload: (certId: string) => Promise<void>
-  downloading: boolean
   onDelete: () => void
   onEdit?: () => void
   onRenew?: () => void
@@ -313,18 +286,15 @@ function CertCard({
         </div>
         <div className="flex shrink-0 gap-1">
           {hasFile ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onDownload(cert.id)}
-              disabled={downloading}
-            >
-              {downloading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
+            <Button asChild variant="outline" size="sm" className="min-h-11 min-w-11">
+              <a
+                href={documentHref("certificati", cert.id)}
+                target="_blank"
+                rel="noopener"
+                aria-label="Scarica il certificato"
+              >
                 <Download className="h-4 w-4" />
-              )}
+              </a>
             </Button>
           ) : null}
           <Button

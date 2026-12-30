@@ -1,6 +1,9 @@
 import "server-only"
 
+import { randomUUID } from "node:crypto"
+
 import { createAdminClient } from "./admin-client"
+import { removeStorageFiles, type StorageRemoval } from "./remove-files"
 import { SIGNED_URL_TTL_SECONDS } from "./signed-url"
 import {
   MEDICAL_CERT_ALLOWED_MIME,
@@ -28,7 +31,9 @@ export type UploadedMedicalCert = {
   filePath: string
 }
 
-// Upload del certificato. Path: {athleteId}/{certId}.{ext}.
+// Upload del certificato. Path: {athleteId}/{certId}-{uuid}.{ext}: ogni
+// caricamento ha un nome suo, così sostituire un file non tocca mai quello
+// di prima. Lo toglie chi chiama, dopo aver salvato il nuovo percorso.
 // Bucket privato (creato manualmente da admin). Non restituisce nessun link:
 // il link firmato nasce al clic su "Scarica" (getMedicalCertSignedUrl) e
 // vive SIGNED_URL_TTL_SECONDS.
@@ -48,7 +53,7 @@ export async function uploadMedicalCertFile(
 
   const supabase = createAdminClient()
   const ext = extForMime(file.type)
-  const filePath = `${athleteId}/${certId}.${ext}`
+  const filePath = `${athleteId}/${certId}-${randomUUID()}.${ext}`
   const arrayBuffer = await file.arrayBuffer()
   const signatureMime = detectMimeFromSignature(arrayBuffer)
   if (!signatureMime || !ALLOWED_MIME_SET.has(signatureMime)) {
@@ -61,7 +66,7 @@ export async function uploadMedicalCertFile(
     .from(MEDICAL_CERT_BUCKET)
     .upload(filePath, buffer, {
       contentType: file.type,
-      upsert: true,
+      upsert: false,
     })
   if (uploadError) {
     throw new Error(`Upload fallito: ${uploadError.message}`)
@@ -90,18 +95,10 @@ export async function getMedicalCertSignedUrl(
   return data.signedUrl
 }
 
-export async function deleteMedicalCertFile(filePath: string): Promise<void> {
-  if (!filePath) return
-  const supabase = createAdminClient()
-  const { error } = await supabase.storage
-    .from(MEDICAL_CERT_BUCKET)
-    .remove([filePath])
-  if (error) {
-    console.warn("[storage-medical-cert] delete failed", {
-      filePath,
-      error: error.message,
-    })
-  }
+export async function deleteMedicalCertFile(
+  filePath: string,
+): Promise<StorageRemoval> {
+  return removeStorageFiles(MEDICAL_CERT_BUCKET, [filePath])
 }
 
 // Hard-delete cleanup: rimuove tutti i file presenti nella cartella
@@ -110,7 +107,7 @@ export async function deleteMedicalCertFile(filePath: string): Promise<void> {
 // recuperabili manualmente da Supabase Dashboard).
 export async function deleteAllMedicalCertFilesForAthlete(
   athleteId: string,
-): Promise<{ removed: number; error: string | null }> {
+): Promise<StorageRemoval> {
   if (!athleteId) return { removed: 0, error: null }
   const supabase = createAdminClient()
 
@@ -131,18 +128,5 @@ export async function deleteAllMedicalCertFilesForAthlete(
   }
 
   const paths = items.map((it) => `${athleteId}/${it.name}`)
-  const { error: removeError } = await supabase.storage
-    .from(MEDICAL_CERT_BUCKET)
-    .remove(paths)
-
-  if (removeError) {
-    console.warn("[storage-medical-cert] bulk delete failed", {
-      athleteId,
-      count: paths.length,
-      error: removeError.message,
-    })
-    return { removed: 0, error: removeError.message }
-  }
-
-  return { removed: paths.length, error: null }
+  return removeStorageFiles(MEDICAL_CERT_BUCKET, paths)
 }

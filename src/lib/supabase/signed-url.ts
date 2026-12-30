@@ -9,9 +9,9 @@
 // veniva anche salvato nel database: un certificato medico resta un dato
 // sanitario di una minorenne anche quando è un URL.
 //
-// Il link non si genera mai al rendering della pagina e non si salva: lo
-// chiede una server action al clic (refreshMedicalCertSignedUrl,
-// refreshCardSignedUrl, getPortalCardUrl). Le ricevute non passano di qui:
-// le serve la route /ricevute/[id] con la sessione di chi le apre.
+// Il link non si genera mai al rendering della pagina e non si salva: nasce
+// al clic nelle route /documenti/[kind]/[id] e /tessere/pdf/[id], che
+// controllano chi è e scrivono l'audit. Le ricevute non passano di qui: le
+// serve la route /ricevute/[id] con la sessione di chi le apre.
 // ─────────────────────────────────────────────────────────────────────────
 export const SIGNED_URL_TTL_SECONDS = 5 * 60

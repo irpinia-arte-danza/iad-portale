@@ -67,6 +67,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.51 `X-Frame-Options` è SAMEORIGIN, non DENY: l'anteprima della ricevuta è un nostro iframe
   - §17.54 Le regole di Supabase Auth con un secondo fattore collegato (nomi, aal2, sessioni chiuse) e quando non risponde
   - §17.56 Solleciti: solo rate scadute, chi resta fuori, anni in Scadenze
+  - §17.57 File privati: sostituire, aprire, cancellare
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -466,6 +467,13 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Chi resta fuori lo decide `resolveReminderTarget`**, usata sia da `planReminderBatch` (tasto ed elenco prima dell'invio) sia da `sendReminderBatch`. Non contare le famiglie nel browser: il numero divergerebbe.
 - **Scadenze si apre su «In ritardo» di tutti gli anni accademici.** Menu e dashboard contano senza anno: con l'anno corrente preimpostato, a settembre le rate di giugno sparirebbero dall'elenco ma non dal contatore.
 - **`scadenzeWhere({ stato: "NON_SOLLECITATE" })` vuole gli id già sollecitati**: i WhatsApp stanno in `AuditLog`, che non ha una relazione con le rate, quindi non si possono escludere dentro una sola `where`.
+
+**§17.57 File privati: sostituire, aprire, cancellare** (dicembre 2026, audit A7, A8, M23-M27, B12):
+- **Sostituire**: nome nuovo → database e audit nella stessa transazione → via il vecchio. Mai `upsert: true` sul nome di prima, mai togliere prima di aver salvato.
+- **Salvataggio fallito**: il file appena salito si toglie con `discardUnsavedFile`, che prima chiede al database se una riga lo punta. Una connessione caduta sul commit dà errore anche quando il salvataggio è riuscito.
+- **Aprire**: un `<a target="_blank">` verso `/documenti/[kind]/[id]` (`documentHref`), mai `window.open` dopo un'attesa: Safari su iPad lo blocca. La route sta fuori dalle aree per ruolo, così chi non ha diritto riceve 404 e non un rimando del proxy. Regole in `findDocumentPath`.
+- **Cancellare**: `removeStorageFiles` torna `{ removed, error }`. Supabase risponde ok anche se il file non c'era: `removed` conta solo quelli tolti davvero. Nell'audit va quell'esito.
+- **Stato aggiornato dopo un'attesa** (la foto che si riduce): `onChange((current) => …)`, mai `{ ...value }` catturato prima.
 
 ---
 

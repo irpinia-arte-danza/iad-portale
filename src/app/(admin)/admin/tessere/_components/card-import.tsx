@@ -198,6 +198,9 @@ export function CardImport({ entity }: Props) {
       formData.set("entity", entity)
       formData.set("file", file)
       formData.set("athleteId", row.outcome.athleteId)
+      // Abbinata a mano nell'anteprima, con il nome letto dal PDF accanto:
+      // la conferma è quella scelta
+      if (overrides[row.index]) formData.set("confirmMismatch", "1")
 
       // Un fallimento (rete, timeout) diventa il motivo della riga: il ciclo
       // va avanti e «Salvataggio» non resta acceso

@@ -607,18 +607,22 @@ USING (
 ### Verifica
 
 1. Login come admin → `/admin/medical-certificates` → upload + download cert: OK
-2. Login come parent (se introdotta visibilità futura) senza policy parent
-   esplicita: download deve fallire con `403`/`404`.
+2. Login come parent: si vedono solo stato e scadenza, nessun «Scarica». Il
+   link `/documenti/certificati/[id]` risponde `404` a tutti tranne l'admin,
+   anche al genitore dell'allieva e all'allieva maggiorenne.
 3. Audit log `CERT_CREATE` / `CERT_UPDATE` correttamente registrato.
 
 ### Note
 
 - Il bucket deve essere **privato** (no public read).
-- File path convention: `{athleteId}/{certId}.{ext}` (vedi
-  `src/lib/supabase/storage-medical-cert.ts`).
+- File path convention: `{athleteId}/{certId}-{uuid}.{ext}` (vedi
+  `src/lib/supabase/storage-medical-cert.ts`): ogni caricamento ha un nome
+  suo. Quelli fino a dicembre 2026 sono `{athleteId}/{certId}.{ext}` e restano
+  validi: conta `file_path` in DB.
 - Link firmato: **5 minuti** (`SIGNED_URL_TTL_SECONDS` in
   `src/lib/supabase/signed-url.ts`, condivisa con le tessere), generato al
-  clic su «Scarica» (`refreshMedicalCertSignedUrl`) e mai salvato in DB. La
+  clic su «Scarica» (route `/documenti/certificati/[id]`, che controlla il
+  ruolo e scrive l'audit) e mai salvato in DB. La
   colonna `file_url` resta ma non viene più né scritta né letta: il percorso
   del file è `file_path`, scritto a ogni caricamento; la migration
   `20261008090200_backfill_file_path_from_file_url` lo ricava dal vecchio URL
@@ -911,7 +915,8 @@ modulo allegato (`src/lib/supabase/storage-consent.ts`), come `receipts` e
 `affiliation-cards`; se esiste ma è pubblico, il caricamento si ferma. Nessuna
 policy RLS: si legge e si scrive solo lato server con la service role. Percorso
 `<uuid>.<ext>`, senza id dell'allieva perché un modulo può valere per più
-consensi. Link firmato di 5 minuti, generato al clic su «Scarica». Entra nel
+consensi. Link firmato di 5 minuti, generato al clic su «Scarica»
+(`/documenti/consensi/[id]`, solo admin). Entra nel
 backup notturno da solo (`storage-consents.tar.gpg`).
 
 ---

@@ -34,10 +34,11 @@ import { formatDateShort } from "@/lib/utils/format"
 
 import {
   importCardFile,
-  refreshCardSignedUrl,
   softDeleteCard,
 } from "../../../tessere/actions"
 import { callAction } from "@/lib/actions/call-action"
+import type { CardHolderMismatch } from "@/lib/affiliations/holder-mismatch"
+import { documentHref } from "@/lib/documents/document-kinds"
 
 export type AthleteCardItem = {
   id: string
@@ -62,7 +63,11 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
   const inputRef = React.useRef<HTMLInputElement>(null)
 
   const [uploading, setUploading] = React.useState(false)
-  const [downloadingId, setDownloadingId] = React.useState<string | null>(null)
+  // Il PDF è di un'altra persona: resta in attesa della conferma
+  const [pending, setPending] = React.useState<{
+    file: File
+    mismatch: CardHolderMismatch
+  } | null>(null)
   const [deletingId, setDeletingId] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
   const [historyOpen, setHistoryOpen] = React.useState(false)
@@ -78,7 +83,7 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
   const latest = sorted[0] ?? null
   const history = sorted.slice(1)
 
-  async function onUpload(file: File) {
+  async function onUpload(file: File, confirmMismatch = false) {
     const error = cardFileError(file)
     if (error) {
       toast.error(error)
@@ -90,34 +95,22 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
       formData.set("entity", entity)
       formData.set("file", file)
       formData.set("athleteId", athleteId)
+      if (confirmMismatch) formData.set("confirmMismatch", "1")
       // Sempre un esito, anche se la action si rompe o non risponde
       const result = await callAction(() => importCardFile(formData))
       if (result.ok) {
         toast.success(`Tessera n. ${result.data?.cardNumber} caricata`)
+        setPending(null)
         router.refresh()
+      } else if ("mismatch" in result) {
+        setPending({ file, mismatch: result.mismatch })
       } else {
+        setPending(null)
         toast.error(result.error)
       }
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ""
-    }
-  }
-
-  // Il link nasce qui, al clic, e vive cinque minuti: nessuna copia salvata
-  // da usare come ripiego
-  async function onDownload(cardId: string) {
-    setDownloadingId(cardId)
-    try {
-      const result = await callAction(() => refreshCardSignedUrl(cardId))
-      const target = result.ok ? result.data?.signedUrl : null
-      if (!target) {
-        toast.error(result.ok ? "Link non disponibile" : result.error)
-        return
-      }
-      window.open(target, "_blank", "noopener,noreferrer")
-    } finally {
-      setDownloadingId(null)
     }
   }
 
@@ -178,8 +171,6 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
           <CardItem
             card={latest}
             isLatest
-            onDownload={onDownload}
-            downloading={downloadingId === latest.id}
             onDelete={() => setDeletingId(latest.id)}
           />
         ) : (
@@ -213,8 +204,6 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
                     key={c.id}
                     card={c}
                     isLatest={false}
-                    onDownload={onDownload}
-                    downloading={downloadingId === c.id}
                     onDelete={() => setDeletingId(c.id)}
                   />
                 ))}
@@ -223,6 +212,43 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
           </div>
         ) : null}
       </CardContent>
+
+      <AlertDialog
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open && !uploading) setPending(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>La tessera è di un&apos;altra persona?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pending ? (
+                <>
+                  Il file sembra di <strong>{pending.mismatch.fileName}</strong>{" "}
+                  (nata il {formatDateShort(new Date(pending.mismatch.fileDateOfBirth))}),
+                  stai caricando sulla scheda di{" "}
+                  <strong>{pending.mismatch.athleteName}</strong> (nata il{" "}
+                  {formatDateShort(new Date(pending.mismatch.athleteDateOfBirth))}).
+                  Se la carichi qui, la vedrà la famiglia di questa allieva.
+                </>
+              ) : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={uploading}>Annulla</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault()
+                if (pending) void onUpload(pending.file, true)
+              }}
+              disabled={uploading}
+            >
+              {uploading ? "Caricamento…" : "Carica lo stesso"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={deletingId !== null}
@@ -257,14 +283,10 @@ export function EndasCardSection({ athleteId, entity, cards }: Props) {
 function CardItem({
   card,
   isLatest,
-  onDownload,
-  downloading,
   onDelete,
 }: {
   card: AthleteCardItem
   isLatest: boolean
-  onDownload: (cardId: string) => Promise<void>
-  downloading: boolean
   onDelete: () => void
 }) {
   const status = classifyCard(card.expiryDate)
@@ -300,19 +322,15 @@ function CardItem({
         </div>
         <div className="flex shrink-0 gap-1">
           {card.filePath ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onDownload(card.id)}
-              disabled={downloading}
-              aria-label="Scarica la tessera"
-            >
-              {downloading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
+            <Button asChild variant="outline" size="sm" className="min-h-11 min-w-11">
+              <a
+                href={documentHref("tessere", card.id)}
+                target="_blank"
+                rel="noopener"
+                aria-label="Scarica la tessera"
+              >
                 <Download className="h-4 w-4" />
-              )}
+              </a>
             </Button>
           ) : null}
           <Button

@@ -33,6 +33,8 @@ import {
   isNewAthleteCertificateEmpty,
   newAthleteCertificateError,
   newAthleteCertificateFormData,
+  NO_CERTIFICATE_FILE_PROBLEM,
+  type CertificateFileState,
   type NewAthleteCertificate,
 } from "@/lib/medical-certificates/new-athlete-certificate"
 import {
@@ -72,6 +74,9 @@ export function AthleteForm({
   const [isPending, startTransition] = useActionPending()
   const [certificate, setCertificate] = useState<NewAthleteCertificate>(
     EMPTY_NEW_ATHLETE_CERTIFICATE,
+  )
+  const [certificateFile, setCertificateFile] = useState<CertificateFileState>(
+    NO_CERTIFICATE_FILE_PROBLEM,
   )
   const [certificateError, setCertificateError] = useState<string | null>(
     null,
@@ -116,6 +121,10 @@ export function AthleteForm({
       return
     }
 
+    // Foto non ancora pronta, o file rifiutato: il tasto è spento, questo
+    // vale per ogni altra strada
+    if (certificateFile.kind !== "ok") return
+
     // Certificato compilato a metà: si corregge prima di creare l'allieva
     const certError = newAthleteCertificateError(certificate)
     if (certError) {
@@ -156,6 +165,7 @@ export function AthleteForm({
       }
       form.reset()
       setCertificate(EMPTY_NEW_ATHLETE_CERTIFICATE)
+      setCertificateFile(NO_CERTIFICATE_FILE_PROBLEM)
       // Anche quando il certificato non è stato salvato: l'allieva c'è, e la
       // sua scheda è il posto da cui completarla
       onSuccess?.(newAthleteId)
@@ -271,10 +281,12 @@ export function AthleteForm({
           <>
             <NewAthleteCertificateFields
               value={certificate}
-              onChange={(value) => {
-                setCertificate(value)
+              onChange={(update) => {
+                setCertificate(update)
                 setCertificateError(null)
               }}
+              fileState={certificateFile}
+              onFileStateChange={setCertificateFile}
               error={certificateError}
               disabled={isPending}
             />
@@ -304,16 +316,27 @@ export function AthleteForm({
           )}
         />
 
-        <div className="flex sm:justify-end">
+        <div className="flex flex-col gap-2 sm:items-end">
+          {certificateFile.kind === "rejected" ? (
+            <p className="text-xs text-destructive">
+              Il file del certificato non va bene: sistemalo qui sopra per
+              salvare.
+            </p>
+          ) : null}
           <Button
             type="submit"
-            disabled={isPending}
+            disabled={isPending || certificateFile.kind !== "ok"}
             className="w-full sm:w-auto"
           >
             {isPending ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Salvataggio...
+              </>
+            ) : certificateFile.kind === "preparing" ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Preparo la foto…
               </>
             ) : (
               submitLabel

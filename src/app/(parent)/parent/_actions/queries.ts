@@ -161,8 +161,14 @@ export async function getMyAthleteCards(scope: PortalScope) {
   })
 
   // Solo la corrente per allieva: lo storico in area genitori non serve
-  const byAthlete = new Map<string, (typeof cards)[number]>()
-  for (const card of cards) {
+  // Il percorso nel bucket resta sul server: alla pagina arriva solo se c'è
+  // un PDF da aprire
+  const rows = cards.map(({ filePath, ...card }) => ({
+    ...card,
+    hasFile: Boolean(filePath),
+  }))
+  const byAthlete = new Map<string, (typeof rows)[number]>()
+  for (const card of rows) {
     if (!byAthlete.has(card.athleteId)) byAthlete.set(card.athleteId, card)
   }
   return byAthlete

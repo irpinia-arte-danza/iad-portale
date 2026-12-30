@@ -22,6 +22,15 @@ export const EMPTY_NEW_ATHLETE_CERTIFICATE: NewAthleteCertificate = {
   file: null,
 }
 
+// A che punto è il file scelto. Finché non è "ok" l'allieva non si salva: la
+// foto andrebbe persa con un messaggio di successo.
+export type CertificateFileState =
+  | { kind: "ok" }
+  | { kind: "preparing" }
+  | { kind: "rejected"; error: string }
+
+export const NO_CERTIFICATE_FILE_PROBLEM: CertificateFileState = { kind: "ok" }
+
 export function isNewAthleteCertificateEmpty(
   value: NewAthleteCertificate,
 ): boolean {

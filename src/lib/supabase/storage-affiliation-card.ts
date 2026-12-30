@@ -1,13 +1,17 @@
 import "server-only"
 
+import { randomUUID } from "node:crypto"
+
 import { createAdminClient } from "./admin-client"
+import { removeStorageFiles, type StorageRemoval } from "./remove-files"
 import { SIGNED_URL_TTL_SECONDS } from "./signed-url"
 import { CARD_ALLOWED_MIME, CARD_MAX_BYTES } from "@/lib/affiliations/file-rules"
 import { detectMimeFromSignature } from "@/lib/utils/file-signature"
 import { UserFacingError } from "@/lib/errors"
 import { tooLargeMessage } from "@/lib/uploads/upload-limits"
 
-// Path: {athleteId}/{cardId}.pdf, come i certificati medici.
+// Path: {athleteId}/{cardId}-{uuid}.pdf, come i certificati medici: un nome
+// nuovo a ogni caricamento, mai sopra un file che c'è già.
 export const AFFILIATION_CARD_BUCKET = "affiliation-cards"
 
 const ALLOWED_MIME_SET = new Set<string>(CARD_ALLOWED_MIME)
@@ -72,13 +76,13 @@ export async function uploadAffiliationCardFile(
 
   await ensureAffiliationCardBucket()
   const supabase = createAdminClient()
-  const filePath = `${athleteId}/${cardId}.pdf`
+  const filePath = `${athleteId}/${cardId}-${randomUUID()}.pdf`
 
   const { error: uploadError } = await supabase.storage
     .from(AFFILIATION_CARD_BUCKET)
     .upload(filePath, Buffer.from(bytes), {
       contentType: "application/pdf",
-      upsert: true,
+      upsert: false,
     })
   if (uploadError) {
     throw new Error(`Upload fallito: ${uploadError.message}`)
@@ -109,25 +113,15 @@ export async function getAffiliationCardSignedUrl(
 
 export async function deleteAffiliationCardFile(
   filePath: string,
-): Promise<void> {
-  if (!filePath) return
-  const supabase = createAdminClient()
-  const { error } = await supabase.storage
-    .from(AFFILIATION_CARD_BUCKET)
-    .remove([filePath])
-  if (error) {
-    console.warn("[storage-affiliation-card] delete failed", {
-      filePath,
-      error: error.message,
-    })
-  }
+): Promise<StorageRemoval> {
+  return removeStorageFiles(AFFILIATION_CARD_BUCKET, [filePath])
 }
 
 // Hard delete dell'allieva: via tutti i PDF della sua cartella. Errori
 // loggati ma non fatali (file orfani recuperabili dalla dashboard Supabase).
 export async function deleteAllAffiliationCardFilesForAthlete(
   athleteId: string,
-): Promise<{ removed: number; error: string | null }> {
+): Promise<StorageRemoval> {
   if (!athleteId) return { removed: 0, error: null }
   const supabase = createAdminClient()
 
@@ -146,18 +140,5 @@ export async function deleteAllAffiliationCardFilesForAthlete(
   if (!items || items.length === 0) return { removed: 0, error: null }
 
   const paths = items.map((it) => `${athleteId}/${it.name}`)
-  const { error: removeError } = await supabase.storage
-    .from(AFFILIATION_CARD_BUCKET)
-    .remove(paths)
-
-  if (removeError) {
-    console.warn("[storage-affiliation-card] bulk delete failed", {
-      athleteId,
-      count: paths.length,
-      error: removeError.message,
-    })
-    return { removed: 0, error: removeError.message }
-  }
-
-  return { removed: paths.length, error: null }
+  return removeStorageFiles(AFFILIATION_CARD_BUCKET, paths)
 }

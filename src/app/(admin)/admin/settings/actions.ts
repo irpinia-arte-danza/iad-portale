@@ -31,7 +31,9 @@ import {
 } from "@/lib/receipts/numbering-context"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin-client"
+import { discardUnsavedFile } from "@/lib/supabase/remove-files"
 import {
+  BRAND_BUCKET,
   uploadBrandAsset,
   deleteBrandAssetByUrl,
   type BrandLogoSlot,
@@ -209,12 +211,21 @@ export async function uploadLogo(
     const column = SLOT_COLUMN[slot]
     const previousUrl = (before as unknown as Record<string, string | null>)[column]
 
-    const { publicUrl } = await uploadBrandAsset(slot, file)
+    // Prima il nuovo (con un nome suo), poi il DB, per ultimo via il vecchio:
+    // se un passo fallisce il logo di prima si vede ancora
+    const { publicUrl, path } = await uploadBrandAsset(slot, file)
 
-    await prisma.brandSettings.update({
-      where: { id: 1 },
-      data: { [column]: publicUrl },
-    })
+    try {
+      await prisma.brandSettings.update({
+        where: { id: 1 },
+        data: { [column]: publicUrl },
+      })
+    } catch (error) {
+      await discardUnsavedFile(BRAND_BUCKET, path, () =>
+        prisma.brandSettings.count({ where: { [column]: publicUrl } }),
+      )
+      throw error
+    }
 
     if (previousUrl && previousUrl !== publicUrl) {
       await deleteBrandAssetByUrl(previousUrl)

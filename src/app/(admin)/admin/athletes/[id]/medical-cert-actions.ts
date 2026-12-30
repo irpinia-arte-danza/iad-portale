@@ -1,5 +1,7 @@
 "use server"
 
+import { randomUUID } from "node:crypto"
+
 import { revalidatePath } from "next/cache"
 
 import { Prisma } from "@prisma/client"
@@ -17,13 +19,14 @@ import { uploadSizeError } from "@/lib/uploads/upload-limits"
 import {
   ALLOWED_MIME,
   deleteMedicalCertFile,
-  getMedicalCertSignedUrl as getSignedFromStorage,
+  MEDICAL_CERT_BUCKET,
   uploadMedicalCertFile,
 } from "@/lib/supabase/storage-medical-cert"
+import { discardUnsavedFile } from "@/lib/supabase/remove-files"
 import { toDateOnly } from "@/lib/utils/date-only"
 import { validateFileSignature } from "@/lib/utils/file-signature"
 import { logError } from "@/lib/logging/log-error"
-import { GENERIC_ERROR_MESSAGE, userFacingMessage } from "@/lib/errors"
+import { GENERIC_ERROR_MESSAGE, userFacingText } from "@/lib/errors"
 
 function mapPrismaError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -32,6 +35,27 @@ function mapPrismaError(error: unknown): string {
   }
   logError("[medical-cert action] error", error)
   return GENERIC_ERROR_MESSAGE
+}
+
+// Prima il messaggio scritto per la persona (file troppo grande, formato)
+function mapActionError(error: unknown): string {
+  return userFacingText(error) ?? mapPrismaError(error)
+}
+
+function certificateData(values: MedicalCertValues) {
+  return {
+    type: values.type,
+    issueDate: toDateOnly(values.issueDate),
+    expiryDate: toDateOnly(values.expiryDate),
+    doctorName: values.doctorName || null,
+    notes: values.notes || null,
+  }
+}
+
+async function discardUnsavedCertFile(filePath: string): Promise<void> {
+  await discardUnsavedFile(MEDICAL_CERT_BUCKET, filePath, () =>
+    prisma.medicalCertificate.count({ where: { filePath } }),
+  )
 }
 
 // Scheda allieva, lista allieve (colonna certificato) e riepilogo certificati
@@ -104,60 +128,51 @@ export async function createMedicalCertificate(
     if (fileError) return { ok: false, error: fileError }
   }
 
+  // L'id nasce qui: il file si carica prima, e riga e audit si scrivono
+  // insieme. Se il caricamento non riesce non resta un certificato vuoto.
+  const certId = randomUUID()
+  let uploadedPath: string | null = null
   try {
-    const cert = await prisma.medicalCertificate.create({
-      data: {
-        athleteId: idParsed.data,
-        type: parsed.type,
-        issueDate: toDateOnly(parsed.issueDate),
-        expiryDate: toDateOnly(parsed.expiryDate),
-        doctorName:
-          parsed.doctorName && parsed.doctorName !== ""
-            ? parsed.doctorName
-            : null,
-        notes: parsed.notes && parsed.notes !== "" ? parsed.notes : null,
-      },
+    const athlete = await prisma.athlete.findUnique({
+      where: { id: idParsed.data },
       select: { id: true },
     })
+    if (!athlete) return { ok: false, error: "Allieva non trovata" }
 
     if (file) {
-      try {
-        const uploaded = await uploadMedicalCertFile(
-          idParsed.data,
-          cert.id,
-          file,
-        )
-        await prisma.medicalCertificate.update({
-          where: { id: cert.id },
-          data: { filePath: uploaded.filePath },
-        })
-      } catch (uploadError) {
-        // Rollback DB record se upload fallisce
-        await prisma.medicalCertificate.delete({ where: { id: cert.id } })
-        logError("[medical-cert action] upload failed", uploadError, { certId: cert.id })
-        return { ok: false, error: userFacingMessage(uploadError) }
-      }
+      uploadedPath = (await uploadMedicalCertFile(athlete.id, certId, file)).filePath
     }
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: "CERT_CREATE",
-        entityType: "MedicalCertificate",
-        entityId: cert.id,
-        changes: {
-          athleteId: idParsed.data,
-          type: parsed.type,
-          fileUploaded: !!file,
+    await prisma.$transaction([
+      prisma.medicalCertificate.create({
+        data: {
+          id: certId,
+          athleteId: athlete.id,
+          ...certificateData(parsed),
+          filePath: uploadedPath,
         },
-      },
-    })
-
-    revalidateAthlete(idParsed.data)
-    return { ok: true, data: { id: cert.id } }
+      }),
+      prisma.auditLog.create({
+        data: {
+          userId,
+          action: "CERT_CREATE",
+          entityType: "MedicalCertificate",
+          entityId: certId,
+          changes: {
+            athleteId: athlete.id,
+            type: parsed.type,
+            fileUploaded: uploadedPath !== null,
+          },
+        },
+      }),
+    ])
   } catch (error) {
-    return { ok: false, error: mapPrismaError(error) }
+    if (uploadedPath) await discardUnsavedCertFile(uploadedPath)
+    return { ok: false, error: mapActionError(error) }
   }
+
+  revalidateAthlete(idParsed.data)
+  return { ok: true, data: { id: certId } }
 }
 
 export async function updateMedicalCertificate(
@@ -180,62 +195,55 @@ export async function updateMedicalCertificate(
     if (fileError) return { ok: false, error: fileError }
   }
 
+  let uploadedPath: string | null = null
+  let existing: { id: string; athleteId: string; filePath: string | null } | null
   try {
-    const existing = await prisma.medicalCertificate.findUnique({
-      where: { id: idParsed.data },
-      select: { id: true, athleteId: true, filePath: true, deletedAt: true },
+    existing = await prisma.medicalCertificate.findFirst({
+      where: { id: idParsed.data, deletedAt: null },
+      select: { id: true, athleteId: true, filePath: true },
     })
-    if (!existing || existing.deletedAt) {
-      return { ok: false, error: "Certificato non trovato" }
-    }
+    if (!existing) return { ok: false, error: "Certificato non trovato" }
 
-    let filePath = existing.filePath
+    // Prima il nuovo file, con un altro nome; poi il DB; per ultimo, più
+    // sotto, via il vecchio. Se un passo fallisce il vecchio si apre ancora.
     if (file) {
-      // Cancella vecchio file se presente, prima di upload nuovo (rotation)
-      if (existing.filePath) {
-        await deleteMedicalCertFile(existing.filePath)
-      }
-      const uploaded = await uploadMedicalCertFile(
-        existing.athleteId,
-        existing.id,
-        file,
-      )
-      filePath = uploaded.filePath
+      uploadedPath = (
+        await uploadMedicalCertFile(existing.athleteId, existing.id, file)
+      ).filePath
     }
 
-    await prisma.medicalCertificate.update({
-      where: { id: existing.id },
-      data: {
-        type: parsed.type,
-        issueDate: toDateOnly(parsed.issueDate),
-        expiryDate: toDateOnly(parsed.expiryDate),
-        doctorName:
-          parsed.doctorName && parsed.doctorName !== ""
-            ? parsed.doctorName
-            : null,
-        notes: parsed.notes && parsed.notes !== "" ? parsed.notes : null,
-        ...(file ? { filePath } : {}),
-      },
-    })
-
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: "CERT_UPDATE",
-        entityType: "MedicalCertificate",
-        entityId: existing.id,
-        changes: {
-          type: parsed.type,
-          fileReplaced: !!file,
+    await prisma.$transaction([
+      prisma.medicalCertificate.update({
+        where: { id: existing.id },
+        data: {
+          ...certificateData(parsed),
+          ...(uploadedPath ? { filePath: uploadedPath } : {}),
         },
-      },
-    })
-
-    revalidateAthlete(existing.athleteId)
-    return { ok: true }
+      }),
+      prisma.auditLog.create({
+        data: {
+          userId,
+          action: "CERT_UPDATE",
+          entityType: "MedicalCertificate",
+          entityId: existing.id,
+          changes: { type: parsed.type, fileReplaced: uploadedPath !== null },
+        },
+      }),
+    ])
   } catch (error) {
-    return { ok: false, error: mapPrismaError(error) }
+    if (uploadedPath) await discardUnsavedCertFile(uploadedPath)
+    return { ok: false, error: mapActionError(error) }
   }
+
+  // Il salvataggio è fatto: se lo Storage non toglie il vecchio resta un file
+  // in più nella cartella dell'allieva, già nei log. Non è un errore per chi
+  // ha premuto Salva.
+  if (uploadedPath && existing.filePath) {
+    await deleteMedicalCertFile(existing.filePath)
+  }
+
+  revalidateAthlete(existing.athleteId)
+  return { ok: true }
 }
 
 export async function softDeleteMedicalCertificate(
@@ -279,36 +287,4 @@ export async function softDeleteMedicalCertificate(
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
   }
-}
-
-// Il link al file, generato al clic su "Scarica": vive cinque minuti
-// (SIGNED_URL_TTL_SECONDS) e non si salva da nessuna parte. Il nome resta
-// quello di quando il link si "rinfrescava" rispetto a una copia in DB.
-export async function refreshMedicalCertSignedUrl(
-  certId: string,
-): Promise<ActionResult<{ signedUrl: string }>> {
-  await requireAdmin()
-
-  const idParsed = uuidSchema.safeParse(certId)
-  if (!idParsed.success) {
-    return { ok: false, error: "Identificativo non valido" }
-  }
-
-  const cert = await prisma.medicalCertificate.findUnique({
-    where: { id: idParsed.data },
-    select: { id: true, filePath: true, deletedAt: true },
-  })
-  if (!cert || cert.deletedAt) {
-    return { ok: false, error: "Certificato non trovato" }
-  }
-  if (!cert.filePath) {
-    return { ok: false, error: "Nessun file allegato" }
-  }
-
-  const url = await getSignedFromStorage(cert.filePath)
-  if (!url) {
-    return { ok: false, error: "Impossibile generare URL firmato" }
-  }
-
-  return { ok: true, data: { signedUrl: url } }
 }

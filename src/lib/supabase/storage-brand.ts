@@ -1,6 +1,7 @@
 import "server-only"
 
 import { createAdminClient } from "./admin-client"
+import { removeStorageFiles, type StorageRemoval } from "./remove-files"
 import { detectMimeFromSignature } from "@/lib/utils/file-signature"
 import { UserFacingError } from "@/lib/errors"
 import { BRAND_LOGO_MAX_BYTES, tooLargeMessage } from "@/lib/uploads/upload-limits"
@@ -77,7 +78,7 @@ export async function uploadBrandAsset(
 
   const { error } = await supabase.storage.from(BRAND_BUCKET).upload(path, buffer, {
     contentType: file.type,
-    upsert: true,
+    upsert: false,
   })
   if (error) throw new Error(`Upload fallito: ${error.message}`)
 
@@ -85,16 +86,10 @@ export async function uploadBrandAsset(
   return { publicUrl: data.publicUrl, path }
 }
 
-export async function deleteBrandAssetByUrl(publicUrl: string): Promise<void> {
+export async function deleteBrandAssetByUrl(
+  publicUrl: string,
+): Promise<StorageRemoval> {
   const match = publicUrl.match(/\/object\/public\/brand\/(.+)$/)
-  if (!match) return
-
-  const supabase = createAdminClient()
-  const { error } = await supabase.storage.from(BRAND_BUCKET).remove([match[1]])
-  if (error) {
-    console.warn("[storage-brand] delete failed", {
-      path: match[1],
-      error: error.message,
-    })
-  }
+  if (!match) return { removed: 0, error: null }
+  return removeStorageFiles(BRAND_BUCKET, [match[1]])
 }

@@ -1,5 +1,7 @@
 "use server"
 
+import { randomUUID } from "node:crypto"
+
 import { revalidatePath } from "next/cache"
 
 import { ConsentMethod, Prisma, type ConsentType } from "@prisma/client"
@@ -17,11 +19,8 @@ import {
   CONSENT_FILE_ALLOWED_MIME,
   CONSENT_FILE_MAX_BYTES,
 } from "@/lib/consents/file-rules"
-import {
-  deleteConsentFiles,
-  getConsentFileSignedUrl,
-  uploadConsentFile,
-} from "@/lib/supabase/storage-consent"
+import { discardUnsavedFile } from "@/lib/supabase/remove-files"
+import { CONSENT_BUCKET, uploadConsentFile } from "@/lib/supabase/storage-consent"
 import { isMinorAt } from "@/lib/utils/age"
 import { toDateOnly } from "@/lib/utils/date-only"
 import { validateFileSignature } from "@/lib/utils/file-signature"
@@ -52,6 +51,14 @@ function mapPrismaError(error: unknown): string {
   }
   logError("[consent action] error", error)
   return GENERIC_ERROR_MESSAGE
+}
+
+// Il modulo è salito ma il salvataggio è fallito: si toglie solo se nessun
+// consenso lo punta
+async function discardUnsavedConsentFile(filePath: string): Promise<void> {
+  await discardUnsavedFile(CONSENT_BUCKET, filePath, () =>
+    prisma.consent.count({ where: { filePath } }),
+  )
 }
 
 // Scheda, elenco (chip «Senza consenso privacy») e dashboard (riquadro)
@@ -196,6 +203,7 @@ export async function registerConsents(
     const kinds = [...new Set(values.kinds)]
     const rows = athleteIds.flatMap((id) =>
       kinds.map((kind) => ({
+        id: randomUUID(),
         athleteId: id,
         parentId,
         type: kind as ConsentType,
@@ -208,37 +216,36 @@ export async function registerConsents(
       })),
     )
 
-    const created = await prisma.$transaction(
-      rows.map((data) =>
-        prisma.consent.create({ data, select: { id: true, athleteId: true } }),
-      ),
-    )
-
-    await prisma.auditLog.createMany({
-      data: created.map((consent, index) => ({
-        userId,
-        action: "CREATE" as const,
-        entityType: "Consent",
-        entityId: consent.id,
-        changes: {
-          athleteId: consent.athleteId,
-          type: rows[index].type,
-          signedBy: parentId ? "parent" : "athlete",
-          fileAttached: filePath !== null,
-        },
-      })),
-    })
+    // Consensi e audit insieme: o ci sono entrambi, o nessuno dei due
+    await prisma.$transaction([
+      prisma.consent.createMany({ data: rows }),
+      prisma.auditLog.createMany({
+        data: rows.map((row) => ({
+          userId,
+          action: "CREATE" as const,
+          entityType: "Consent",
+          entityId: row.id,
+          changes: {
+            athleteId: row.athleteId,
+            type: row.type,
+            signedBy: parentId ? "parent" : "athlete",
+            fileAttached: filePath !== null,
+          },
+        })),
+      }),
+    ])
 
     for (const id of athleteIds) revalidateAthlete(id)
-    return { ok: true, data: { created: created.length } }
+    return { ok: true, data: { created: rows.length } }
   } catch (error) {
-    // Il file è salito ma le righe no: non deve restare un modulo che
-    // nessun consenso punta
-    if (filePath) await deleteConsentFiles([filePath])
+    if (filePath) await discardUnsavedConsentFile(filePath)
     if (error instanceof UserFacingError) return { ok: false, error: error.message }
     return { ok: false, error: mapPrismaError(error) }
   }
 }
+
+const NOT_ELIGIBLE =
+  "Il modulo si allega solo a consensi di questa allieva ancora senza modulo. Ricarica la pagina."
 
 // «Allega modulo»: il foglio arriva dopo la registrazione. Un caricamento,
 // e lo stesso percorso su tutti i consensi scelti — solo consensi di questa
@@ -282,72 +289,45 @@ export async function attachConsentFile(
       },
     })
     if (eligible !== ids.length) {
-      return {
-        ok: false,
-        error:
-          "Il modulo si allega solo a consensi di questa allieva ancora senza modulo. Ricarica la pagina.",
-      }
+      return { ok: false, error: NOT_ELIGIBLE }
     }
 
-    filePath = await uploadConsentFile(file)
+    const uploaded = await uploadConsentFile(file)
+    filePath = uploaded
 
-    // filePath: null anche qui: se nel frattempo qualcuno ha allegato un
-    // altro modulo, non lo si sovrascrive
-    const updated = await prisma.consent.updateMany({
-      where: {
-        id: { in: ids },
-        athleteId: idParsed.data,
-        deletedAt: null,
-        filePath: null,
-      },
-      data: { filePath },
-    })
-    if (updated.count === 0) {
-      await deleteConsentFiles([filePath])
-      return { ok: false, error: "Consenso non trovato" }
-    }
+    await prisma.$transaction(async (tx) => {
+      // filePath: null anche qui: se nel frattempo qualcuno ha allegato un
+      // altro modulo, non lo si sovrascrive. O tutti i consensi scelti, o
+      // nessuno: l'audit parla di tutti.
+      const updated = await tx.consent.updateMany({
+        where: {
+          id: { in: ids },
+          athleteId: idParsed.data,
+          deletedAt: null,
+          filePath: null,
+        },
+        data: { filePath: uploaded },
+      })
+      if (updated.count !== ids.length) throw new UserFacingError(NOT_ELIGIBLE)
 
-    await prisma.auditLog.createMany({
-      data: ids.map((id) => ({
-        userId,
-        action: "UPDATE" as const,
-        entityType: "Consent",
-        entityId: id,
-        changes: { athleteId: idParsed.data, fileAttached: true },
-      })),
+      await tx.auditLog.createMany({
+        data: ids.map((id) => ({
+          userId,
+          action: "UPDATE" as const,
+          entityType: "Consent",
+          entityId: id,
+          changes: { athleteId: idParsed.data, fileAttached: true },
+        })),
+      })
     })
 
     revalidateAthlete(idParsed.data)
-    return { ok: true, data: { attached: updated.count } }
+    return { ok: true, data: { attached: ids.length } }
   } catch (error) {
-    if (filePath) await deleteConsentFiles([filePath])
+    if (filePath) await discardUnsavedConsentFile(filePath)
     if (error instanceof UserFacingError) return { ok: false, error: error.message }
     return { ok: false, error: mapPrismaError(error) }
   }
-}
-
-// Il link al modulo firmato, generato al clic su «Scarica»: vive cinque
-// minuti (SIGNED_URL_TTL_SECONDS) e non si salva. Vale anche per un consenso
-// nel Cestino: il file resta finché una riga lo punta.
-export async function getConsentFileUrl(
-  consentId: string,
-): Promise<ActionResult<{ signedUrl: string }>> {
-  await requireAdmin()
-
-  const idParsed = uuidSchema.safeParse(consentId)
-  if (!idParsed.success) {
-    return { ok: false, error: "Identificativo consenso non valido" }
-  }
-  const consent = await prisma.consent.findUnique({
-    where: { id: idParsed.data },
-    select: { filePath: true },
-  })
-  if (!consent) return { ok: false, error: "Consenso non trovato" }
-  if (!consent.filePath) return { ok: false, error: "Nessun modulo allegato" }
-
-  const url = await getConsentFileSignedUrl(consent.filePath)
-  if (!url) return { ok: false, error: "Impossibile generare il link" }
-  return { ok: true, data: { signedUrl: url } }
 }
 
 export async function softDeleteConsent(
