@@ -161,8 +161,14 @@ export async function getMyAthleteCards(scope: PortalScope) {
   })
 
   // Solo la corrente per allieva: lo storico in area genitori non serve
-  const byAthlete = new Map<string, (typeof cards)[number]>()
-  for (const card of cards) {
+  // Il percorso nel bucket resta sul server: alla pagina arriva solo se c'è
+  // un PDF da aprire
+  const rows = cards.map(({ filePath, ...card }) => ({
+    ...card,
+    hasFile: Boolean(filePath),
+  }))
+  const byAthlete = new Map<string, (typeof rows)[number]>()
+  for (const card of rows) {
     if (!byAthlete.has(card.athleteId)) byAthlete.set(card.athleteId, card)
   }
   return byAthlete
@@ -458,11 +464,16 @@ export async function getMyAthleteCertificates(scope: PortalScope) {
       athlete: { deletedAt: null, ...personalDataScopeWhere(scope) },
     },
     orderBy: CURRENT_CERTIFICATE_ORDER,
-    select: { id: true, athleteId: true, expiryDate: true },
+    select: { id: true, athleteId: true, expiryDate: true, filePath: true },
   })
+  // Come per le tessere: niente percorso del file fuori dal server
+  const rows = certificates.map(({ filePath, ...certificate }) => ({
+    ...certificate,
+    hasFile: Boolean(filePath),
+  }))
   // Solo il corrente per allieva (lo stesso ordine delle pagine admin)
-  const byAthlete = new Map<string, (typeof certificates)[number]>()
-  for (const certificate of certificates) {
+  const byAthlete = new Map<string, (typeof rows)[number]>()
+  for (const certificate of rows) {
     if (!byAthlete.has(certificate.athleteId)) {
       byAthlete.set(certificate.athleteId, certificate)
     }

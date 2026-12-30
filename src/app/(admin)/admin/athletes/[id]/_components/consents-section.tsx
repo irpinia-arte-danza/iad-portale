@@ -42,9 +42,9 @@ import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import { formatDateShort } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 import { callAction } from "@/lib/actions/call-action"
+import { documentHref } from "@/lib/documents/document-kinds"
 
 import {
-  getConsentFileUrl,
   restoreConsent,
   softDeleteConsent,
 } from "../consent-actions"
@@ -94,7 +94,6 @@ export function ConsentsSection({
   const [busyId, setBusyId] = React.useState<string | null>(null)
   const [trashOpen, setTrashOpen] = React.useState(false)
   const [attachingId, setAttachingId] = React.useState<string | null>(null)
-  const [downloadingId, setDownloadingId] = React.useState<string | null>(null)
 
   const active = consents.filter((c) => c.deletedAt === null)
   const trashed = consents.filter((c) => c.deletedAt !== null)
@@ -140,22 +139,6 @@ export function ConsentsSection({
       toast.error(result.error)
     }
     setBusyId(null)
-  }
-
-  // Il link nasce qui, al clic, e vive cinque minuti
-  async function onDownload(id: string) {
-    setDownloadingId(id)
-    try {
-      const result = await callAction(() => getConsentFileUrl(id))
-      const target = result.ok ? result.data?.signedUrl : null
-      if (!target) {
-        toast.error(result.ok ? "Link non disponibile" : result.error)
-        return
-      }
-      window.open(target, "_blank", "noopener,noreferrer")
-    } finally {
-      setDownloadingId(null)
-    }
   }
 
   async function onRestore(id: string) {
@@ -229,20 +212,15 @@ export function ConsentsSection({
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {current?.filePath ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="min-h-11"
-                      onClick={() => onDownload(current.id)}
-                      disabled={downloadingId !== null}
-                    >
-                      {downloadingId === current.id ? (
-                        <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-                      ) : (
+                    <Button asChild variant="outline" size="sm" className="min-h-11">
+                      <a
+                        href={documentHref("consensi", current.id)}
+                        target="_blank"
+                        rel="noopener"
+                      >
                         <Download className="mr-1 h-4 w-4" />
-                      )}
-                      Scarica
+                        Scarica
+                      </a>
                     </Button>
                   ) : current ? (
                     // Registrato senza foglio: il modulo si allega dopo

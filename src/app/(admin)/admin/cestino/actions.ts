@@ -13,6 +13,7 @@ import {
   deleteAffiliationCardFile,
   deleteAllAffiliationCardFilesForAthlete,
 } from "@/lib/supabase/storage-affiliation-card"
+import type { StorageRemoval } from "@/lib/supabase/remove-files"
 import { deleteConsentFiles } from "@/lib/supabase/storage-consent"
 import {
   deleteAllMedicalCertFilesForAthlete,
@@ -334,6 +335,22 @@ const COMPLIANCE_BLOCK_COMPENSATION =
   "Impossibile eliminare definitivamente: esiste storico compensi sportivi. " +
   "I dati fiscali devono essere conservati per legge."
 
+// Certificati e tessere: prima il file, poi la riga. Se lo Storage non toglie
+// il file la voce resta nel Cestino (è l'unica traccia di dove sta il
+// documento) e si può riprovare.
+const FILE_NOT_REMOVED =
+  "Il file non è stato tolto dall'archivio: la voce resta nel Cestino. Riprova fra qualche minuto."
+
+// Cosa scrive l'audit del file: l'esito dello Storage, non l'intenzione.
+// null = la voce non aveva nessun file
+function fileRemovalAudit(removal: StorageRemoval | null) {
+  return {
+    hadFile: removal !== null,
+    fileRemoved: (removal?.removed ?? 0) > 0,
+    fileError: removal?.error ?? null,
+  }
+}
+
 // I moduli firmati dei consensi che stanno per sparire, letti PRIMA della
 // transazione
 async function consentFilePaths(
@@ -350,7 +367,7 @@ async function consentFilePaths(
 // lo stesso modulo può valere per una sorella (vedi shared-file.ts)
 async function removeUnreferencedConsentFiles(
   removed: (string | null)[],
-): Promise<{ removed: number; error: string | null }> {
+): Promise<StorageRemoval> {
   const paths = removed.filter((p): p is string => !!p)
   if (paths.length === 0) return { removed: 0, error: null }
   const still = await prisma.consent.findMany({
@@ -853,25 +870,34 @@ export async function hardDeleteMedicalCertificate(
       }
     }
 
-    if (cert.filePath) {
-      await deleteMedicalCertFile(cert.filePath)
+    const removal = cert.filePath
+      ? await deleteMedicalCertFile(cert.filePath)
+      : null
+    const entry = {
+      userId,
+      action: AuditAction.HARD_DELETE_MEDICAL_CERT,
+      entityType: "MedicalCertificate",
+      entityId: cert.id,
+    }
+    const details = {
+      athleteId: cert.athleteId,
+      athleteName: expected,
+      ...fileRemovalAudit(removal),
     }
 
-    await prisma.medicalCertificate.delete({ where: { id: cert.id } })
+    if (removal?.error) {
+      await prisma.auditLog.create({
+        data: { ...entry, changes: { ...details, deleted: false } },
+      })
+      return { ok: false, error: FILE_NOT_REMOVED }
+    }
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: AuditAction.HARD_DELETE_MEDICAL_CERT,
-        entityType: "MedicalCertificate",
-        entityId: cert.id,
-        changes: {
-          athleteId: cert.athleteId,
-          athleteName: expected,
-          fileRemoved: !!cert.filePath,
-        },
-      },
-    })
+    await prisma.$transaction([
+      prisma.medicalCertificate.delete({ where: { id: cert.id } }),
+      prisma.auditLog.create({
+        data: { ...entry, changes: { ...details, deleted: true } },
+      }),
+    ])
 
     revalidatePath(CESTINO_PATH)
     revalidatePath(`/admin/athletes/${cert.athleteId}`)
@@ -918,28 +944,37 @@ export async function hardDeleteAffiliationCard(
       return { ok: false, error: "Nome allieva di conferma non corrisponde" }
     }
 
-    if (card.filePath) {
-      await deleteAffiliationCardFile(card.filePath)
+    const removal = card.filePath
+      ? await deleteAffiliationCardFile(card.filePath)
+      : null
+    const entry = {
+      userId,
+      action: AuditAction.HARD_DELETE_CARD,
+      entityType: "Affiliation",
+      entityId: card.id,
+    }
+    const details = {
+      athleteId: card.athleteId,
+      athleteName: expected,
+      entity: card.entity,
+      cardNumber: card.cardNumber,
+      cardYear: card.cardYear,
+      ...fileRemovalAudit(removal),
     }
 
-    await prisma.affiliation.delete({ where: { id: card.id } })
+    if (removal?.error) {
+      await prisma.auditLog.create({
+        data: { ...entry, changes: { ...details, deleted: false } },
+      })
+      return { ok: false, error: FILE_NOT_REMOVED }
+    }
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: AuditAction.HARD_DELETE_CARD,
-        entityType: "Affiliation",
-        entityId: card.id,
-        changes: {
-          athleteId: card.athleteId,
-          athleteName: expected,
-          entity: card.entity,
-          cardNumber: card.cardNumber,
-          cardYear: card.cardYear,
-          fileRemoved: !!card.filePath,
-        },
-      },
-    })
+    await prisma.$transaction([
+      prisma.affiliation.delete({ where: { id: card.id } }),
+      prisma.auditLog.create({
+        data: { ...entry, changes: { ...details, deleted: true } },
+      }),
+    ])
 
     revalidatePath(CESTINO_PATH)
     revalidatePath("/admin/tessere")

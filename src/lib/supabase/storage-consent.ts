@@ -9,6 +9,7 @@ import {
 import { detectMimeFromSignature } from "@/lib/utils/file-signature"
 
 import { createAdminClient } from "./admin-client"
+import { removeStorageFiles, type StorageRemoval } from "./remove-files"
 import { SIGNED_URL_TTL_SECONDS } from "./signed-url"
 import { UserFacingError } from "@/lib/errors"
 import { tooLargeMessage } from "@/lib/uploads/upload-limits"
@@ -118,18 +119,6 @@ export async function getConsentFileSignedUrl(
 // loggati ma non fatali.
 export async function deleteConsentFiles(
   filePaths: string[],
-): Promise<{ removed: number; error: string | null }> {
-  if (filePaths.length === 0) return { removed: 0, error: null }
-  const supabase = createAdminClient()
-  const { error } = await supabase.storage
-    .from(CONSENT_BUCKET)
-    .remove(filePaths)
-  if (error) {
-    console.warn("[storage-consent] delete failed", {
-      count: filePaths.length,
-      error: error.message,
-    })
-    return { removed: 0, error: error.message }
-  }
-  return { removed: filePaths.length, error: null }
+): Promise<StorageRemoval> {
+  return removeStorageFiles(CONSENT_BUCKET, filePaths)
 }

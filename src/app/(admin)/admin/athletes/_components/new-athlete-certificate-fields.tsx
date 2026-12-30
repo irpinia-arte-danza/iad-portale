@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -22,7 +23,11 @@ import {
   isDefaultExpiry,
   shouldRefillExpiry,
 } from "@/lib/medical-certificates/default-expiry"
-import type { NewAthleteCertificate } from "@/lib/medical-certificates/new-athlete-certificate"
+import {
+  NO_CERTIFICATE_FILE_PROBLEM,
+  type CertificateFileState,
+  type NewAthleteCertificate,
+} from "@/lib/medical-certificates/new-athlete-certificate"
 import {
   MEDICAL_CERT_TYPE_LABELS,
   MEDICAL_CERT_TYPES,
@@ -31,7 +36,13 @@ import {
 
 type Props = {
   value: NewAthleteCertificate
-  onChange: (value: NewAthleteCertificate) => void
+  // Con una funzione, mai con un valore: la foto si prepara in qualche
+  // secondo e intanto si scrivono le date. Partire dal valore di quando si è
+  // scelta la foto le riporterebbe indietro.
+  onChange: (update: (current: NewAthleteCertificate) => NewAthleteCertificate) => void
+  // Foto in preparazione o file rifiutato: chi tiene il form spegne «Salva»
+  fileState: CertificateFileState
+  onFileStateChange: (state: CertificateFileState) => void
   error: string | null
   disabled?: boolean
 }
@@ -39,11 +50,12 @@ type Props = {
 export function NewAthleteCertificateFields({
   value,
   onChange,
+  fileState,
+  onFileStateChange,
   error,
   disabled,
 }: Props) {
-  const [fileError, setFileError] = React.useState<string | null>(null)
-  const [preparing, setPreparing] = React.useState(false)
+  const preparing = fileState.kind === "preparing"
   const id = React.useId()
 
   // La scadenza mostrata è ancora quella calcolata? Serve alla riga di
@@ -54,10 +66,13 @@ export function NewAthleteCertificateFields({
     // Si ricalcola solo se la scadenza è vuota o è ancora quella proposta dal
     // rilascio precedente. Una data scritta a mano non si sovrascrive: se il
     // medico ne ha messa una più breve, è quella che vale.
-    const expiryDate = shouldRefillExpiry(value.issueDate, value.expiryDate)
-      ? defaultExpiryFromIssue(issueDate)
-      : value.expiryDate
-    onChange({ ...value, issueDate, expiryDate })
+    onChange((current) => ({
+      ...current,
+      issueDate,
+      expiryDate: shouldRefillExpiry(current.issueDate, current.expiryDate)
+        ? defaultExpiryFromIssue(issueDate)
+        : current.expiryDate,
+    }))
   }
 
   // Come nel dialog della scheda allieva: la foto si riduce sul dispositivo
@@ -66,22 +81,25 @@ export function NewAthleteCertificateFields({
   async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const input = e.target
     const picked = input.files?.[0] ?? null
-    setFileError(null)
+    // Il file di prima non conta più, qualunque cosa succeda a quello nuovo
+    onChange((current) => ({ ...current, file: null }))
     if (!picked) {
-      onChange({ ...value, file: null })
+      onFileStateChange(NO_CERTIFICATE_FILE_PROBLEM)
       return
     }
-    setPreparing(true)
+    onFileStateChange({ kind: "preparing" })
     const prepared = await prepareCertificateFile(picked)
-    setPreparing(false)
     const problem = prepared.ok ? medicalCertFileError(prepared.file) : prepared.error
     if (!prepared.ok || problem) {
-      setFileError(problem)
       input.value = ""
-      onChange({ ...value, file: null })
+      onFileStateChange({
+        kind: "rejected",
+        error: problem ?? "File non utilizzabile.",
+      })
       return
     }
-    onChange({ ...value, file: prepared.file })
+    onChange((current) => ({ ...current, file: prepared.file }))
+    onFileStateChange(NO_CERTIFICATE_FILE_PROBLEM)
   }
 
   return (
@@ -98,7 +116,7 @@ export function NewAthleteCertificateFields({
         <Select
           value={value.type}
           onValueChange={(type) =>
-            onChange({ ...value, type: type as MedicalCertType })
+            onChange((current) => ({ ...current, type: type as MedicalCertType }))
           }
         >
           <SelectTrigger id={`${id}-type`}>
@@ -129,7 +147,10 @@ export function NewAthleteCertificateFields({
             id={`${id}-expiry`}
             type="date"
             value={value.expiryDate}
-            onChange={(e) => onChange({ ...value, expiryDate: e.target.value })}
+            onChange={(e) => {
+              const expiryDate = e.target.value
+              onChange((current) => ({ ...current, expiryDate }))
+            }}
           />
           {expiryIsCalculated ? (
             <p className="text-xs text-muted-foreground">
@@ -145,12 +166,27 @@ export function NewAthleteCertificateFields({
           type="file"
           accept={MEDICAL_CERT_FILE_ACCEPT}
           onChange={onFileChange}
+          disabled={preparing}
         />
         {preparing ? (
           <p className="text-xs text-muted-foreground">Preparo la foto…</p>
         ) : null}
-        {fileError ? (
-          <p className="text-xs text-destructive">{fileError}</p>
+        {fileState.kind === "rejected" ? (
+          <div className="space-y-2" role="alert">
+            <p className="text-xs text-destructive">
+              {fileState.error} Scegli un altro file, oppure continua senza: lo
+              carichi dopo dalla scheda dell&apos;allieva.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-11"
+              onClick={() => onFileStateChange(NO_CERTIFICATE_FILE_PROBLEM)}
+            >
+              Continua senza file
+            </Button>
+          </div>
         ) : null}
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}

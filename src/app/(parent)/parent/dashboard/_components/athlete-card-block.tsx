@@ -1,18 +1,12 @@
-"use client"
-
-import * as React from "react"
-import { Download, Loader2 } from "lucide-react"
-import { toast } from "sonner"
+import { Download } from "lucide-react"
 
 import { CardStatusBadge } from "@/components/affiliations/card-status-badge"
 import { Button } from "@/components/ui/button"
 import { classifyCard } from "@/lib/affiliations/card-status"
+import { documentHref } from "@/lib/documents/document-kinds"
 import { statusTone, TONE_SURFACE, TONE_TEXT } from "@/lib/status/tone"
 import { formatDateShort } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
-import { callAction } from "@/lib/actions/call-action"
-
-import { getPortalCardUrl } from "../../_actions/card-actions"
 
 type Props = {
   card: {
@@ -22,33 +16,17 @@ type Props = {
     cardType: string | null
     cardYear: number
     expiryDate: Date | null
-    filePath: string | null
+    hasFile: boolean
   } | null
 }
 
 // La tessera dell'ente vista dalla famiglia. È anche la copertura
 // assicurativa: se manca o è scaduta, il genitore deve vederlo da solo, in
-// rosso, perché senza copertura la lezione non si fa. Il PDF si apre con un
-// link firmato chiesto al clic (cinque minuti).
+// rosso, perché senza copertura la lezione non si fa. Il PDF si apre da un
+// link vero (/documenti), che ricontrolla chi è.
 export function AthleteCardBlock({ card }: Props) {
-  const [loading, setLoading] = React.useState(false)
   const status = classifyCard(card?.expiryDate ?? null)
   const tone = statusTone({ kind: "card", status })
-
-  async function onDownload() {
-    if (!card) return
-    setLoading(true)
-    try {
-      const result = await callAction(() => getPortalCardUrl(card.id))
-      if (!result.ok || !result.data) {
-        toast.error(result.ok ? "Link non disponibile" : result.error)
-        return
-      }
-      window.open(result.data.signedUrl, "_blank", "noopener,noreferrer")
-    } finally {
-      setLoading(false)
-    }
-  }
 
   return (
     <div className={cn("space-y-2 rounded-md border p-3", TONE_SURFACE[tone])}>
@@ -81,20 +59,12 @@ export function AthleteCardBlock({ card }: Props) {
               il rinnovo.
             </p>
           ) : null}
-          {card.filePath ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 w-full"
-              onClick={onDownload}
-              disabled={loading}
-            >
-              {loading ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
+          {card.hasFile ? (
+            <Button asChild variant="outline" className="min-h-11 w-full">
+              <a href={documentHref("tessere", card.id)} target="_blank" rel="noopener">
                 <Download className="mr-2 h-4 w-4" />
-              )}
-              Scarica la tessera
+                Scarica la tessera
+              </a>
             </Button>
           ) : null}
         </>

@@ -1,5 +1,7 @@
 "use server"
 
+import { randomUUID } from "node:crypto"
+
 import { revalidatePath } from "next/cache"
 
 import { AffiliationEntity, AffiliationStatus, Prisma } from "@prisma/client"
@@ -10,6 +12,10 @@ import { requireCardUploader } from "@/lib/auth/require-card-manager"
 import { activeCardsData, matchCandidatesData } from "@/lib/cards/import-data"
 import { cardFileError, CARD_MAX_FILES_PER_BATCH } from "@/lib/affiliations/file-rules"
 import type { ExistingCard } from "@/lib/affiliations/import-plan"
+import {
+  cardHolderMismatch,
+  type CardHolderMismatch,
+} from "@/lib/affiliations/holder-mismatch"
 import { matchAthlete, type MatchCandidate } from "@/lib/affiliations/name-match"
 import {
   cardParserFor,
@@ -20,13 +26,14 @@ import { extractPdfText } from "@/lib/pdf/extract-pdf-text"
 import type { ActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
 import {
-  getAffiliationCardSignedUrl,
+  AFFILIATION_CARD_BUCKET,
   uploadAffiliationCardFile,
 } from "@/lib/supabase/storage-affiliation-card"
+import { discardUnsavedFile } from "@/lib/supabase/remove-files"
 import { detectMimeFromSignature } from "@/lib/utils/file-signature"
 
 import { logError } from "@/lib/logging/log-error"
-import { GENERIC_ERROR_MESSAGE, userFacingMessage } from "@/lib/errors"
+import { GENERIC_ERROR_MESSAGE, userFacingText } from "@/lib/errors"
 
 const TESSERE_PATH = "/admin/tessere"
 
@@ -164,12 +171,18 @@ export type SavedCard = {
   cardNumber: string
 }
 
+// Con `mismatch` niente è stato salvato: chi carica deve confermare, e il
+// file torna con confirmMismatch=1
+export type CardImportResult =
+  | ActionResult<SavedCard>
+  | { ok: false; error: string; mismatch: CardHolderMismatch }
+
 // Salvataggio di una tessera: il file torna al server e viene riletto da capo.
 // Quello che il browser ha mostrato nell'anteprima non fa fede — i controlli
 // che contano (già presente, già caricata, allieva esistente) si rifanno qui.
 export async function importCardFile(
   formData: FormData,
-): Promise<ActionResult<SavedCard>> {
+): Promise<CardImportResult> {
   // Admin o referente tessere. userId è di chi carica davvero: finisce in
   // createdBy e nell'AuditLog
   const { userId } = await requireCardUploader()
@@ -221,10 +234,11 @@ export async function importCardFile(
     athleteId = match.athleteId
   }
 
+  let uploadedPath: string | null = null
   try {
     const athlete = await prisma.athlete.findFirst({
       where: { id: athleteId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, firstName: true, lastName: true, dateOfBirth: true },
     })
     if (!athlete) return { ok: false, error: "Allieva non trovata" }
 
@@ -261,67 +275,81 @@ export async function importCardFile(
       }
     }
 
-    const created = await prisma.affiliation.create({
-      data: {
-        athleteId,
-        entity: prismaEntity,
-        // La tessera in mano è il tesseramento confermato: il numero c'è
-        status: AffiliationStatus.CONFIRMED,
-        confirmedAt: new Date(),
-        cardNumber: card.cardNumber,
-        cardType: card.cardType,
-        cardYear: card.cardYear,
-        issueDate: card.issueDate,
-        expiryDate: card.expiryDate,
-        createdBy: userId,
-      },
-      select: { id: true },
-    })
-
-    try {
-      const uploaded = await uploadAffiliationCardFile(
-        athleteId,
-        created.id,
-        await file.arrayBuffer(),
-      )
-      await prisma.affiliation.update({
-        where: { id: created.id },
-        data: { filePath: uploaded.filePath },
-      })
-    } catch (uploadError) {
-      // Senza il PDF la tessera non serve: si torna indietro del tutto
-      await prisma.affiliation.delete({ where: { id: created.id } })
-      logError("[tessere action] upload failed", uploadError, { cardId: created.id })
-      return { ok: false, error: userFacingMessage(uploadError) }
+    // Allieva scelta da chi carica: il PDF deve essere il suo. Stesso
+    // confronto del caricamento multiplo (nome tollerante, data di nascita
+    // esatta); se non torna si chiede, senza salvare niente. Un PDF da cui
+    // il nome non si legge passa, come prima.
+    const mismatch = cardHolderMismatch(card.person, athlete)
+    const confirmed = formData.get("confirmMismatch") === "1"
+    if (mismatch && !confirmed) {
+      return {
+        ok: false,
+        error: `Il file sembra di ${mismatch.fileName}, stai caricando sulla scheda di ${mismatch.athleteName}`,
+        mismatch,
+      }
     }
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: "CARD_IMPORT",
-        entityType: "Affiliation",
-        entityId: created.id,
-        changes: {
+    const cardId = randomUUID()
+    // Senza il PDF la tessera non serve: prima il file, poi riga e audit
+    // insieme
+    uploadedPath = (
+      await uploadAffiliationCardFile(athleteId, cardId, await file.arrayBuffer())
+    ).filePath
+
+    await prisma.$transaction([
+      prisma.affiliation.create({
+        data: {
+          id: cardId,
           athleteId,
-          entity,
+          entity: prismaEntity,
+          // La tessera in mano è il tesseramento confermato: il numero c'è
+          status: AffiliationStatus.CONFIRMED,
+          confirmedAt: new Date(),
           cardNumber: card.cardNumber,
+          cardType: card.cardType,
           cardYear: card.cardYear,
-          manualMatch: typeof rawAthleteId === "string" && rawAthleteId !== "",
+          issueDate: card.issueDate,
+          expiryDate: card.expiryDate,
+          filePath: uploadedPath,
+          createdBy: userId,
         },
-      },
-    })
+      }),
+      prisma.auditLog.create({
+        data: {
+          userId,
+          action: "CARD_IMPORT",
+          entityType: "Affiliation",
+          entityId: cardId,
+          changes: {
+            athleteId,
+            entity,
+            cardNumber: card.cardNumber,
+            cardYear: card.cardYear,
+            manualMatch: typeof rawAthleteId === "string" && rawAthleteId !== "",
+            // Nome diverso da quello sul PDF, confermato da chi carica
+            holderMismatch: mismatch !== null,
+          },
+        },
+      }),
+    ])
 
     revalidateCards(athleteId)
     return {
       ok: true,
       data: {
-        cardId: created.id,
+        cardId,
         athleteId,
         cardNumber: card.cardNumber,
       },
     }
   } catch (error) {
-    return { ok: false, error: mapPrismaError(error) }
+    if (uploadedPath) {
+      const filePath = uploadedPath
+      await discardUnsavedFile(AFFILIATION_CARD_BUCKET, filePath, () =>
+        prisma.affiliation.count({ where: { filePath } }),
+      )
+    }
+    return { ok: false, error: userFacingText(error) ?? mapPrismaError(error) }
   }
 }
 
@@ -361,27 +389,4 @@ export async function softDeleteCard(cardId: string): Promise<ActionResult> {
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
   }
-}
-
-// Il link al PDF, generato al clic su "Scarica": vive cinque minuti
-// (SIGNED_URL_TTL_SECONDS) e non si salva.
-export async function refreshCardSignedUrl(
-  cardId: string,
-): Promise<ActionResult<{ signedUrl: string }>> {
-  await requireAdmin()
-
-  const idParsed = uuidSchema.safeParse(cardId)
-  if (!idParsed.success) return { ok: false, error: "Identificativo non valido" }
-
-  const card = await prisma.affiliation.findUnique({
-    where: { id: idParsed.data },
-    select: { id: true, filePath: true, deletedAt: true },
-  })
-  if (!card || card.deletedAt) return { ok: false, error: "Tessera non trovata" }
-  if (!card.filePath) return { ok: false, error: "Nessun PDF allegato" }
-
-  const url = await getAffiliationCardSignedUrl(card.filePath)
-  if (!url) return { ok: false, error: "Impossibile generare il link" }
-
-  return { ok: true, data: { signedUrl: url } }
 }
