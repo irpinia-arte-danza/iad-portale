@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useOpenScheduleSettle } from "@/app/(admin)/admin/athletes/_components/schedule-settle-provider"
 import { ScheduleAmountDialog } from "@/app/(admin)/admin/athletes/_components/schedule-amount-dialog"
-import { countPayers, selectionLabel } from "@/lib/scadenze/payer-grouping"
+import { selectionLabel } from "@/lib/scadenze/payer-grouping"
+import { SCADENZE_EMPTY } from "@/lib/scadenze/stato-labels"
+import { canRemind } from "@/lib/scadenze/still-due"
 import { formatEuro } from "@/lib/utils/format"
 import { generateCSV } from "@/lib/utils/csv"
 import { callAction } from "@/lib/actions/call-action"
@@ -60,14 +62,18 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
     [scadenze, selected],
   )
   const selectedTotal = selectedRows.reduce((sum, s) => sum + s.amountCents, 0)
-  const selectedFamilies = countPayers(payerItems(selectedRows))
 
   // Si lavora solo sulle righe che si vedono: `selected` può contenere ancora
   // una rata appena incassata, che dall'elenco è uscita
   const selectedIds = selectedRows.map((s) => s.id)
 
+  // Si seleziona per sollecitare: le rate non scadute restano fuori
+  const remindableIds = useMemo(
+    () => scadenze.filter((s) => canRemind(s)).map((s) => s.id),
+    [scadenze],
+  )
   const allChecked =
-    scadenze.length > 0 && selectedRows.length === scadenze.length
+    remindableIds.length > 0 && selectedRows.length === remindableIds.length
   const headerChecked: boolean | "indeterminate" = allChecked
     ? true
     : selectedRows.length > 0
@@ -121,41 +127,40 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
     return (
       <div className="rounded-lg border border-dashed p-12 text-center">
         <div className="text-4xl">✨</div>
-        {/* «Da sollecitare» vuoto non vuol dire «nessuna aperta»: possono
-            esserci rate più avanti */}
         <h3 className="mt-3 text-base font-medium">
-          {stato === "TUTTE"
-            ? "Nessuna scadenza aperta"
-            : "Niente da sollecitare"}
+          {SCADENZE_EMPTY[stato].title}
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {stato === "TUTTE"
-            ? "Tutti i contributi dell'anno risultano incassati."
-            : "Nessun contributo in ritardo o in scadenza nei prossimi 7 giorni."}
+          {SCADENZE_EMPTY[stato].text}
         </p>
       </div>
     )
   }
 
-  // Il sollecito di gruppo è per famiglia: il numero nel tasto è quello delle
-  // email che partiranno davvero
-  const reminderRows = scadenze.filter((s) => reminderIds.includes(s.id))
-  const reminderFamilies = countPayers(payerItems(reminderRows))
-
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <Checkbox
-            checked={headerChecked}
-            onCheckedChange={(c) =>
-              setSelected(c === true ? new Set(allIds) : new Set())
-            }
-            aria-label="Seleziona tutte"
-            className="size-5"
-          />
-          Seleziona tutte ({scadenze.length})
-        </label>
+        {remindableIds.length > 0 ? (
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <Checkbox
+              checked={headerChecked}
+              onCheckedChange={(c) =>
+                setSelected(c === true ? new Set(remindableIds) : new Set())
+              }
+              className="size-5"
+            />
+            {remindableIds.length === scadenze.length
+              ? "Seleziona tutte"
+              : "Seleziona quelle in ritardo"}{" "}
+            ({remindableIds.length})
+          </label>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {scadenze.length === 1 ? "1 rata" : `${scadenze.length} rate`} non
+            ancora {scadenze.length === 1 ? "scaduta" : "scadute"}: si incassano,
+            non si sollecitano.
+          </p>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -173,6 +178,10 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
           <ScadenzaRow
             key={s.id}
             scadenza={s}
+            remindable={remindableIds.includes(s.id)}
+            // Dove le righe sono miste lo spazio dei tasti resta, o importi
+            // e date non si incolonnano
+            keepReminderSpace={remindableIds.length > 0}
             selected={selected.has(s.id)}
             onSelectedChange={(checked) => toggleOne(s.id, checked)}
             onSollecita={() => openReminderFor([s.id])}
@@ -209,8 +218,7 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
               className="h-11 flex-1 sm:flex-none"
               onClick={() => openReminderFor(selectedIds)}
             >
-              Anteprima e sollecita {selectedFamilies}{" "}
-              {selectedFamilies === 1 ? "famiglia" : "famiglie"}
+              Anteprima e sollecita
             </Button>
             <Button
               variant="outline"
@@ -239,7 +247,6 @@ export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
         open={reminderOpen}
         onOpenChange={setReminderOpen}
         scheduleIds={reminderIds}
-        payerCount={reminderFamilies}
         onSent={() => setSelected(new Set())}
       />
 

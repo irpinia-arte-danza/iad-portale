@@ -75,17 +75,17 @@ export async function resendFromLog(
       where: {
         id: { in: logs.flatMap((l) => l.paymentScheduleId ?? []) },
       },
-      select: { id: true, status: true },
+      select: { id: true, status: true, dueDate: true },
     })
     const own = schedules.find((s) => s.id === log.paymentScheduleId)
     if (!own) return { ok: false, error: "La rata non esiste più." }
-    const blocker = reminderBlocker(own.status)
+    const blocker = reminderBlocker(own)
     if (blocker) return { ok: false, error: blocker }
-    if (schedules.some((s) => reminderBlocker(s.status) !== null)) {
+    if (schedules.some((s) => reminderBlocker(s) !== null)) {
       return {
         ok: false,
         error:
-          "Una delle rate elencate in questa email è già incassata o non più dovuta: manda un sollecito nuovo da Scadenze.",
+          "Una delle rate elencate in questa email è già incassata, non più dovuta o non ancora scaduta: manda un sollecito nuovo da Scadenze.",
       }
     }
   }

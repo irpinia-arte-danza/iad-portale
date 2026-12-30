@@ -24,7 +24,7 @@ import type {
 const ALL = "__all__"
 
 // L'importo si mostra dove il denaro è il punto: quanto manca all'incasso
-const STATO_WITH_AMOUNT: ScadenzeStatoFilter[] = ["DEFAULT", "IN_RITARDO"]
+const STATO_WITH_AMOUNT: ScadenzeStatoFilter[] = ["IN_RITARDO"]
 
 const SORT_LABEL: Record<ScadenzeSort, string> = {
   dueDate_asc: "Più vecchie prima",
@@ -83,7 +83,7 @@ export function ScadenzeFilters({
               onClick={() =>
                 updateParam(
                   "stato",
-                  entry.stato === "DEFAULT" ? null : entry.stato,
+                  entry.stato === "IN_RITARDO" ? null : entry.stato,
                 )
               }
             >

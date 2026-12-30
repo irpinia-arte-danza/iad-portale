@@ -20,12 +20,14 @@ import {
   type ReminderSummary,
   type ReminderTrace,
 } from "@/lib/scadenze/reminder-trace"
+import { daysOverdue } from "@/lib/scadenze/due-label"
 import { isMinorAt } from "@/lib/utils/age"
 import { todayDateOnly } from "@/lib/utils/date-only"
 
 export type ScadenzeStatoFilter =
-  | "DEFAULT"
   | "IN_RITARDO"
+  // In ritardo, e nessun sollecito partito negli ultimi 7 giorni
+  | "NON_SOLLECITATE"
   | "IN_SCADENZA_7GG"
   | "TUTTE"
 
@@ -120,6 +122,51 @@ function athleteSearch(byName: NameSearchWhere): Prisma.AthleteWhereInput {
   }
 }
 
+const REMINDER_QUIET_DAYS = 7
+
+/**
+ * Le rate sollecitate negli ultimi 7 giorni, via email o WhatsApp: le stesse
+ * due fonti e la stessa regola (gli invii falliti non contano) della riga
+ * «Sollecitata … · ultima …».
+ */
+async function recentlyRemindedIds(): Promise<string[]> {
+  const now = new Date()
+  // Un giorno in più e poi il conto sui giorni di Roma, come i ritardi
+  const since = new Date(now)
+  since.setUTCDate(since.getUTCDate() - REMINDER_QUIET_DAYS - 1)
+
+  const [emails, chats] = await Promise.all([
+    prisma.emailLog.findMany({
+      where: {
+        paymentScheduleId: { not: null },
+        status: { not: EmailStatus.FAILED },
+        sentAt: { gte: since },
+      },
+      select: { paymentScheduleId: true, sentAt: true },
+    }),
+    prisma.auditLog.findMany({
+      where: {
+        action: AuditAction.REMINDER_WHATSAPP_OPENED,
+        entityType: "PaymentSchedule",
+        createdAt: { gte: since },
+      },
+      select: { entityId: true, createdAt: true },
+    }),
+  ])
+
+  const traces = [
+    ...emails.map((e) => ({ id: e.paymentScheduleId, at: e.sentAt })),
+    ...chats.map((c) => ({ id: c.entityId, at: c.createdAt })),
+  ]
+  return [
+    ...new Set(
+      traces.flatMap((t) =>
+        t.id && daysOverdue(t.at, now) < REMINDER_QUIET_DAYS ? [t.id] : [],
+      ),
+    ),
+  ]
+}
+
 /**
  * Il filtro dell'elenco Scadenze, esportato perché i riquadri "Da fare" in
  * dashboard contino esattamente le righe che l'elenco mostra: un predicato
@@ -127,6 +174,8 @@ function athleteSearch(byName: NameSearchWhere): Prisma.AthleteWhereInput {
  */
 export function scadenzeWhere(
   filter: ScadenzeFilter,
+  // Obbligatorio per NON_SOLLECITATE: vedi recentlyRemindedIds
+  remindedIds?: string[],
 ): Prisma.PaymentScheduleWhereInput {
   // todayDateOnly e non il giorno UTC: fra mezzanotte e le 2 ora di Roma il
   // giorno UTC è ancora quello prima, e una rata in scadenza oggi finirebbe
@@ -146,8 +195,12 @@ export function scadenzeWhere(
     case "IN_SCADENZA_7GG":
       base.dueDate = { gte: today, lte: in7days }
       break
-    case "DEFAULT":
-      base.dueDate = { lte: in7days }
+    case "NON_SOLLECITATE":
+      if (!remindedIds) {
+        throw new Error("NON_SOLLECITATE: mancano le rate già sollecitate")
+      }
+      base.dueDate = { lt: today }
+      base.id = { notIn: remindedIds }
       break
     case "TUTTE":
       break
@@ -191,7 +244,12 @@ export async function getScadenze(
 ): Promise<ScadenzaWithDetails[]> {
   await requireAdmin()
 
-  const where = scadenzeWhere(filter)
+  const where = scadenzeWhere(
+    filter,
+    filter.stato === "NON_SOLLECITATE"
+      ? await recentlyRemindedIds()
+      : undefined,
+  )
   const orderBy = buildOrderBy(filter.sortBy)
 
   const schedules = await prisma.paymentSchedule.findMany({
@@ -373,16 +431,17 @@ export async function getScadenzeCounts(
   await requireAdmin()
 
   const stati: ScadenzeStatoFilter[] = [
-    "DEFAULT",
     "IN_RITARDO",
+    "NON_SOLLECITATE",
     "IN_SCADENZA_7GG",
     "TUTTE",
   ]
 
+  const remindedIds = await recentlyRemindedIds()
   const aggregates = await Promise.all(
     stati.map((stato) =>
       prisma.paymentSchedule.aggregate({
-        where: scadenzeWhere({ ...filter, stato }),
+        where: scadenzeWhere({ ...filter, stato }, remindedIds),
         _count: true,
         _sum: { amountCents: true },
       }),

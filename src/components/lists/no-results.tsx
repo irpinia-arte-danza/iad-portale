@@ -17,6 +17,9 @@ export type ActiveFilter = {
   label: string
   // Il parametro dell'indirizzo che lo accende
   param: string
+  // Dove senza il parametro l'elenco resta filtrato (Scadenze si apre su «In
+  // ritardo»): il valore che lo toglie davvero
+  clearedValue?: string
 }
 
 export function NoResults({
@@ -33,6 +36,11 @@ export function NoResults({
   function hrefWithout(keys: string[]): string {
     const params = new URLSearchParams(searchParams.toString())
     for (const key of [...keys, "page"]) params.delete(key)
+    for (const filter of filters) {
+      if (filter.clearedValue && keys.includes(filter.param)) {
+        params.set(filter.param, filter.clearedValue)
+      }
+    }
     const query = params.toString()
     return query ? `${pathname}?${query}` : pathname
   }

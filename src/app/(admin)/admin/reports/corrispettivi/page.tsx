@@ -1,11 +1,15 @@
 import { FeeType, PaymentMethod } from "@prisma/client"
 
+import { YearNotice } from "@/components/year-notice"
+import { YearSelector } from "@/components/year-selector"
 import { bilancioPresetRange } from "@/lib/bilancio/periods"
 import { todayDateOnly } from "@/lib/utils/date-only"
+import { fiscalYearOfRange } from "@/lib/years/year-context"
 
 import { ResourceContent } from "../../_components/resource-content"
 import { ResourceHeader } from "../../_components/resource-header"
 
+import { getAvailableYears } from "../annuale/queries"
 import { getCorrispettivi } from "./queries"
 import { CorrispettiviExportButtons } from "./_components/corrispettivi-export-buttons"
 import { CorrispettiviFilters } from "./_components/corrispettivi-filters"
@@ -75,10 +79,8 @@ export default async function CorrispettiviPage({ searchParams }: PageProps) {
 
   // Si apre sul mese in corso a Roma. Il server gira in UTC: la fine del mese
   // calcolata lì, letta a Roma, sarebbe il primo del mese dopo.
-  const month = bilancioPresetRange(
-    "mese-corrente",
-    todayDateOnly().toISOString().slice(0, 10),
-  )
+  const todayIso = todayDateOnly().toISOString().slice(0, 10)
+  const month = bilancioPresetRange("mese-corrente", todayIso)
   const { iso: fromIso, date: from } = parseDateBoundary(
     resolved.from,
     month.from,
@@ -93,7 +95,28 @@ export default async function CorrispettiviPage({ searchParams }: PageProps) {
   const feeType = parseFeeType(resolved.feeType)
   const method = parseMethod(resolved.method)
 
-  const result = await getCorrispettivi({ from, to, feeType, method })
+  const [result, fiscalYears] = await Promise.all([
+    getCorrispettivi({ from, to, feeType, method }),
+    getAvailableYears(),
+  ])
+
+  // Come nel Bilancio: scegliere un anno vuol dire il suo 1° gennaio – 31
+  // dicembre, e un periodo a cavallo di due anni non ne ha uno da mostrare
+  const currentYear = Number(todayIso.slice(0, 4))
+  const selectedYear = fiscalYearOfRange({ from: fromIso, to: toIso })
+  const yearValues = [
+    ...new Set([
+      currentYear,
+      ...fiscalYears.map((f) => f.year),
+      ...(selectedYear !== null ? [selectedYear] : []),
+    ]),
+  ].sort((a, b) => b - a)
+
+  // Tornando all'anno corrente restano causale e metodo
+  const backParams = new URLSearchParams()
+  if (feeType) backParams.set("feeType", feeType)
+  if (method) backParams.set("method", method)
+  const backQuery = backParams.toString()
 
   return (
     <>
@@ -101,6 +124,31 @@ export default async function CorrispettiviPage({ searchParams }: PageProps) {
         breadcrumbs={[{ label: "Corrispettivi" }]}
         title="Registro corrispettivi"
         description="Entrate giorno per giorno. Export per commercialista."
+        titleAddon={
+          <YearSelector
+            kind="fiscal"
+            value={selectedYear !== null ? String(selectedYear) : null}
+            options={yearValues.map((y) => ({
+              value: String(y),
+              label: String(y),
+            }))}
+            apply={{ mode: "calendar-range" }}
+            // Nessun anno «di partenza»: qui l'indirizzo pulito è il mese in
+            // corso, e scegliere un anno deve dare l'anno intero
+            currentValue={null}
+          />
+        }
+        notice={
+          <YearNotice
+            selected={selectedYear !== null ? String(selectedYear) : null}
+            current={String(currentYear)}
+            backHref={
+              backQuery
+                ? `/admin/reports/corrispettivi?${backQuery}`
+                : "/admin/reports/corrispettivi"
+            }
+          />
+        }
         action={
           <CorrispettiviExportButtons
             from={fromIso}

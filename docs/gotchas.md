@@ -66,6 +66,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.50 Storico accessi admin: l'iPad si presenta come un Mac, il paese c'è solo su Vercel, le email con `after()`
   - §17.51 `X-Frame-Options` è SAMEORIGIN, non DENY: l'anteprima della ricevuta è un nostro iframe
   - §17.54 Le regole di Supabase Auth con un secondo fattore collegato (nomi, aal2, sessioni chiuse) e quando non risponde
+  - §17.56 Solleciti: solo rate scadute, chi resta fuori, anni in Scadenze
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -459,6 +460,12 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Supabase che non risponde non lancia**: `getUser()` restituisce `user: null` con un `AuthRetryableFetchError`, uguale a «uscito» per chi guarda solo `user`. `isAuthOutage` lo distingue; proxy e `accountForRoute` rispondono 503 con `unavailablePage()`, e nessuno entra.
 
 **§17.51 `X-Frame-Options: SAMEORIGIN` (e `frame-ancestors 'self'`), non DENY**: l'header non protegge la pagina che *contiene* un iframe, vale per la risposta che ci finisce *dentro*. Con `DENY` su tutte le route (#53) il browser rifiutava anche i frame nostri: l'anteprima della ricevuta nel pannello di emissione (`<iframe src="/ricevute/anteprima/[paymentId]">`) restava bianca su iPad e dava «Connessione negata» su Safari Mac, e lo stesso valeva per il PDF emesso (`/ricevute/[receiptId]`) quando il visualizzatore PDF del browser lo carica in un frame interno. `SAMEORIGIN` blocca comunque ogni sito esterno (clickjacking) e lascia passare i nostri. Il valore sta in `FRAME_OPTIONS` (`src/lib/security/headers.ts`) e `route-headers.test.ts` lo controlla sulla regola vera di `next.config.ts`. Le anteprime delle email sono iframe `srcDoc` con `sandbox=""`: non caricano un URL, questo header non le riguarda. Se un giorno servisse un iframe verso un'origine esterna, si tocca `frame-src`, non questo. In locale i test di #53 non lo vedevano perché controllavano il valore dell'header, non un iframe caricato davvero.
+
+**§17.56 Solleciti: solo rate scadute, e il numero sul tasto è quello delle email** (dicembre 2026, audit UX U17-U25):
+- **«Sollecita» passa sempre da `canRemind`** (`src/lib/scadenze/still-due.ts`): rata scaduta e non di stage, saggio o costumi (l'invio non li conosce, vedi `withActiveCourseOrAssociationScheduleFilter`). Il server ricontrolla con `reminderBlocker`, che ora vuole anche `dueDate`.
+- **Chi resta fuori lo decide `resolveReminderTarget`**, usata sia da `planReminderBatch` (tasto ed elenco prima dell'invio) sia da `sendReminderBatch`. Non contare le famiglie nel browser: il numero divergerebbe.
+- **Scadenze si apre su «In ritardo» di tutti gli anni accademici.** Menu e dashboard contano senza anno: con l'anno corrente preimpostato, a settembre le rate di giugno sparirebbero dall'elenco ma non dal contatore.
+- **`scadenzeWhere({ stato: "NON_SOLLECITATE" })` vuole gli id già sollecitati**: i WhatsApp stanno in `AuditLog`, che non ha una relazione con le rate, quindi non si possono escludere dentro una sola `where`.
 
 ---
 

@@ -37,15 +37,19 @@ interface PageProps {
   }>
 }
 
+// Il valore del selettore quando non si è scelto un anno
+const ALL_YEARS = "tutti"
+
 function parseStato(value: string | undefined): ScadenzeStatoFilter {
   if (
-    value === "IN_RITARDO" ||
+    value === "NON_SOLLECITATE" ||
     value === "IN_SCADENZA_7GG" ||
     value === "TUTTE"
   ) {
     return value
   }
-  return "DEFAULT"
+  // Si apre su chi è in ritardo: è lo stesso elenco del contatore nel menu
+  return "IN_RITARDO"
 }
 
 function parseSort(value: string | undefined): ScadenzeSort {
@@ -67,7 +71,9 @@ export default async function ScadenzePage({ searchParams }: PageProps) {
   ])
 
   const requestedAyId = resolved.academicYearId?.trim() || undefined
-  const academicYearId = requestedAyId ?? currentAY?.id
+  // Senza una scelta si vedono tutti gli anni: menu e dashboard contano ogni
+  // rata in ritardo, e a settembre quelle di giugno non devono sparire
+  const academicYearId = requestedAyId
 
   const filter: ScadenzeFilter = {
     stato,
@@ -89,33 +95,41 @@ export default async function ScadenzePage({ searchParams }: PageProps) {
 
   const selectedAyLabel =
     academicYears.find((ay) => ay.id === academicYearId)?.label ?? null
-  // L'indirizzo dell'anno corrente: gli stessi filtri, senza l'anno
+  // L'indirizzo dell'anno corrente: gli stessi filtri, con quell'anno
   const backParams = new URLSearchParams()
   for (const [key, value] of Object.entries(resolved)) {
     if (key !== "academicYearId" && typeof value === "string" && value) {
       backParams.set(key, value)
     }
   }
+  if (currentAY) backParams.set("academicYearId", currentAY.id)
   const backQuery = backParams.toString()
 
   // Quello che restringe l'elenco oltre allo stato: se resta vuoto lo si dice
   // per nome, invece di «Nessuna scadenza aperta»
   const activeFilters: ActiveFilter[] = []
-  // «Tutte» non restringe niente: lì «Nessuna scadenza aperta» è vero
-  if (stato === "IN_RITARDO" || stato === "IN_SCADENZA_7GG") {
-    activeFilters.push({ label: SCADENZE_STATO_LABELS[stato], param: "stato" })
-  }
   const courseName = courses.find((c) => c.id === courseId)?.name
   if (courseId) {
     activeFilters.push({ label: courseName ?? "Corso", param: "courseId" })
   }
-  if (academicYearId !== currentAY?.id) {
+  if (academicYearId) {
     activeFilters.push({
       label: `Anno ${selectedAyLabel ?? "scelto"}`,
       param: "academicYearId",
     })
   }
   const searching = search !== undefined && isSearchable(search)
+  // Da solo lo stato ha il suo messaggio («Nessuna rata in ritardo»); insieme
+  // a una ricerca o a un altro filtro va detto che si guarda solo lì.
+  // Toglierlo vuol dire passare a «Tutte»
+  const restricted = searching || activeFilters.length > 0
+  if (restricted && stato !== "TUTTE") {
+    activeFilters.push({
+      label: SCADENZE_STATO_LABELS[stato],
+      param: "stato",
+      clearedValue: "TUTTE",
+    })
+  }
   const backHref = backQuery ? `/admin/scadenze?${backQuery}` : "/admin/scadenze"
 
   return (
@@ -123,17 +137,20 @@ export default async function ScadenzePage({ searchParams }: PageProps) {
       <ResourceHeader
         breadcrumbs={[{ label: "Scadenze" }]}
         title="Scadenze"
-        description="Contributi aperti: in ritardo, in scadenza nei prossimi 7 giorni, o tutti."
+        description="Contributi aperti: in ritardo, in scadenza nei prossimi 7 giorni, o tutti. Si sollecita solo chi è in ritardo."
         titleAddon={
           <YearSelector
             kind="academic"
-            value={academicYearId ?? null}
-            options={academicYears.map((ay) => ({
-              value: ay.id,
-              label: ay.label,
-            }))}
+            value={academicYearId ?? ALL_YEARS}
+            options={[
+              { value: ALL_YEARS, label: "tutti" },
+              ...academicYears.map((ay) => ({
+                value: ay.id,
+                label: ay.label,
+              })),
+            ]}
             apply={{ mode: "param", name: "academicYearId" }}
-            currentValue={currentAY?.id ?? null}
+            currentValue={ALL_YEARS}
           />
         }
         notice={
@@ -160,7 +177,7 @@ export default async function ScadenzePage({ searchParams }: PageProps) {
             <ListSearch placeholder="Cerca allieva o genitore…" />
             {/* La chiave azzera la selezione quando cambia l'elenco: non deve
                 restare spuntata una rata che non si vede più */}
-            {scadenze.length === 0 && (searching || activeFilters.length > 0) ? (
+            {scadenze.length === 0 && restricted ? (
               <NoResults
                 search={searching ? search : ""}
                 filters={activeFilters}

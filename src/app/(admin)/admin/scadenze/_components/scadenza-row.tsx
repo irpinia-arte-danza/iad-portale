@@ -63,6 +63,9 @@ const GRID = cn(
 
 interface ScadenzaRowProps {
   scadenza: ScadenzaWithDetails
+  // Scaduta: solo allora si sceglie e si sollecita
+  remindable: boolean
+  keepReminderSpace: boolean
   selected: boolean
   onSelectedChange: (checked: boolean) => void
   onIncassa: () => void
@@ -72,6 +75,8 @@ interface ScadenzaRowProps {
 
 export function ScadenzaRow({
   scadenza: s,
+  remindable,
+  keepReminderSpace,
   selected,
   onSelectedChange,
   onIncassa,
@@ -87,7 +92,7 @@ export function ScadenzaRow({
       : (s.notes ?? "Contributo"))
   // Senza email e senza telefono non c'è nessuno da sollecitare: il tasto
   // resta, spento, e dice perché
-  const canRemind = Boolean(contact?.email || contact?.phone)
+  const hasContact = Boolean(contact?.email || contact?.phone)
   // «Segna come non dovuta» nel menu «…», il dialog fuori dal menu
   const waive = useWaiveScheduleMenuItem({
     id: s.id,
@@ -109,12 +114,16 @@ export function ScadenzaRow({
       )}
     >
       <div className="[grid-area:sel] self-start md:self-center">
-        <Checkbox
-          checked={selected}
-          onCheckedChange={(c) => onSelectedChange(c === true)}
-          aria-label={`Seleziona la scadenza di ${s.athlete.lastName} ${s.athlete.firstName}`}
-          className="size-5"
-        />
+        {remindable ? (
+          <Checkbox
+            checked={selected}
+            onCheckedChange={(c) => onSelectedChange(c === true)}
+            aria-label={`Seleziona la scadenza di ${s.athlete.lastName} ${s.athlete.firstName}`}
+            className="size-5"
+          />
+        ) : keepReminderSpace ? (
+          <span className="block size-5" />
+        ) : null}
       </div>
 
       <div className="min-w-0 [grid-area:nome]">
@@ -196,18 +205,23 @@ export function ScadenzaRow({
           <Wallet className="h-4 w-4" />
           Incassa
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          // Sul telefono è nel menu «…»
-          className="hidden h-11 md:inline-flex md:h-9"
-          onClick={onSollecita}
-          disabled={!canRemind}
-          title={canRemind ? undefined : remindBlocker}
-        >
-          <MessageCircle className="h-4 w-4" />
-          Sollecita
-        </Button>
+        {remindable || keepReminderSpace ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className={cn(
+              // Sul telefono è nel menu «…»
+              "hidden h-11 md:inline-flex md:h-9",
+              !remindable && "invisible",
+            )}
+            onClick={onSollecita}
+            disabled={!remindable || !hasContact}
+            title={hasContact ? undefined : remindBlocker}
+          >
+            <MessageCircle className="h-4 w-4" />
+            Sollecita
+          </Button>
+        ) : null}
         {/* Quello che si fa di rado: l'importo da correggere e la scheda.
             Le due azioni che contano restano fuori dal menu. */}
         <DropdownMenu>
@@ -226,7 +240,7 @@ export function ScadenzaRow({
             {/* Solo sul telefono, e solo se c'è qualcuno da sollecitare: una
                 voce spenta su ogni riga è rumore, e il motivo è già scritto
                 in rosso nella card */}
-            {canRemind ? (
+            {remindable && hasContact ? (
               <DropdownMenuItem className="md:hidden" onSelect={onSollecita}>
                 <MessageCircle className="h-4 w-4" />
                 Sollecita

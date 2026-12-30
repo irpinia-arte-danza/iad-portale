@@ -19,9 +19,11 @@ import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import {
   listReminderTemplates,
+  planReminderBatch,
   previewReminder,
   recordWhatsappReminder,
   sendReminderBatch,
+  type ReminderPlan,
   type ReminderPreview,
   type ReminderTemplateOption,
 } from "../actions"
@@ -37,9 +39,6 @@ interface SendReminderDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   scheduleIds: string[]
-  // Quante famiglie riceveranno il messaggio: con il raggruppamento per
-  // pagante le email sono una per famiglia, non una per rata
-  payerCount?: number
   defaultTemplateSlug?: string
   onSent?: () => void
 }
@@ -48,7 +47,6 @@ export function SendReminderDialog({
   open,
   onOpenChange,
   scheduleIds,
-  payerCount,
   defaultTemplateSlug,
   onSent,
 }: SendReminderDialogProps) {
@@ -59,6 +57,9 @@ export function SendReminderDialog({
   const [templateSlug, setTemplateSlug] = useState<string>("")
   const [preview, setPreview] = useState<ReminderPreview | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
+  // Solo di gruppo: quante email partono e chi resta fuori
+  const [plan, setPlan] = useState<ReminderPlan | null>(null)
+  const [isLoadingPlan, startLoadingPlan] = useActionPending()
   const [isLoadingTemplates, startLoadingTemplates] = useActionPending()
   const [isLoadingPreview, startLoadingPreview] = useActionPending()
   const [isSending, startSending] = useActionPending()
@@ -71,6 +72,7 @@ export function SendReminderDialog({
     if (!open) {
       setPreview(null)
       setPreviewError(null)
+      setPlan(null)
       return
     }
 
@@ -95,18 +97,38 @@ export function SendReminderDialog({
     })
   }, [open, defaultTemplateSlug, startLoadingTemplates])
 
+  // WhatsApp si manda a una famiglia per volta: il gruppo è solo per email
+  const count = scheduleIds.length
+  const isBulk = count > 1
+
   useEffect(() => {
-    if (!open || !templateSlug || scheduleIds.length === 0) return
+    if (!open || !isBulk) return
+    startLoadingPlan(async () => {
+      const result = await callAction(() => planReminderBatch(scheduleIds))
+      if (!result.ok) {
+        setPreviewError(result.error)
+        return
+      }
+      setPlan(result.plan)
+      if (result.plan.emails === 0) {
+        setPreviewError("Nessuna delle famiglie scelte può ricevere l'email.")
+      }
+    })
+  }, [open, isBulk, scheduleIds, startLoadingPlan])
+
+  // Nel gruppo l'anteprima è della prima famiglia che riceve davvero
+  const previewId = isBulk
+    ? (plan?.previewScheduleId ?? null)
+    : (scheduleIds[0] ?? null)
+
+  useEffect(() => {
+    if (!open || !templateSlug || !previewId) return
 
     setPreviewError(null)
     startLoadingPreview(async () => {
-      // La prima ancora da pagare: in un gruppo una rata incassata nel
-      // frattempo non deve fermare le altre (l'invio la salta da sé)
-      let result = await callAction(() => previewReminder(scheduleIds[0], templateSlug))
-      for (const id of scheduleIds.slice(1)) {
-        if (result.ok) break
-        result = await callAction(() => previewReminder(id, templateSlug))
-      }
+      const result = await callAction(() =>
+        previewReminder(previewId, templateSlug),
+      )
       if (!result.ok) {
         setPreview(null)
         setPreviewError(result.error)
@@ -119,7 +141,7 @@ export function SendReminderDialog({
       // Giuseppina usa già con le famiglie.
       setChannel(p.recipientPhone ? "WHATSAPP" : "EMAIL")
     })
-  }, [open, templateSlug, scheduleIds, startLoadingPreview])
+  }, [open, templateSlug, previewId, startLoadingPreview])
 
   async function handleSend() {
     if (!templateSlug || scheduleIds.length === 0) return
@@ -130,7 +152,8 @@ export function SendReminderDialog({
         toast.error(response.error)
         return
       }
-      const { sent, failed, skipped } = response.summary
+      const { sent, failed } = response.emails
+      const { skipped } = response.summary
 
       if (response.transportError && sent === 0) {
         toast.error(`Invio fallito: ${response.transportError}`)
@@ -138,10 +161,12 @@ export function SendReminderDialog({
       }
 
       const parts: string[] = []
-      if (sent > 0) parts.push(`${sent} inviate`)
-      if (failed > 0) parts.push(`${failed} fallite`)
-      if (skipped > 0) parts.push(`${skipped} saltate`)
-      // Una rata sola saltata: si dice perché, non «1 saltate»
+      if (sent > 0) {
+        parts.push(sent === 1 ? "1 email inviata" : `${sent} email inviate`)
+      }
+      if (failed > 0) parts.push(`Non partita: ${response.failedNames}`)
+      if (response.leftOut) parts.push(`Restano fuori: ${response.leftOut}`)
+      // Una rata sola saltata: si dice perché
       const onlyReason =
         response.results.length === 1 && skipped === 1
           ? response.results[0].error
@@ -152,9 +177,10 @@ export function SendReminderDialog({
       if (sent > 0 && failed === 0 && skipped === 0) {
         toast.success(summaryText)
       } else if (sent > 0) {
-        toast.warning(summaryText)
+        // Ci sono dei nomi da leggere: quattro secondi non bastano
+        toast.warning(summaryText, { duration: 15_000 })
       } else {
-        toast.error(summaryText)
+        toast.error(summaryText, { duration: 15_000 })
       }
 
       onSent?.()
@@ -163,10 +189,7 @@ export function SendReminderDialog({
   }
 
   const templatesEmpty = templates !== null && templates.length === 0
-  const count = scheduleIds.length
-  const families = payerCount ?? count
-  // WhatsApp si manda a una famiglia per volta: il gruppo è solo per email
-  const isBulk = count > 1
+  const emails = plan?.emails ?? 0
   const activeChannel: Channel = isBulk ? "EMAIL" : channel
 
   function openWhatsapp() {
@@ -230,7 +253,7 @@ export function SendReminderDialog({
       title="Sollecita"
       description={
         isBulk
-          ? `Una email per famiglia, con l'elenco delle rate: ${families} ${families === 1 ? "famiglia" : "famiglie"} per ${count} scadenze.`
+          ? `Una email per famiglia, con l'elenco delle rate. ${count} scadenze scelte.`
           : activeChannel === "WHATSAPP"
             ? "Si apre WhatsApp con il messaggio già scritto: l'invio lo fai tu."
             : "Verrà inviata 1 email al contatto della famiglia."
@@ -240,17 +263,33 @@ export function SendReminderDialog({
       onChannelChange={setChannel}
       preview={preview}
       previewError={previewError}
-      isLoadingPreview={isLoadingPreview}
+      isLoadingPreview={isLoadingPreview || isLoadingPlan}
       whatsappText={whatsappText}
       onWhatsappTextChange={setWhatsappText}
       onWhatsappOpened={openWhatsapp}
       onSendEmail={handleSend}
       isSending={isSending}
       canSendEmail={
-        !!templateSlug && !templatesEmpty && count > 0 && !previewError
+        !!templateSlug &&
+        !templatesEmpty &&
+        !previewError &&
+        (isBulk ? emails > 0 : count > 0)
       }
-      sendLabel={families === 1 ? "Invia email" : `Invia ${families} email`}
-      beforePreview={templateSelect}
+      sendLabel={isBulk && plan ? `Invia ${emails} email` : "Invia email"}
+      beforePreview={
+        <>
+          {isBulk && plan?.leftOut ? (
+            <p
+              data-slot="reminder-left-out"
+              className="rounded-md border border-status-fix-border bg-status-fix-bg px-3 py-2 text-sm text-status-fix"
+            >
+              <span className="font-medium">Restano fuori:</span>{" "}
+              {plan.leftOut}
+            </p>
+          ) : null}
+          {templateSelect}
+        </>
+      }
     />
   )
 }
