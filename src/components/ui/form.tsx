@@ -10,12 +10,25 @@ import {
   type ControllerProps,
   type FieldPath,
   type FieldValues,
+  type FormProviderProps,
 } from "react-hook-form"
 
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
+import { useReportChanges } from "@/components/forms/unsaved-dialog-guard"
+import { sameFormValues } from "@/lib/forms/unsaved-values"
 
-const Form = FormProvider
+// Dentro un riquadro o un pannello, il modulo dice da sé se ha modifiche non
+// salvate (vedi unsaved-dialog-guard). In una pagina non succede niente.
+function Form<TFieldValues extends FieldValues, TContext, TTransformedValues>(
+  props: FormProviderProps<TFieldValues, TContext, TTransformedValues>
+) {
+  const { getValues, control } = props
+  useReportChanges(
+    () => !sameFormValues(getValues(), control._defaultValues)
+  )
+  return <FormProvider {...props} />
+}
 
 type FormFieldContextValue<
   TFieldValues extends FieldValues = FieldValues,

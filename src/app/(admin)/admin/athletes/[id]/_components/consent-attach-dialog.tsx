@@ -6,24 +6,11 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { DialogFooter } from "@/components/ui/dialog"
+import { FormPanel } from "@/components/forms/form-panel"
 import { UploadError } from "@/components/uploads/upload-error"
-import { useIsBelowLg } from "@/hooks/use-is-below-lg"
 import { callAction } from "@/lib/actions/call-action"
+import { UnsavedChanges } from "@/components/forms/unsaved-dialog-guard"
 
 import { attachConsentFile } from "../consent-actions"
 import { useConsentFilePicker } from "./consent-file-picker"
@@ -63,7 +50,6 @@ function AttachDialogBody({ consentId, onClose, athleteId, candidates }: Props) 
     consentId ? [consentId] : [],
   )
   const picker = useConsentFilePicker(busy, "Modulo firmato", false)
-  const belowLg = useIsBelowLg()
 
   function handleOpenChange(next: boolean) {
     if (!next) onClose()
@@ -94,6 +80,7 @@ function AttachDialogBody({ consentId, onClose, athleteId, candidates }: Props) 
 
   const body = (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <UnsavedChanges when={selected.length !== 1 || selected[0] !== consentId} />
       {picker.element}
 
       <div className="space-y-2">
@@ -154,32 +141,14 @@ function AttachDialogBody({ consentId, onClose, athleteId, candidates }: Props) 
     </form>
   )
 
-  if (belowLg) {
-    return (
-      <Sheet open={open} onOpenChange={handleOpenChange}>
-        <SheetContent
-          side="bottom"
-          className="max-h-[92dvh] gap-0 overflow-y-auto p-0"
-        >
-          <SheetHeader className="border-b p-4 pr-12">
-            <SheetTitle>{TITLE}</SheetTitle>
-            <SheetDescription>{DESCRIPTION}</SheetDescription>
-          </SheetHeader>
-          <div className="p-4">{body}</div>
-        </SheetContent>
-      </Sheet>
-    )
-  }
-
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{TITLE}</DialogTitle>
-          <DialogDescription>{DESCRIPTION}</DialogDescription>
-        </DialogHeader>
-        {body}
-      </DialogContent>
-    </Dialog>
+    <FormPanel
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={TITLE}
+      description={DESCRIPTION}
+    >
+      {body}
+    </FormPanel>
   )
 }

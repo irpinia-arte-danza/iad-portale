@@ -55,6 +55,7 @@ import { formatEuro } from "@/lib/utils/format"
 import { listName } from "@/lib/utils/person-name"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { UnsavedChanges } from "@/components/forms/unsaved-dialog-guard"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
   day: "2-digit",
   month: "2-digit",
@@ -86,6 +87,15 @@ export function ShowcaseRosterTab({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [filter, setFilter] = useState("")
   const [selected, setSelected] = useState<Set<string>>(new Set())
+
+  // Uscendo senza aggiungere la scelta si perde: riaprendo si riparte da capo
+  function changeDialogOpen(open: boolean) {
+    if (!open) {
+      setSelected(new Set())
+      setFilter("")
+    }
+    setDialogOpen(open)
+  }
   const [confirmTarget, setConfirmTarget] = useState<ParticipationRow | null>(
     null,
   )
@@ -217,7 +227,7 @@ export function ShowcaseRosterTab({
               Raggruppati per corso AA corrente
             </p>
           </div>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <Dialog open={dialogOpen} onOpenChange={changeDialogOpen}>
             <DialogTrigger asChild>
               <Button disabled={isCancelled}>
                 <Plus className="h-4 w-4" />
@@ -225,6 +235,7 @@ export function ShowcaseRosterTab({
               </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
+              <UnsavedChanges when={selected.size > 0} />
               <DialogHeader>
                 <DialogTitle>Aggiungi al saggio</DialogTitle>
                 <DialogDescription>
@@ -291,7 +302,7 @@ export function ShowcaseRosterTab({
               <DialogFooter>
                 <Button
                   variant="outline"
-                  onClick={() => setDialogOpen(false)}
+                  onClick={() => changeDialogOpen(false)}
                   disabled={isPending}
                 >
                   Annulla

@@ -5,6 +5,10 @@ import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import {
+  UnsavedDialogScope,
+  useUnsavedDialogGuard,
+} from "@/components/forms/unsaved-dialog-guard"
 import { XIcon } from "lucide-react"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -50,11 +54,18 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  onEscapeKeyDown,
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const { setCloseButton, ...guard } = useUnsavedDialogGuard({
+    onEscapeKeyDown,
+    onPointerDownOutside,
+  })
+
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -66,10 +77,24 @@ function SheetContent({
           className
         )}
         {...props}
+        onEscapeKeyDown={guard.onEscapeKeyDown}
+        onPointerDownOutside={guard.onPointerDownOutside}
       >
-        {children}
+        <UnsavedDialogScope
+          register={guard.register}
+          asking={guard.asking}
+          onAskingChange={guard.setAsking}
+          onLeave={guard.leave}
+        >
+          {children}
+        </UnsavedDialogScope>
+        <SheetPrimitive.Close ref={setCloseButton} hidden tabIndex={-1} />
         {showCloseButton && (
-          <SheetPrimitive.Close data-slot="sheet-close" asChild>
+          <SheetPrimitive.Close
+            data-slot="sheet-close"
+            asChild
+            onClick={guard.onCloseClick}
+          >
             <Button
               variant="ghost"
               className="absolute top-3 right-3"

@@ -74,6 +74,12 @@ import type { CostumeWithAssignments, ShowcaseWithDetails } from "../../queries"
 import { formatEuro } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { EuroInput } from "@/components/forms/euro-input"
+import {
+  UnsavedChanges,
+  useUnsavedChanges,
+} from "@/components/forms/unsaved-dialog-guard"
+import { sameFormValues } from "@/lib/forms/unsaved-values"
 type Props = {
   showcaseId: string
   costumes: CostumeWithAssignments[]
@@ -566,6 +572,17 @@ function CostumeForm({
   const [costEur, setCostEur] = useState(defaultValues?.costEur ?? 0)
   const [isPending, startTransition] = useActionPending()
 
+  useUnsavedChanges(
+    !sameFormValues(
+      { name, description, costEur },
+      {
+        name: defaultValues?.name,
+        description: defaultValues?.description,
+        costEur: defaultValues?.costEur ?? 0,
+      },
+    ),
+  )
+
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     startTransition(async () => {
@@ -610,15 +627,10 @@ function CostumeForm({
       </div>
       <div className="space-y-2">
         <Label>Costo (€)</Label>
-        <Input
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          min="0"
-          value={costEur === 0 ? "" : costEur}
-          onChange={(e) =>
-            setCostEur(e.target.value === "" ? 0 : parseFloat(e.target.value))
-          }
+        <EuroInput
+          blankZero
+          value={costEur}
+          onValueChange={(eur) => setCostEur(eur ?? 0)}
           placeholder="0 = incluso/gratis"
           disabled={isPending}
         />
@@ -698,6 +710,7 @@ function AssignDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
+        <UnsavedChanges when={participationId !== "" || size !== ""} />
         <DialogHeader>
           <DialogTitle>Assegna «{costume.name}»</DialogTitle>
           <DialogDescription>

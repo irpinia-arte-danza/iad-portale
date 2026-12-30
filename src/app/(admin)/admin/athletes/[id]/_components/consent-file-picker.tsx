@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { CONSENT_FILE_MAX_BYTES } from "@/lib/consents/file-rules"
 import { prepareCertificateFile } from "@/lib/medical-certificates/photo-resize"
 import { uploadSizeError } from "@/lib/uploads/upload-limits"
+import { UnsavedChanges } from "@/components/forms/unsaved-dialog-guard"
 
 // "Scatta una foto": fotocamera posteriore. "Scegli un file": galleria o
 // file, PDF compresi. Come per il certificato medico.
@@ -68,6 +69,7 @@ export function useConsentFilePicker(
 
   const element = (
     <div className="space-y-2">
+      <UnsavedChanges when={file !== null || preparing} />
       <p className="text-sm font-medium">
         {label ?? "Modulo firmato (facoltativo)"}
       </p>

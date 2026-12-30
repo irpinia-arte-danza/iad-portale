@@ -17,14 +17,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { DialogFooter } from "@/components/ui/dialog"
+import { FormPanel } from "@/components/forms/form-panel"
 import {
   Form,
   FormControl,
@@ -35,13 +29,6 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { UploadError } from "@/components/uploads/upload-error"
 import {
@@ -58,7 +45,6 @@ import {
   isExpiryTooFar,
   shouldRefillExpiry,
 } from "@/lib/medical-certificates/default-expiry"
-import { useIsBelowLg } from "@/hooks/use-is-below-lg"
 import { prepareCertificateFile } from "@/lib/medical-certificates/photo-resize"
 import { MEDICAL_CERT_MAX_BYTES } from "@/lib/medical-certificates/file-rules"
 import { uploadSizeError } from "@/lib/uploads/upload-limits"
@@ -66,6 +52,7 @@ import { classifyCert } from "@/lib/medical-certificates/certificate-status"
 import { formatDateShort, toDateInputValue } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import type { ActionResult } from "@/lib/schemas/common"
+import { UnsavedChanges } from "@/components/forms/unsaved-dialog-guard"
 
 import {
   createMedicalCertificate,
@@ -134,8 +121,6 @@ export function MedicalCertFormDialog({
     React.useState<MedicalCertValues | null>(null)
   // L'ultima data di emissione intera, da cui è stata proposta la scadenza
   const lastIssue = React.useRef("")
-  // Sotto 1024 il modulo sale dal basso: è il gesto di iPad e telefono
-  const belowLg = useIsBelowLg()
   const photoInput = React.useRef<HTMLInputElement>(null)
   const fileInput = React.useRef<HTMLInputElement>(null)
 
@@ -235,6 +220,7 @@ export function MedicalCertFormDialog({
 
   const formBody = (
     <Form {...form}>
+      <UnsavedChanges when={file !== null || preparing} />
       <form
         // onSubmit apre una conferma o salva: niente ref letti nel render
         onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
@@ -306,7 +292,7 @@ export function MedicalCertFormDialog({
               </span>
               <button
                 type="button"
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-muted"
                 aria-label="Togli il file"
                 onClick={() => setFile(null)}
               >
@@ -577,39 +563,16 @@ export function MedicalCertFormDialog({
     </AlertDialog>
   )
 
-  // Lo stesso modulo in due cornici: dialog da 1024 in su, pannello dal
-  // basso sotto. Non due moduli.
-  if (belowLg) {
-    return (
-      <>
-        <Sheet open={open} onOpenChange={onOpenChange}>
-          <SheetContent
-            side="bottom"
-            className="max-h-[92dvh] gap-0 overflow-y-auto p-0"
-          >
-            <SheetHeader className="border-b p-4 pr-12">
-              <SheetTitle>{title}</SheetTitle>
-              <SheetDescription>{DESCRIPTION[mode]}</SheetDescription>
-            </SheetHeader>
-            <div className="p-4">{formBody}</div>
-          </SheetContent>
-        </Sheet>
-        {confirmation}
-      </>
-    )
-  }
-
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{DESCRIPTION[mode]}</DialogDescription>
-          </DialogHeader>
-          {formBody}
-        </DialogContent>
-      </Dialog>
+      <FormPanel
+        open={open}
+        onOpenChange={onOpenChange}
+        title={title}
+        description={DESCRIPTION[mode]}
+      >
+        {formBody}
+      </FormPanel>
       {confirmation}
     </>
   )

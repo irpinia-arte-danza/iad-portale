@@ -15,7 +15,6 @@ import {
   schedulesInView,
 } from "@/lib/payments/collection-form"
 import {
-  collectionCapCents,
   eurToCents,
   planCollection,
 } from "@/lib/payments/collection-plan"
@@ -56,6 +55,7 @@ import {
 } from "@/components/ui/select"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import { useIdempotencyKey } from "@/lib/forms/use-idempotency-key"
+import { EuroInput } from "@/components/forms/euro-input"
 
 import {
   SaveFailureNotice,
@@ -95,11 +95,6 @@ function toDateInputValue(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, "0")
   const d = String(date.getDate()).padStart(2, "0")
   return `${y}-${m}-${d}`
-}
-
-function parseEurInput(value: string): number {
-  const parsed = parseFloat(value)
-  return Number.isFinite(parsed) ? parsed : 0
 }
 
 // Quello che dipende dall'allieva scelta: chi paga e cosa è già spuntato
@@ -411,17 +406,12 @@ export function PaymentForm({
                       <FormItem>
                         <FormLabel>Importo (€)</FormLabel>
                         <FormControl>
-                          <Input
-                            type="number"
-                            inputMode="decimal"
-                            step="0.01"
-                            min="0.01"
-                            placeholder="0.00"
+                          <EuroInput
+                            blankZero
+                            value={field.value}
+                            onValueChange={(eur) => field.onChange(eur ?? 0)}
+                            placeholder="0,00"
                             className="h-11 font-mono tabular-nums"
-                            value={field.value === 0 ? "" : field.value}
-                            onChange={(e) =>
-                              field.onChange(parseEurInput(e.target.value))
-                            }
                           />
                         </FormControl>
                         <FormMessage />
@@ -691,17 +681,13 @@ function ScheduleRow({
       </label>
       {checked ? (
         <span className="flex shrink-0 flex-col items-end gap-0.5">
-          <Input
-            type="number"
-            inputMode="decimal"
-            step="0.01"
-            min="0.01"
-            max={collectionCapCents(option) / 100}
+          <EuroInput
+            blankZero
             aria-label={`Importo incassato per ${option.description}`}
             className="h-11 w-24 text-right font-mono tabular-nums"
-            value={eur === 0 ? "" : eur}
+            value={eur}
             disabled={disabled}
-            onChange={(e) => onAmount(parseEurInput(e.target.value))}
+            onValueChange={(next) => onAmount(next ?? 0)}
           />
           {eurToCents(eur) !== option.amountCents ? (
             <span className="text-xs text-muted-foreground">

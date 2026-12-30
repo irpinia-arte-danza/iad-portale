@@ -35,6 +35,7 @@ import { waiveSchedule } from "../schedules-actions"
 import { formatEuro } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useResetOnOpen } from "@/lib/forms/use-reset-on-open"
 interface ScheduleWaiveDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -63,10 +64,12 @@ export function ScheduleWaiveDialog({
 }: ScheduleWaiveDialogProps) {
   const [isPending, startTransition] = useActionPending()
 
+  const defaultValues: WaiveScheduleValues = { waiverReason: "" }
   const form = useForm<WaiveScheduleValues>({
     resolver: zodResolver(waiveScheduleSchema),
-    defaultValues: { waiverReason: "" },
+    defaultValues,
   })
+  useResetOnOpen(form.reset, open, defaultValues)
 
   function onSubmit(values: WaiveScheduleValues) {
     startTransition(async () => {

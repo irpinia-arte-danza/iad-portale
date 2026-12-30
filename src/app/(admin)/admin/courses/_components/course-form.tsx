@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { EuroInput } from "@/components/forms/euro-input"
 
 import { createCourse, updateCourse } from "../actions"
 
@@ -265,18 +266,9 @@ export function CourseForm({
               <FormItem>
                 <FormLabel>Contributo mensile (€)</FormLabel>
                 <FormControl>
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    step={0.5}
-                    min={0}
-                    max={1000}
-                    value={field.value ?? ""}
-                    onChange={(e) =>
-                      field.onChange(
-                        e.target.value === "" ? 0 : Number(e.target.value),
-                      )
-                    }
+                  <EuroInput
+                    value={field.value}
+                    onValueChange={(eur) => field.onChange(eur ?? 0)}
                   />
                 </FormControl>
                 <FormMessage />
@@ -290,21 +282,10 @@ export function CourseForm({
               <FormItem>
                 <FormLabel>Contributo trim. (€)</FormLabel>
                 <FormControl>
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    step={0.5}
-                    min={0}
-                    max={3000}
+                  <EuroInput
                     placeholder="—"
-                    value={field.value ?? ""}
-                    onChange={(e) =>
-                      field.onChange(
-                        e.target.value === ""
-                          ? undefined
-                          : Number(e.target.value),
-                      )
-                    }
+                    value={field.value}
+                    onValueChange={field.onChange}
                   />
                 </FormControl>
                 <FormMessage />

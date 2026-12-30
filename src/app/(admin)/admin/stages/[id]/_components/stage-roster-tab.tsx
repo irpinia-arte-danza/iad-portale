@@ -38,6 +38,7 @@ import { formatEuro } from "@/lib/utils/format"
 import { listName } from "@/lib/utils/person-name"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { UnsavedChanges } from "@/components/forms/unsaved-dialog-guard"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
   day: "2-digit",
   month: "2-digit",
@@ -66,6 +67,15 @@ export function StageRosterTab({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState("")
+
+  // Uscendo senza iscrivere la scelta si perde: riaprendo si riparte da capo
+  function changeDialogOpen(open: boolean) {
+    if (!open) {
+      setSelected(new Set())
+      setFilter("")
+    }
+    setDialogOpen(open)
+  }
 
   const filtered = enrollableAthletes.filter((a) =>
     matchesName(listName(a), filter),
@@ -129,7 +139,7 @@ export function StageRosterTab({
             {stage.enrollments.length}/{stage.capacity} posti occupati
           </p>
         </div>
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog open={dialogOpen} onOpenChange={changeDialogOpen}>
           <DialogTrigger asChild>
             <Button disabled={!canEnroll}>
               <Plus className="h-4 w-4" />
@@ -137,6 +147,7 @@ export function StageRosterTab({
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-md">
+            <UnsavedChanges when={selected.size > 0} />
             <DialogHeader>
               <DialogTitle>Iscrivi allieve</DialogTitle>
               <DialogDescription>
@@ -192,7 +203,7 @@ export function StageRosterTab({
             <DialogFooter>
               <Button
                 variant="outline"
-                onClick={() => setDialogOpen(false)}
+                onClick={() => changeDialogOpen(false)}
                 disabled={isPending}
               >
                 Annulla

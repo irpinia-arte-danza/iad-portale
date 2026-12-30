@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { whatsappHref } from "@/lib/utils/whatsapp"
 import { cn } from "@/lib/utils"
+import { UnsavedChanges } from "@/components/forms/unsaved-dialog-guard"
 
 // ─────────────────────────────────────────────────────────────────────────
 // Il dialog a due canali: WhatsApp o email, sempre con l'anteprima.
@@ -71,6 +72,8 @@ type Props = {
   // certificati l'elenco di chi riceve e di chi no
   beforePreview?: React.ReactNode
   previewLabel?: string
+  // Il testo per WhatsApp è stato ritoccato a mano: chiudendo si perde
+  textEdited?: boolean
 }
 
 export function TwoChannelReminderDialog({
@@ -93,6 +96,7 @@ export function TwoChannelReminderDialog({
   sendLabel,
   beforePreview,
   previewLabel = "Anteprima (primo destinatario)",
+  textEdited = false,
 }: Props) {
   const phone = preview?.recipientPhone ?? null
   // Il link c'è solo quando numero e testo sono quelli definitivi: mentre
@@ -106,6 +110,7 @@ export function TwoChannelReminderDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
+        <UnsavedChanges when={textEdited} />
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {activeChannel === "WHATSAPP" ? (

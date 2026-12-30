@@ -24,7 +24,6 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form"
-import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
   scheduleAmountSchema,
@@ -33,6 +32,8 @@ import {
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { EuroInput } from "@/components/forms/euro-input"
+import { useResetOnOpen } from "@/lib/forms/use-reset-on-open"
 
 import { updateScheduleAmount } from "../schedules-actions"
 
@@ -61,13 +62,15 @@ export function ScheduleAmountDialog({
 }: Props) {
   const [isPending, startTransition] = useActionPending()
 
+  const defaultValues: ScheduleAmountValues = {
+    amountEur: schedule.amountCents / 100,
+    reason: "",
+  }
   const form = useForm<ScheduleAmountValues>({
     resolver: zodResolver(scheduleAmountSchema),
-    defaultValues: {
-      amountEur: schedule.amountCents / 100,
-      reason: "",
-    },
+    defaultValues,
   })
+  useResetOnOpen(form.reset, open, defaultValues)
 
   // Il caso più comune è proprio questo: una scadenza rimasta all'importo
   // ridotto di un incasso poi annullato. Un tocco e torna a posto.
@@ -147,19 +150,9 @@ export function ScheduleAmountDialog({
                 <FormItem>
                   <FormLabel>Importo</FormLabel>
                   <FormControl>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      inputMode="decimal"
-                      value={Number.isFinite(field.value) ? field.value : ""}
-                      onChange={(e) =>
-                        field.onChange(
-                          e.target.value === ""
-                            ? undefined
-                            : Number(e.target.value),
-                        )
-                      }
+                    <EuroInput
+                      value={field.value}
+                      onValueChange={field.onChange}
                     />
                   </FormControl>
                   <FormMessage />

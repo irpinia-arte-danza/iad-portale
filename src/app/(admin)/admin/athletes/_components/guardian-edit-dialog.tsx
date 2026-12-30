@@ -21,6 +21,7 @@ import {
 } from "@/lib/schemas/guardian"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useResetOnOpen } from "@/lib/forms/use-reset-on-open"
 import type { ParentRelationship } from "@prisma/client"
 import { updateGuardianRelation } from "../guardians-actions"
 import { GuardianRelationFields } from "./guardian-relation-fields"
@@ -72,16 +73,18 @@ export function GuardianEditDialog({
     ? `${lockedPrimaryPayer.parent.firstName} ${lockedPrimaryPayer.parent.lastName}`
     : null
 
+  const defaultValues: GuardianRelationValues = {
+    relationship: athleteParent.relationship,
+    isPrimaryContact: athleteParent.isPrimaryContact,
+    isPrimaryPayer: athleteParent.isPrimaryPayer,
+    isPickupAuthorized: athleteParent.isPickupAuthorized,
+    hasParentalAuthority: athleteParent.hasParentalAuthority,
+  }
   const form = useForm<GuardianRelationValues>({
     resolver: zodResolver(guardianRelationSchema),
-    defaultValues: {
-      relationship: athleteParent.relationship,
-      isPrimaryContact: athleteParent.isPrimaryContact,
-      isPrimaryPayer: athleteParent.isPrimaryPayer,
-      isPickupAuthorized: athleteParent.isPickupAuthorized,
-      hasParentalAuthority: athleteParent.hasParentalAuthority,
-    },
+    defaultValues,
   })
+  useResetOnOpen(form.reset, open, defaultValues)
 
   function onSubmit(values: GuardianRelationValues) {
     startTransition(async () => {

@@ -29,6 +29,7 @@ import {
 } from "@/lib/schemas/enrollment"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useResetOnOpen } from "@/lib/forms/use-reset-on-open"
 
 import { updateEnrollment } from "../enrollments-actions"
 
@@ -51,12 +52,14 @@ export function EnrollmentEditDialog({
 }: EnrollmentEditDialogProps) {
   const [isPending, startTransition] = useActionPending()
 
+  const defaultValues: EnrollmentUpdateValues = {
+    notes: enrollment.notes ?? "",
+  }
   const form = useForm<EnrollmentUpdateValues>({
     resolver: zodResolver(enrollmentUpdateSchema),
-    defaultValues: {
-      notes: enrollment.notes ?? "",
-    },
+    defaultValues,
   })
+  useResetOnOpen(form.reset, open, defaultValues)
 
   function onSubmit(values: EnrollmentUpdateValues) {
     startTransition(async () => {
