@@ -75,6 +75,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.62 Ricevute per il commercialista: quadratura, anno, testo in Excel
   - §17.63 Modifiche non salvate, messaggi in alto, testi a schermo
   - §17.64 Solleciti per famiglia: un messaggio, tutte le rate
+  - §17.65 iPad: riquadri che chiedono conferma, campo euro, misure per il dito
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -528,6 +529,13 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **La famiglia è chi riceve** (`resolveCommunicationContact`), non chi è collegato: una figlia per cui paga l'altro genitore non entra nel messaggio.
 - **Dalla riga (`FAMILY`) sono spuntate tutte le rate in ritardo, dalla selezione (`GIVEN`) solo le scelte**; nel gruppo chi ne ha altre viene nominato, non aggiunto.
 - **Tracce**: una riga di `EmailLog` o di `AuditLog` per rata, lette da `loadReminderTraces`. `recordWhatsappReminder` rifiuta tutto se anche una sola rata non si sollecita più: il messaggio già aperto è sbagliato.
+
+**§17.65 iPad: riquadri che chiedono conferma, campo euro, misure per il dito** (dicembre 2026, audit tecnico M45, M46, M47, B27, B28):
+- **La conferma sta in `DialogContent`, `SheetContent` e `AlertDialogContent`** (`src/components/forms/unsaved-dialog-guard.tsx`): sfondo, Esc e X la chiedono, «Annulla» e il salvataggio no. Un modulo con `<Form>` è già protetto; i campi in `useState` vanno dichiarati con `useUnsavedChanges(dirty)` o, se lo stato è nel componente che apre il riquadro, con `<UnsavedChanges when={…} />` **fra i figli** del riquadro.
+- **Le modifiche si contano sui valori di partenza del modulo**: se il modulo resta montato a riquadro chiuso, serve `useResetOnOpen`, o riaprendo risulta già modificato.
+- **Mai due componenti diversi secondo la larghezza** (Dialog sopra 1024, Sheet sotto): girando l'iPad React smonta il modulo. Usare `FormPanel`, che cambia solo con il CSS.
+- **Importi solo con `EuroInput`**: `type="number"` con la virgola dà valore vuoto, e un `onChange` che traduce vuoto in 0 cancella quello che si scrive. Il punto seguito da tre cifre separa le migliaia.
+- **Il dito si riconosce con `pointer-coarse`, non dalla larghezza**: le misure stanno nei componenti di `ui/` e vincono su `md:` e `lg:`. `src/test/form-containers.test.ts` controlla riquadri e campi euro.
 
 ---
 

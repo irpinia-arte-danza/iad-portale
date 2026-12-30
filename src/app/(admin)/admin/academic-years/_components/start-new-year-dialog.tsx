@@ -36,6 +36,7 @@ import {
 
 import { todayDateOnly, toDateOnly } from "@/lib/utils/date-only"
 import { callAction } from "@/lib/actions/call-action"
+import { EuroInput } from "@/components/forms/euro-input"
 
 import { createAcademicYear } from "../actions"
 
@@ -292,20 +293,9 @@ export function StartNewYearDialog({
                   <FormItem>
                     <FormLabel>Contributo di iscrizione (€)</FormLabel>
                     <FormControl>
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        step={0.5}
-                        min={0}
-                        max={1000}
-                        value={field.value ?? ""}
-                        onChange={(e) =>
-                          field.onChange(
-                            e.target.value === ""
-                              ? 0
-                              : Number(e.target.value),
-                          )
-                        }
+                      <EuroInput
+                        value={field.value}
+                        onValueChange={(eur) => field.onChange(eur ?? 0)}
                       />
                     </FormControl>
                     <FormMessage />

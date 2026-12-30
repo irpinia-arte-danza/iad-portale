@@ -45,6 +45,7 @@ import {
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
+import { UnsavedChanges } from "@/components/forms/unsaved-dialog-guard"
 
 import { createMedicalCertificate } from "../[id]/medical-cert-actions"
 import { createAthlete, updateAthlete } from "../actions"
@@ -177,6 +178,7 @@ export function AthleteForm({
 
   return (
     <Form {...form}>
+      <UnsavedChanges when={!isNewAthleteCertificateEmpty(certificate)} />
       <form
         ref={formRef}
         onSubmit={form.handleSubmit(onSubmit, onInvalid)}

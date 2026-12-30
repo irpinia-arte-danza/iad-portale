@@ -30,6 +30,7 @@ import {
 } from "@/lib/schemas/payment"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useResetOnOpen } from "@/lib/forms/use-reset-on-open"
 
 import { reversePayment } from "../actions"
 
@@ -55,10 +56,12 @@ export function PaymentReverseDialog({
 }: PaymentReverseDialogProps) {
   const [isPending, startTransition] = useActionPending()
 
+  const defaultValues: PaymentReverseValues = { reversalReason: "" }
   const form = useForm<PaymentReverseValues>({
     resolver: zodResolver(paymentReverseSchema),
-    defaultValues: { reversalReason: "" },
+    defaultValues,
   })
+  useResetOnOpen(form.reset, open, defaultValues)
 
   function onSubmit(values: PaymentReverseValues) {
     startTransition(async () => {

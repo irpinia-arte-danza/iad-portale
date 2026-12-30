@@ -29,6 +29,7 @@ import {
 } from "@/lib/schemas/payment"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useResetOnOpen } from "@/lib/forms/use-reset-on-open"
 
 import { updatePayment } from "../actions"
 
@@ -57,10 +58,12 @@ export function PaymentEditDialog({
   const [isPending, startTransition] = useActionPending()
   const { notesPrinted } = payment
 
+  const defaultValues: PaymentUpdateValues = { notes: payment.notes ?? "" }
   const form = useForm<PaymentUpdateValues>({
     resolver: zodResolver(paymentUpdateSchema(payment.notesRequired)),
-    defaultValues: { notes: payment.notes ?? "" },
+    defaultValues,
   })
+  useResetOnOpen(form.reset, open, defaultValues)
 
   function onSubmit(values: PaymentUpdateValues) {
     startTransition(async () => {

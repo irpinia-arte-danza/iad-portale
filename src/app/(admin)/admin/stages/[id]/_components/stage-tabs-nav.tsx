@@ -48,7 +48,7 @@ export function StageTabsNav({ tabs, activeKey, basePath }: Props) {
               key={t.key}
               href={buildHref(t)}
               className={cn(
-                "border-b-2 px-4 py-2 text-sm transition-colors whitespace-nowrap",
+                "flex items-center border-b-2 px-4 py-2 text-sm transition-colors whitespace-nowrap pointer-coarse:min-h-11",
                 active
                   ? "border-foreground text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground",

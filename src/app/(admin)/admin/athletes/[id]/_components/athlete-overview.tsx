@@ -75,7 +75,7 @@ function OpenScheduleRow({
       className="flex flex-col gap-2 rounded-md border p-3 2xl:flex-row 2xl:items-center 2xl:justify-between in-panel:flex-col in-panel:items-stretch"
     >
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium" title={s.description}>
+        <p className="text-sm font-medium break-words">
           {s.description}
         </p>
         <p

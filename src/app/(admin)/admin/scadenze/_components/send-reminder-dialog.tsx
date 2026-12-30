@@ -322,6 +322,7 @@ export function SendReminderDialog({
       isLoadingPreview={isLoadingSetup || isLoadingTemplates}
       whatsappText={editedText ?? message?.whatsappText ?? ""}
       onWhatsappTextChange={setEditedText}
+      textEdited={editedText !== null}
       onWhatsappOpened={openWhatsapp}
       onSendEmail={handleSend}
       isSending={isSending}

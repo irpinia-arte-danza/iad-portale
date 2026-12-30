@@ -31,6 +31,7 @@ import {
 } from "@/lib/schemas/enrollment"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import { useResetOnOpen } from "@/lib/forms/use-reset-on-open"
 
 import { withdrawEnrollment } from "../enrollments-actions"
 
@@ -60,12 +61,14 @@ export function WithdrawEnrollmentDialog({
 }: WithdrawEnrollmentDialogProps) {
   const [isPending, startTransition] = useActionPending()
 
+  const defaultValues: WithdrawEnrollmentValues = {
+    withdrawalDate: new Date(),
+  }
   const form = useForm<WithdrawEnrollmentValues>({
     resolver: zodResolver(withdrawEnrollmentSchema),
-    defaultValues: {
-      withdrawalDate: new Date(),
-    },
+    defaultValues,
   })
+  useResetOnOpen(form.reset, open, defaultValues)
 
   function onSubmit(values: WithdrawEnrollmentValues) {
     startTransition(async () => {

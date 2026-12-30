@@ -63,6 +63,9 @@ import { formatDateShort, formatEuro, formatMeseIt } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
+import { EuroInput } from "@/components/forms/euro-input"
+import { eurToCents } from "@/lib/payments/collection-plan"
+import { useResetOnOpen } from "@/lib/forms/use-reset-on-open"
 
 import { createEnrollment } from "../enrollments-actions"
 
@@ -131,18 +134,20 @@ export function EnrollCourseDialog({
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useActionPending()
 
+  const defaultValues: EnrollmentCreateValues = {
+    courseId: "",
+    enrollmentDate: new Date(),
+    notes: "",
+    feesFrom: undefined,
+    firstMonth: "FULL",
+    firstMonthAmountCents: undefined,
+  }
   const form = useForm<EnrollmentCreateValues>({
     resolver: zodResolver(enrollmentCreateSchema),
     shouldFocusError: false,
-    defaultValues: {
-      courseId: "",
-      enrollmentDate: new Date(),
-      notes: "",
-      feesFrom: undefined,
-      firstMonth: "FULL",
-      firstMonthAmountCents: undefined,
-    },
+    defaultValues,
   })
+  useResetOnOpen(form.reset, open, defaultValues)
   const { formRef, onInvalid } = useFormErrorGuide(form.control)
   const watchedCourseId = useWatch({ control: form.control, name: "courseId" })
   const watchedDate = useWatch({ control: form.control, name: "enrollmentDate" })
@@ -515,18 +520,10 @@ export function EnrollCourseDialog({
                     <FormItem>
                       <FormLabel>Importo ridotto (€)</FormLabel>
                       <FormControl>
-                        <Input
-                          type="number"
-                          step="0.01"
-                          min="0.01"
-                          inputMode="decimal"
-                          value={field.value ? field.value / 100 : ""}
-                          onChange={(e) =>
-                            field.onChange(
-                              e.target.value === ""
-                                ? undefined
-                                : Math.round(Number(e.target.value) * 100),
-                            )
+                        <EuroInput
+                          value={field.value ? field.value / 100 : undefined}
+                          onValueChange={(eur) =>
+                            field.onChange(eur ? eurToCents(eur) : undefined)
                           }
                         />
                       </FormControl>

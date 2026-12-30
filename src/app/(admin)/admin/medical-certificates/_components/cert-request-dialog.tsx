@@ -207,6 +207,7 @@ export function CertRequestDialog({
       isLoadingPreview={isLoadingPreview}
       whatsappText={whatsappText}
       onWhatsappTextChange={setWhatsappText}
+      textEdited={preview !== null && whatsappText !== preview.whatsappText}
       onWhatsappOpened={openWhatsapp}
       onSendEmail={handleSend}
       isSending={isSending}
