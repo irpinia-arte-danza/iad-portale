@@ -1,21 +1,27 @@
 import * as XLSX from "xlsx"
 
+import { looksLikeFormula } from "./formula-text"
+
 export interface XlsxSheet {
   name: string
   headers: string[]
   rows: unknown[][]
   columnWidths?: number[]
+  // Righe sopra le intestazioni di colonna (es. la quadratura)
+  preamble?: unknown[][]
 }
 
-// Un valore che inizia con = + - @ (o tab/a capo) in un foglio Excel è una
-// formula: un nome scritto così nell'anagrafica verrebbe eseguito dal foglio
-// del commercialista. L'apostrofo davanti lo rende testo e Excel non lo
-// mostra. Numeri e date non si toccano.
-const FORMULA_START = /^[=+\-@\t\r]/
+// Un testo che inizia con = + - @ (o tab/a capo) scritto a mano in Excel
+// diventa una formula. Qui il tipo di cella è testo («s») e il formato è
+// Testo («@»): resta com'è anche se il commercialista entra nella cella e
+// preme Invio. L'apostrofo davanti non serve, e in un .xlsx si vede.
+const TEXT_FORMAT = "@"
 
-export function sanitizeCell(value: unknown): unknown {
-  if (typeof value === "string" && FORMULA_START.test(value)) return `'${value}`
-  return value
+function markFormulaLikeText(ws: XLSX.WorkSheet): void {
+  for (const [ref, cell] of Object.entries(ws)) {
+    if (ref.startsWith("!")) continue
+    if (cell.t === "s" && looksLikeFormula(cell.v)) cell.z = TEXT_FORMAT
+  }
 }
 
 function buildWorkbook(sheets: XlsxSheet[]): XLSX.WorkBook {
@@ -23,10 +29,12 @@ function buildWorkbook(sheets: XlsxSheet[]): XLSX.WorkBook {
 
   for (const sheet of sheets) {
     const data: unknown[][] = [
-      sheet.headers.map(sanitizeCell),
-      ...sheet.rows.map((row) => row.map(sanitizeCell)),
+      ...(sheet.preamble ?? []),
+      sheet.headers,
+      ...sheet.rows,
     ]
     const ws = XLSX.utils.aoa_to_sheet(data)
+    markFormulaLikeText(ws)
 
     const widths = sheet.columnWidths ?? sheet.headers.map(() => 20)
     ws["!cols"] = widths.map((wch) => ({ wch }))

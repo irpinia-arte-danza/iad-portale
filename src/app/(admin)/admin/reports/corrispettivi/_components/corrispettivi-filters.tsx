@@ -16,16 +16,18 @@ import {
 } from "@/components/ui/select"
 import { FEE_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
 import {
-  endOfMonth,
-  startOfMonth,
-  toDateInputValue,
-} from "@/lib/utils/format"
+  CORRISPETTIVI_PRESETS,
+  corrispettiviPresetRange,
+  matchCorrispettiviPreset,
+} from "@/lib/reports/corrispettivi-periods"
 
 interface CorrispettiviFiltersProps {
   defaultFrom: string
   defaultTo: string
   defaultFeeType?: FeeType
   defaultMethod?: PaymentMethod
+  // Il giorno di Roma, dalla pagina
+  todayIso: string
 }
 
 const FEE_TYPE_ORDER: FeeType[] = [
@@ -50,44 +52,12 @@ const METHOD_ORDER: PaymentMethod[] = [
 
 const ALL = "__all__"
 
-type Preset = "this-month" | "last-month" | "this-quarter" | "this-year"
-
-function computePreset(preset: Preset): { from: Date; to: Date } {
-  const now = new Date()
-  switch (preset) {
-    case "this-month":
-      return { from: startOfMonth(now), to: endOfMonth(now) }
-    case "last-month": {
-      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-      return { from: startOfMonth(prev), to: endOfMonth(prev) }
-    }
-    case "this-quarter": {
-      const q = Math.floor(now.getMonth() / 3)
-      const from = new Date(now.getFullYear(), q * 3, 1)
-      const to = new Date(
-        now.getFullYear(),
-        q * 3 + 3,
-        0,
-        23,
-        59,
-        59,
-        999,
-      )
-      return { from, to }
-    }
-    case "this-year":
-      return {
-        from: new Date(now.getFullYear(), 0, 1),
-        to: new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999),
-      }
-  }
-}
-
 export function CorrispettiviFilters({
   defaultFrom,
   defaultTo,
   defaultFeeType,
   defaultMethod,
+  todayIso,
 }: CorrispettiviFiltersProps) {
   const router = useRouter()
   const pathname = usePathname()
@@ -108,19 +78,14 @@ export function CorrispettiviFilters({
     })
   }
 
-  function applyPreset(preset: Preset) {
-    const { from, to } = computePreset(preset)
-    pushWithParams({
-      from: toDateInputValue(from),
-      to: toDateInputValue(to),
-    })
-  }
+  const activePreset = matchCorrispettiviPreset(
+    { from: defaultFrom, to: defaultTo },
+    todayIso,
+  )
 
   function resetFilters() {
-    const { from, to } = computePreset("this-month")
     pushWithParams({
-      from: toDateInputValue(from),
-      to: toDateInputValue(to),
+      ...corrispettiviPresetRange("this-month", todayIso),
       feeType: null,
       method: null,
     })
@@ -133,39 +98,28 @@ export function CorrispettiviFilters({
 
   return (
     <div className="flex flex-col gap-4 rounded-lg border bg-card p-4">
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => applyPreset("this-month")}
-        >
-          Questo mese
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => applyPreset("last-month")}
-        >
-          Mese scorso
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => applyPreset("this-quarter")}
-        >
-          Trimestre corrente
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => applyPreset("this-year")}
-        >
-          Anno corrente
-        </Button>
+      <div
+        role="group"
+        aria-label="Periodo dei corrispettivi"
+        className="flex flex-wrap gap-2"
+      >
+        {CORRISPETTIVI_PRESETS.map(({ key, label }) => {
+          const active = activePreset === key
+          return (
+            <Button
+              key={key}
+              type="button"
+              variant={active ? "default" : "outline"}
+              aria-pressed={active}
+              className="h-11 rounded-full px-4"
+              onClick={() =>
+                pushWithParams(corrispettiviPresetRange(key, todayIso))
+              }
+            >
+              {label}
+            </Button>
+          )
+        })}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

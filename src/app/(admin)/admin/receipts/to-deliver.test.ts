@@ -50,7 +50,18 @@ vi.mock("@/lib/prisma", () => {
   return {
     prisma: {
       receipt: {
-        findMany: async ({ where }: { where: Where }) => find(where),
+        findMany: async ({
+          where,
+          orderBy,
+        }: {
+          where: Where
+          orderBy?: { issueDate?: "asc" | "desc" }[]
+        }) => {
+          const sign = orderBy?.[0]?.issueDate === "desc" ? -1 : 1
+          return find(where).sort(
+            (a, b) => sign * (a.issueDate.getTime() - b.issueDate.getTime()),
+          )
+        },
         count: async ({ where }: { where: Where }) => find(where).length,
         aggregate: async ({ where }: { where: Where }) => ({
           _count: { _all: find(where).length },
@@ -147,7 +158,7 @@ afterEach(() => vi.useRealTimers())
 describe("oggi è il 5 gennaio 2027", () => {
   it("la ricevuta del 30/12/2026 non consegnata è nel riquadro, nel menu e nell'elenco", async () => {
     const list = await listReceipts({ year: 2027, stato: "da-consegnare" })
-    expect(ids(list.items)).toEqual(["dic-da-consegnare", "gen-da-consegnare"])
+    expect(ids(list.items)).toEqual(["gen-da-consegnare", "dic-da-consegnare"])
     expect(list.counts["da-consegnare"]).toBe(2)
 
     expect((await getTodoCounters()).ricevuteDaConsegnare).toBe(2)
@@ -156,12 +167,12 @@ describe("oggi è il 5 gennaio 2027", () => {
 
   it("«Da consegnare» non cambia scegliendo un altro anno", async () => {
     const list = await listReceipts({ year: 2026, stato: "da-consegnare" })
-    expect(ids(list.items)).toEqual(["dic-da-consegnare", "gen-da-consegnare"])
+    expect(ids(list.items)).toEqual(["gen-da-consegnare", "dic-da-consegnare"])
   })
 
   it("gli altri filtri e i totali restano sull'anno scelto", async () => {
     const tutte = await listReceipts({ year: 2027, stato: "tutte" })
-    expect(ids(tutte.items)).toEqual(["gen-da-consegnare", "gen-consegnata"])
+    expect(ids(tutte.items)).toEqual(["gen-consegnata", "gen-da-consegnare"])
     expect(tutte.counts).toEqual({
       "da-consegnare": 2,
       consegnate: 1,
@@ -174,5 +185,19 @@ describe("oggi è il 5 gennaio 2027", () => {
     expect(ids(annullate.items)).toEqual(["dic-annullata"])
     const consegnate = await listReceipts({ year: 2026, stato: "consegnate" })
     expect(ids(consegnate.items)).toEqual(["dic-consegnata"])
+  })
+
+  it("50 per pagina, dalla più recente; il contatore resta quello intero", async () => {
+    db.receipts = Array.from({ length: 60 }, (_, i) =>
+      receipt(`r${i}`, `2027-01-${String((i % 28) + 1).padStart(2, "0")}`),
+    )
+    const first = await listReceipts({ year: 2027, stato: "tutte" })
+    const second = await listReceipts({ year: 2027, stato: "tutte", page: 2 })
+    expect(first).toMatchObject({ totalCount: 60, totalPages: 2 })
+    expect(first.items).toHaveLength(50)
+    expect(second.items).toHaveLength(10)
+    expect(first.counts.tutte).toBe(60)
+    expect(first.items[0].issueDate.getUTCDate()).toBe(28)
+    expect(new Set([...ids(first.items), ...ids(second.items)]).size).toBe(60)
   })
 })

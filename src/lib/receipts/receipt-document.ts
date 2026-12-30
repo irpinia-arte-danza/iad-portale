@@ -95,7 +95,7 @@ function athleteNameOf(receipt: LoadedReceipt): string {
 
 // Righe congelate all'emissione (JSON): se non hanno la forma attesa si torna
 // alla causale singola invece di rompere il PDF
-function parseReceiptLines(value: Prisma.JsonValue | null): ReceiptLine[] | null {
+export function parseReceiptLines(value: Prisma.JsonValue | null): ReceiptLine[] | null {
   if (!Array.isArray(value)) return null
   const lines: ReceiptLine[] = []
   for (const item of value) {

@@ -9,6 +9,8 @@ import {
 } from "@/app/(admin)/admin/reports/annuale/queries"
 import { BilancioPDF } from "@/lib/pdf/components/bilancio-pdf"
 import { prisma } from "@/lib/prisma"
+import { buildReceiptsSheet, getAnnualReceipts } from "@/lib/receipts/annual-register"
+import { getReconciliation } from "@/lib/receipts/reconciliation"
 import { paymentFeeTypeLabel } from "@/lib/payments/schedule-lines"
 import { EXPENSE_TYPE_LABELS } from "@/lib/schemas/expense"
 import { FEE_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
@@ -162,15 +164,17 @@ export async function generateAnnualBundle(
     throw new Error(`Anno fiscale ${year} non trovato`)
   }
 
-  const from = new Date(fiscalYear.startDate)
-  from.setHours(0, 0, 0, 0)
-  const to = new Date(fiscalYear.endDate)
-  to.setHours(23, 59, 59, 999)
+  // Colonne @db.Date, giorni UTC: con setHours, fuori da un server in UTC,
+  // il 1° gennaio diventava il 31 dicembre dell'anno prima
+  const from = fiscalYear.startDate
+  const to = fiscalYear.endDate
 
-  const [corrispettivi, spese, bilancio, brand] = await Promise.all([
+  const [corrispettivi, spese, bilancio, receipts, quadratura, brand] = await Promise.all([
     getCorrispettivi({ from, to }),
     getSpese({ from, to }),
     getBilancio({ from, to }),
+    getAnnualReceipts(year),
+    getReconciliation(year),
     prisma.brandSettings.findUnique({
       where: { id: 1 },
       select: { logoUrl: true },
@@ -181,6 +185,9 @@ export async function generateAnnualBundle(
     buildCorrispettiviSheets(corrispettivi),
   )
   const speseBuffer = buildXlsxBuffer(buildSpeseSheets(spese))
+  const receiptsBuffer = buildXlsxBuffer([
+    buildReceiptsSheet(receipts, quadratura),
+  ])
 
   const bilancioBuffer = await renderToBuffer(
     BilancioPDF({
@@ -196,6 +203,7 @@ export async function generateAnnualBundle(
   zip.file(`01_Corrispettivi_${year}.xlsx`, corrispettiviBuffer)
   zip.file(`02_Spese_${year}.xlsx`, speseBuffer)
   zip.file(`03_Bilancio_${year}.pdf`, bilancioBuffer)
+  zip.file(`04_Ricevute_${year}.xlsx`, receiptsBuffer)
 
   const buffer = await zip.generateAsync({
     type: "nodebuffer",

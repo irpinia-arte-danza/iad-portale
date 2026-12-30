@@ -1,6 +1,11 @@
-function escapeCell(value: unknown): string {
+import { looksLikeFormula } from "./formula-text"
+
+// In un CSV il tipo di cella non esiste: l'unico modo di tenere testo un
+// testo che inizia con = + - @ è l'apostrofo davanti. Negli .xlsx non serve
+// (vedi excel.ts).
+export function escapeCell(value: unknown): string {
   if (value === null || value === undefined) return ""
-  const str = String(value)
+  const str = looksLikeFormula(value) ? `'${value}` : String(value)
   if (/[";\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`
   }

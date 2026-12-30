@@ -13,12 +13,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import type { Reconciliation } from "@/lib/receipts/reconciliation"
+
+import { ReconciliationNote } from "./reconciliation-note"
 
 export interface AnnualExportYearOption {
   year: number
   isCurrent: boolean
   isClosed: boolean
   hasData: boolean
+  reconciliation: Reconciliation
+  // I pagamenti senza ricevuta dell'anno
+  missingHref: string
 }
 
 interface AnnualExportFormProps {
@@ -137,10 +143,17 @@ export function AnnualExportForm({
           role="status"
           className="rounded-md border border-status-fix-border bg-status-fix-bg px-3 py-2 text-sm text-status-fix"
         >
-          Il {selectedEntry.year} non ha movimenti: i tre file uscirebbero con
+          Il {selectedEntry.year} non ha movimenti: i quattro file uscirebbero con
           i totali a zero. Controlla l&apos;anno prima di mandarli al
           commercialista.
         </p>
+      ) : null}
+
+      {selectedEntry ? (
+        <ReconciliationNote
+          data={selectedEntry.reconciliation}
+          missingHref={selectedEntry.missingHref}
+        />
       ) : null}
 
       <div className="rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
@@ -157,6 +170,10 @@ export function AnnualExportForm({
           <li>
             <span className="font-mono">03_Bilancio_{selected || "{year}"}.pdf</span>{" "}
             — sintesi KPI + entrate e uscite per tipologia
+          </li>
+          <li>
+            <span className="font-mono">04_Ricevute_{selected || "{year}"}.xlsx</span>{" "}
+            — elenco delle ricevute emesse, con la quadratura in testa
           </li>
         </ul>
       </div>

@@ -26,6 +26,8 @@ type ListFilters = {
   status?: PaymentStatus
   // Solo i pagamenti che aspettano una ricevuta
   missingReceipt?: boolean
+  // Anno della data di pagamento
+  year?: number
   // Un pagamento solo: ci arriva il link di un incasso già registrato
   id?: string
   limit?: number
@@ -83,6 +85,7 @@ export async function listPayments(filters: ListFilters = {}) {
     feeType,
     status,
     missingReceipt,
+    year,
     id,
     limit = DEFAULT_LIMIT,
     offset = 0,
@@ -92,6 +95,14 @@ export async function listPayments(filters: ListFilters = {}) {
   // Stesso predicato del contatore in dashboard: il numero sul riquadro è le
   // righe di questo elenco
   if (missingReceipt) conditions.push(MISSING_RECEIPT_WHERE)
+  if (year) {
+    conditions.push({
+      paymentDate: {
+        gte: new Date(Date.UTC(year, 0, 1)),
+        lt: new Date(Date.UTC(year + 1, 0, 1)),
+      },
+    })
+  }
   // Un pagamento su più scadenze compare sotto ciascuno dei suoi tipi quota
   if (feeType) {
     conditions.push({
