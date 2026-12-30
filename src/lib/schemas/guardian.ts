@@ -3,6 +3,7 @@ import { ParentRelationship } from "@prisma/client"
 
 import {
   emailOptionalSchema,
+  fiscalCodeSchema,
   nonEmptyStringSchema,
   phoneSchema,
 } from "./common"
@@ -30,6 +31,7 @@ export const newGuardianParentSchema = z.object({
   lastName: nonEmptyStringSchema("Cognome"),
   email: emailOptionalSchema,
   phone: phoneSchema,
+  fiscalCode: fiscalCodeSchema,
 })
 
 export type NewGuardianParentValues = z.infer<typeof newGuardianParentSchema>

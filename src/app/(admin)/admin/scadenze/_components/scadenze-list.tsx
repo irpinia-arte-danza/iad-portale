@@ -17,12 +17,13 @@ import { logError } from "@/lib/logging/log-error"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 
 import { getScadenzeCSVData } from "../actions"
-import type { ScadenzaWithDetails } from "../queries"
+import type { ScadenzaWithDetails, ScadenzeStatoFilter } from "../queries"
 import { ScadenzaRow } from "./scadenza-row"
 import { SendReminderDialog } from "./send-reminder-dialog"
 
 interface ScadenzeListProps {
   scadenze: ScadenzaWithDetails[]
+  stato: ScadenzeStatoFilter
 }
 
 function csvFilename() {
@@ -42,7 +43,7 @@ function payerItems(rows: ScadenzaWithDetails[]) {
   }))
 }
 
-export function ScadenzeList({ scadenze }: ScadenzeListProps) {
+export function ScadenzeList({ scadenze, stato }: ScadenzeListProps) {
   const openSettle = useOpenScheduleSettle()
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [isExporting, startExportTransition] = useActionPending()
@@ -120,9 +121,17 @@ export function ScadenzeList({ scadenze }: ScadenzeListProps) {
     return (
       <div className="rounded-lg border border-dashed p-12 text-center">
         <div className="text-4xl">✨</div>
-        <h3 className="mt-3 text-base font-medium">Nessuna scadenza aperta</h3>
+        {/* «Da sollecitare» vuoto non vuol dire «nessuna aperta»: possono
+            esserci rate più avanti */}
+        <h3 className="mt-3 text-base font-medium">
+          {stato === "TUTTE"
+            ? "Nessuna scadenza aperta"
+            : "Niente da sollecitare"}
+        </h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Nessun contributo corrisponde ai filtri selezionati.
+          {stato === "TUTTE"
+            ? "Tutti i contributi dell'anno risultano incassati."
+            : "Nessun contributo in ritardo o in scadenza nei prossimi 7 giorni."}
         </p>
       </div>
     )

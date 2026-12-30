@@ -1,13 +1,13 @@
 "use client"
 
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { createParent, updateParent } from "../actions"
 import {
-  parentCreateSchema,
+  parentFormSchema,
   type ParentCreateValues,
 } from "@/lib/schemas/parent"
 import { Button } from "@/components/ui/button"
@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/form"
 import { Separator } from "@/components/ui/separator"
 import { AnagraficaCompletaSection } from "@/components/forms/anagrafica-completa-section"
+import { MissingEmailNotice } from "@/components/forms/missing-email-notice"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
@@ -32,6 +33,8 @@ interface ParentFormProps {
   mode: "create" | "edit"
   defaultValues?: Partial<ParentCreateValues>
   parentId?: string
+  // Il genitore ha già un account: l'email non si può togliere
+  hasAccess?: boolean
   onSuccess?: () => void
 }
 
@@ -39,12 +42,13 @@ export function ParentForm({
   mode,
   defaultValues,
   parentId,
+  hasAccess = false,
   onSuccess,
 }: ParentFormProps) {
   const [isPending, startTransition] = useActionPending()
 
   const form = useForm<ParentCreateValues>({
-    resolver: zodResolver(parentCreateSchema),
+    resolver: zodResolver(parentFormSchema({ hasAccess })),
     shouldFocusError: false,
     defaultValues: {
       firstName: "",
@@ -66,6 +70,7 @@ export function ParentForm({
     },
   })
 
+  const email = useWatch({ control: form.control, name: "email" })
   const { formRef, onInvalid } = useFormErrorGuide(form.control)
 
   function onSubmit(values: ParentCreateValues) {
@@ -139,7 +144,7 @@ export function ParentForm({
           name="email"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Email *</FormLabel>
+              <FormLabel>{hasAccess ? "Email *" : "Email"}</FormLabel>
               <FormControl>
                 <Input
                   type="email"
@@ -149,6 +154,7 @@ export function ParentForm({
                 />
               </FormControl>
               <FormMessage />
+              {hasAccess ? null : <MissingEmailNotice email={email} />}
             </FormItem>
           )}
         />
@@ -158,7 +164,7 @@ export function ParentForm({
           name="phone"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Telefono *</FormLabel>
+              <FormLabel>Telefono</FormLabel>
               <FormControl>
                 <Input
                   type="tel"

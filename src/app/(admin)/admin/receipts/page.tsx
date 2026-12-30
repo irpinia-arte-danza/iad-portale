@@ -1,6 +1,8 @@
+import { NoResults } from "@/components/lists/no-results"
 import { YearNotice } from "@/components/year-notice"
 import { YearSelector } from "@/components/year-selector"
 import { todayInRome } from "@/lib/receipts/numbering"
+import { isSearchable } from "@/lib/search/person-search"
 import { getDailyEmailQuota } from "@/lib/resend/daily-quota"
 import { formatEuro } from "@/lib/utils/format"
 
@@ -109,7 +111,11 @@ export default async function ReceiptsPage({ searchParams }: PageProps) {
             </p>
           )}
 
-          <ReceiptsList items={items} quota={quota} showYear={allYears} />
+          {items.length === 0 && isSearchable(search) ? (
+            <NoResults search={search} />
+          ) : (
+            <ReceiptsList items={items} quota={quota} showYear={allYears} />
+          )}
         </div>
       </ResourceContent>
     </>

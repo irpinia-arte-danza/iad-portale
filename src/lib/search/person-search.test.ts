@@ -9,25 +9,43 @@ import {
   type ParentHit,
 } from "./person-search"
 
-const term = (value: string) => ({
-  OR: [
-    { firstName: { contains: value, mode: "insensitive" } },
-    { lastName: { contains: value, mode: "insensitive" } },
-  ],
-})
+// Le grafie con cui una parola viene cercata nel nome e nel cognome
+const spellings = (where: ReturnType<typeof nameSearchWhere>) =>
+  where!.AND.map((clause) => [
+    ...new Set(
+      clause.OR.map((c) => (c.firstName ?? c.lastName)!.contains),
+    ),
+  ])
 
 describe("query della ricerca", () => {
   it("una parola sola cerca nel nome e nel cognome", () => {
-    expect(nameSearchWhere("ros")).toEqual({ AND: [term("ros")] })
+    expect(nameSearchWhere("rss")).toEqual({
+      AND: [
+        {
+          OR: [
+            { firstName: { contains: "rss", mode: "insensitive" } },
+            { lastName: { contains: "rss", mode: "insensitive" } },
+          ],
+        },
+      ],
+    })
   })
 
   it("nome e cognome in qualsiasi ordine danno la stessa query", () => {
-    expect(nameSearchWhere("Rossi Maria")).toEqual({
-      AND: [term("Rossi"), term("Maria")],
-    })
-    expect(nameSearchWhere("Maria Rossi")).toEqual({
-      AND: [term("Maria"), term("Rossi")],
-    })
+    const [rossi, maria] = nameSearchWhere("Rossi Maria")!.AND
+    expect(nameSearchWhere("Maria Rossi")).toEqual({ AND: [maria, rossi] })
+  })
+
+  it("una parola si cerca con e senza accenti", () => {
+    expect(spellings(nameSearchWhere("Noè"))).toEqual([
+      ["Noe", "Noè", "Nòe", "Nóe", "Nöe", "Noé", "Noë"],
+    ])
+    expect(spellings(nameSearchWhere("Noe"))[0]).toContain("Noè")
+    // Due accenti: resta la parola com'è scritta
+    expect(spellings(nameSearchWhere("Désirée"))[0]).toContain("Désirée")
+    expect(spellings(nameSearchWhere("D’Amico"))[0]).toEqual(
+      expect.arrayContaining(["D'Amico", "D’Amico"]),
+    )
   })
 
   it("al massimo cinque parole e sessanta caratteri: il resto si scarta", () => {
@@ -40,9 +58,9 @@ describe("query della ricerca", () => {
 
   it("spazi doppi, a capo e spazi ai bordi non contano", () => {
     expect(searchTerms("  Rossi   Maria \n")).toEqual(["Rossi", "Maria"])
-    expect(nameSearchWhere(" Rossi  Maria ")).toEqual({
-      AND: [term("Rossi"), term("Maria")],
-    })
+    expect(nameSearchWhere(" Rossi  Maria ")).toEqual(
+      nameSearchWhere("Rossi Maria"),
+    )
   })
 
   it("le maiuscole non contano: la query è sempre insensitive", () => {

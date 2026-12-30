@@ -7,6 +7,7 @@ import {
 } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
+import { nameSearchWhere } from "@/lib/search/person-search"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
   SCHEDULE_LINE_SELECT,
@@ -94,16 +95,8 @@ export async function listPayments(filters: ListFilters = {}) {
     })
   }
   if (status) conditions.push({ status })
-  if (search && search.trim().length > 0) {
-    conditions.push({
-      athlete: {
-        OR: [
-          { firstName: { contains: search, mode: "insensitive" } },
-          { lastName: { contains: search, mode: "insensitive" } },
-        ],
-      },
-    })
-  }
+  const byName = nameSearchWhere(search ?? "")
+  if (byName) conditions.push({ athlete: byName })
   const where: Prisma.PaymentWhereInput = { AND: conditions }
 
   const [items, totalCount] = await Promise.all([

@@ -16,6 +16,7 @@ import { toast } from "sonner"
 import type { PaymentMode } from "@prisma/client"
 
 import { Badge } from "@/components/ui/badge"
+import { NoSearchMatch } from "@/components/lists/no-results"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -49,7 +50,9 @@ import {
 } from "../../actions"
 import type { ShowcaseWithDetails } from "../../queries"
 
+import { matchesName } from "@/lib/search/person-search"
 import { formatEuro } from "@/lib/utils/format"
+import { listName } from "@/lib/utils/person-name"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
@@ -109,10 +112,8 @@ export function ShowcaseRosterTab({
     return entries
   }, [showcase.participations])
 
-  const filteredEnrollable = enrollableAthletes.filter(
-    (a) =>
-      a.firstName.toLowerCase().includes(filter.toLowerCase()) ||
-      a.lastName.toLowerCase().includes(filter.toLowerCase()),
+  const filteredEnrollable = enrollableAthletes.filter((a) =>
+    matchesName(listName(a), filter),
   )
 
   function toggle(id: string) {
@@ -239,9 +240,16 @@ export function ShowcaseRosterTab({
                 />
                 <div className="max-h-72 overflow-y-auto rounded-md border">
                   {filteredEnrollable.length === 0 ? (
-                    <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                      Nessuna allieva disponibile.
-                    </p>
+                    filter.trim() ? (
+                      <NoSearchMatch
+                        query={filter}
+                        onClear={() => setFilter("")}
+                      />
+                    ) : (
+                      <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+                        Nessuna allieva disponibile.
+                      </p>
+                    )
                   ) : (
                     <ul className="divide-y">
                       {filteredEnrollable.map((a) => (

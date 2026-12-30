@@ -1,10 +1,10 @@
 import { z } from "zod"
 import {
-  emailRequiredSchema,
-  endOfToday,
-  phoneRequiredSchema,
+  birthDateSchema,
+  emailOptionalSchema,
   fiscalCodeSchema,
   nonEmptyStringSchema,
+  phoneSchema,
 } from "./common"
 
 // Relationship enum values per UI dropdown
@@ -20,17 +20,14 @@ export const parentRelationshipOptions = [
 export const parentCreateSchema = z.object({
   firstName: nonEmptyStringSchema("Nome"),
   lastName: nonEmptyStringSchema("Cognome"),
-  email: emailRequiredSchema,
-  phone: phoneRequiredSchema,
+  // Facoltativi: chi non li ha dati va inserito lo stesso, e su un genitore
+  // senza email si devono poter correggere gli altri campi
+  email: emailOptionalSchema,
+  phone: phoneSchema,
   receivesEmailCommunications: z.boolean(),
   remindersEnabled: z.boolean(),
 
-  dateOfBirth: z
-    .date()
-    .max(endOfToday(), {
-      message: "La data di nascita non può essere nel futuro",
-    })
-    .optional(),
+  dateOfBirth: birthDateSchema.optional(),
   fiscalCode: fiscalCodeSchema,
   placeOfBirth: z.string().trim().max(100).optional(),
   provinceOfBirth: z
@@ -58,6 +55,19 @@ export const parentCreateSchema = z.object({
     .optional()
     .or(z.literal("")),
 })
+
+// Chi ha già un accesso entra con quell'email: si cambia, non si toglie
+export const PARENT_EMAIL_WITH_ACCESS =
+  "Email obbligatoria: il genitore ha già un accesso all'area riservata"
+
+export function parentFormSchema({ hasAccess }: { hasAccess: boolean }) {
+  if (!hasAccess) return parentCreateSchema
+  return parentCreateSchema.extend({
+    email: emailOptionalSchema.refine((email) => Boolean(email), {
+      message: PARENT_EMAIL_WITH_ACCESS,
+    }),
+  })
+}
 
 // Schema update (parziale)
 export const parentUpdateSchema = parentCreateSchema.partial()

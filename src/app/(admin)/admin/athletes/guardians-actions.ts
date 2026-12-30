@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache"
 import { Prisma } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
+import { nameSearchWhere } from "@/lib/search/person-search"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { changedFields } from "@/lib/audit/changed-fields"
 import type { ActionResult } from "@/lib/schemas/common"
@@ -31,8 +32,13 @@ function cleanEmptyStrings<T extends Record<string, unknown>>(data: T): T {
 
 function mapPrismaError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2002")
+    if (error.code === "P2002") {
+      const target = (error.meta?.target as string[] | undefined) ?? []
+      if (target.includes("fiscal_code")) {
+        return "C'è già un genitore con questo codice fiscale: cercalo in «Esistente»"
+      }
       return "Questo genitore è già collegato a questa allieva"
+    }
     if (error.code === "P2025") return "Record non trovato"
     if (error.code === "P2003") return "Riferimento a record inesistente"
   }
@@ -320,8 +326,8 @@ export async function searchParentsForLinking(
     return []
   }
 
-  const trimmed = search.trim()
-  if (trimmed.length === 0) return []
+  const byName = nameSearchWhere(search)
+  if (!byName) return []
 
   return prisma.parent.findMany({
     where: {
@@ -330,9 +336,8 @@ export async function searchParentsForLinking(
         athleteRelations: { some: { athleteId: athleteIdParsed.data } },
       },
       OR: [
-        { firstName: { contains: trimmed, mode: "insensitive" } },
-        { lastName: { contains: trimmed, mode: "insensitive" } },
-        { email: { contains: trimmed, mode: "insensitive" } },
+        byName,
+        { email: { contains: search.trim(), mode: "insensitive" } },
       ],
     },
     select: {

@@ -7,6 +7,7 @@ import { Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
+import { NoSearchMatch } from "@/components/lists/no-results"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -32,7 +33,9 @@ import {
 import { enrollAthletesBulk, unenrollAthlete } from "../../actions"
 import type { StageWithDetails } from "../../queries"
 
+import { matchesName } from "@/lib/search/person-search"
 import { formatEuro } from "@/lib/utils/format"
+import { listName } from "@/lib/utils/person-name"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 const DATE_IT = new Intl.DateTimeFormat("it-IT", {
@@ -64,10 +67,8 @@ export function StageRosterTab({
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState("")
 
-  const filtered = enrollableAthletes.filter(
-    (a) =>
-      a.firstName.toLowerCase().includes(filter.toLowerCase()) ||
-      a.lastName.toLowerCase().includes(filter.toLowerCase()),
+  const filtered = enrollableAthletes.filter((a) =>
+    matchesName(listName(a), filter),
   )
 
   function toggle(id: string) {
@@ -151,9 +152,16 @@ export function StageRosterTab({
               />
               <div className="max-h-72 overflow-y-auto rounded-md border">
                 {filtered.length === 0 ? (
-                  <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                    Nessuna allieva disponibile.
-                  </p>
+                  filter.trim() ? (
+                    <NoSearchMatch
+                      query={filter}
+                      onClear={() => setFilter("")}
+                    />
+                  ) : (
+                    <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+                      Nessuna allieva disponibile.
+                    </p>
+                  )
                 ) : (
                   <ul className="divide-y">
                     {filtered.map((a) => (

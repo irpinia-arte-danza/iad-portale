@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { SCADENZE_STATO_LABELS } from "@/lib/scadenze/stato-labels"
 import { formatEuro } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 
@@ -21,14 +22,6 @@ import type {
 } from "../queries"
 
 const ALL = "__all__"
-
-// Etichette corte: a 1024 px quelle lunghe si troncavano a metà parola
-const STATO_LABEL: Record<ScadenzeStatoFilter, string> = {
-  DEFAULT: "Da sollecitare",
-  IN_RITARDO: "In ritardo",
-  IN_SCADENZA_7GG: "Entro 7 giorni",
-  TUTTE: "Tutte",
-}
 
 // L'importo si mostra dove il denaro è il punto: quanto manca all'incasso
 const STATO_WITH_AMOUNT: ScadenzeStatoFilter[] = ["DEFAULT", "IN_RITARDO"]
@@ -94,7 +87,7 @@ export function ScadenzeFilters({
                 )
               }
             >
-              <span>{STATO_LABEL[entry.stato]}</span>
+              <span>{SCADENZE_STATO_LABELS[entry.stato]}</span>
               <span className="font-mono text-xs opacity-80">
                 {entry.count}
                 {withAmount && entry.amountCents > 0

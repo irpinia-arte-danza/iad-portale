@@ -1,19 +1,22 @@
 // ─────────────────────────────────────────────────────────────────────────
-// Ricerca di allieve e genitori dall'header.
+// La ricerca di una persona per nome: header e tutti gli elenchi.
 //
-// Quando un genitore paga in sala servono cinque passaggi per arrivare a
-// incassare: menu, Allieve, scorri o cerca, apri la scheda, trova il tasto.
-// Qui si scrive il nome e si incassa.
+// Una regola sola. Gli elenchi mostrano "Cognome Nome": ognuno cercava a modo
+// suo la frase intera dentro il nome o dentro il cognome, e il nome copiato
+// dall'elenco non trovava la riga da cui era stato copiato. Un test
+// (name-search-sites.test.ts) vieta di cercare per nome senza passare di qui.
 //
 // Nome e cognome in qualsiasi ordine: "Rossi Maria" e "Maria Rossi" devono
 // trovare la stessa persona. Ogni parola deve comparire nel nome o nel
 // cognome — due parole che stanno entrambe nel solo nome vanno bene
 // ("Maria Chiara"), una parola che non sta da nessuna parte esclude la riga.
 //
-// Accenti: Postgres distingue "Nicolò" da "Nicolo" senza l'estensione
-// unaccent, che non abbiamo. Le maiuscole invece non contano (mode
-// insensitive). È il comportamento che hanno già gli altri campi di ricerca
-// del portale.
+// Accenti: "Nicolo" trova Nicolò e viceversa. Postgres li distingue senza
+// l'estensione unaccent, che non abbiamo, quindi si cercano le grafie
+// possibili della parola: senza accenti, e con un accento solo su ognuna
+// delle vocali. Una parola con due accenti (Désirée) si trova scritta giusta
+// o scrivendone un pezzo. Lo stesso vale per l'apostrofo: l'iPad mette ’
+// dove la tastiera del Mac mette '. Maiuscole e minuscole non contano.
 // ─────────────────────────────────────────────────────────────────────────
 
 export const MIN_SEARCH_LENGTH = 2
@@ -24,8 +27,37 @@ export const MAX_SEARCH_LENGTH = 60
 export const MAX_SEARCH_TERMS = 5
 
 type Contains = { contains: string; mode: "insensitive" }
-export type NameSearchWhere = {
-  AND: { OR: ({ firstName: Contains } | { lastName: Contains })[] }[]
+type TermsWhere<Field extends string> = {
+  AND: { OR: { [K in Field]?: Contains }[] }[]
+}
+export type NameSearchWhere = TermsWhere<"firstName" | "lastName">
+
+const SPELLINGS: Record<string, string[]> = {
+  a: ["à", "á"],
+  e: ["è", "é", "ë"],
+  i: ["ì", "í"],
+  o: ["ò", "ó", "ö"],
+  u: ["ù", "ú", "ü"],
+  "'": ["’"],
+}
+
+// "Nicolò" → "Nicolo", "D’Amico" → "D'Amico"
+function withoutAccents(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[’‘`]/g, "'")
+}
+
+function spellingsOf(term: string): string[] {
+  const base = withoutAccents(term)
+  const out = new Set([base, term.normalize("NFC")])
+  for (let i = 0; i < base.length; i++) {
+    for (const letter of SPELLINGS[base[i].toLowerCase()] ?? []) {
+      out.add(base.slice(0, i) + letter + base.slice(i + 1))
+    }
+  }
+  return [...out]
 }
 
 // Le parole della ricerca: spazi doppi, a capo e spazi ai bordi non contano.
@@ -43,20 +75,48 @@ export function isSearchable(input: string): boolean {
   return input.trim().length >= MIN_SEARCH_LENGTH
 }
 
-// null quando non c'è abbastanza da cercare: chi chiama non interroga il DB
-export function nameSearchWhere(input: string): NameSearchWhere | null {
+// Ogni parola deve comparire in almeno uno dei campi
+function termsWhere<Field extends string>(
+  input: string,
+  fields: readonly Field[],
+): TermsWhere<Field> | null {
   if (!isSearchable(input)) return null
-  const terms = searchTerms(input)
-  if (terms.length === 0) return null
-
   return {
-    AND: terms.map((term) => ({
-      OR: [
-        { firstName: { contains: term, mode: "insensitive" } },
-        { lastName: { contains: term, mode: "insensitive" } },
-      ],
+    AND: searchTerms(input).map((term) => ({
+      OR: spellingsOf(term).flatMap((contains) =>
+        fields.map(
+          (field) =>
+            ({ [field]: { contains, mode: "insensitive" } }) as {
+              [K in Field]?: Contains
+            },
+        ),
+      ),
     })),
   }
+}
+
+// null quando non c'è abbastanza da cercare: l'header non interroga il DB,
+// un elenco resta intero finché non c'è la seconda lettera
+export function nameSearchWhere(input: string): NameSearchWhere | null {
+  return termsWhere(input, ["firstName", "lastName"])
+}
+
+// Lo stesso per i nomi scritti in un campo solo, come quelli congelati sulle
+// ricevute ("Nome Cognome")
+export function frozenNameSearchWhere<Field extends string>(
+  field: Field,
+  input: string,
+): TermsWhere<Field> | null {
+  return termsWhere(input, [field])
+}
+
+// La stessa regola per gli elenchi già nel browser (iscrizione a stage e
+// saggio, certificati). Vuota = passano tutte.
+export function matchesName(name: string, query: string): boolean {
+  const haystack = withoutAccents(name).toLowerCase()
+  return searchTerms(query).every((term) =>
+    haystack.includes(withoutAccents(term).toLowerCase()),
+  )
 }
 
 // ── Risultati ────────────────────────────────────────────────────────────

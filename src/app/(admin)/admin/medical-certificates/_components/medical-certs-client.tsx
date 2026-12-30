@@ -7,6 +7,7 @@ import { Camera, MessageCircle, Search, UserCircle, UserPlus, X } from "lucide-r
 
 import { AthleteCardLink } from "@/components/athletes/athlete-card-link"
 import { EmptyState } from "@/components/empty-state"
+import { NoSearchMatch } from "@/components/lists/no-results"
 import { RowActionsMenu, type RowAction } from "@/components/lists/row-actions"
 import { CertStatusBadge } from "@/components/medical-certificates/cert-status-badge"
 import { Button } from "@/components/ui/button"
@@ -27,6 +28,7 @@ import {
 } from "@/lib/medical-certificates/list-filters"
 import { planCertRequests } from "@/lib/medical-certificates/request-plan"
 import { certRequestLabel } from "@/lib/medical-certificates/request-trace"
+import { matchesName } from "@/lib/search/person-search"
 import {
   MEDICAL_CERT_TYPE_LABELS,
   normalizeCertType,
@@ -180,12 +182,10 @@ export function MedicalCertsClient({
     })
   }
 
-  const visible = React.useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return q
-      ? rows.filter((r) => r.athleteName.toLowerCase().includes(q))
-      : rows
-  }, [rows, search])
+  const visible = React.useMemo(
+    () => rows.filter((r) => matchesName(r.athleteName, search)),
+    [rows, search],
+  )
 
   // Si seleziona chi ha qualcosa da chiedere: le valide no
   const selectableIds = React.useMemo(
@@ -298,19 +298,15 @@ export function MedicalCertsClient({
         </div>
       </div>
 
-      {visible.length === 0 ? (
+      {visible.length === 0 && search.trim() ? (
+        <div className="rounded-lg border border-dashed p-4">
+          <NoSearchMatch query={search} onClear={() => setSearch("")} />
+        </div>
+      ) : visible.length === 0 ? (
         <EmptyState
           icon={Search}
-          title={
-            search
-              ? "Nessuna allieva con questo nome"
-              : `Nessun certificato fra «${CERT_FILTER_LABELS[filter]}»`
-          }
-          description={
-            search
-              ? "Prova con un altro nome o togli il filtro"
-              : "Qui compaiono le allieve attive con il certificato in questo stato"
-          }
+          title={`Nessun certificato fra «${CERT_FILTER_LABELS[filter]}»`}
+          description="Qui compaiono le allieve attive con il certificato in questo stato"
         />
       ) : (
         <>

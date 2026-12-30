@@ -22,6 +22,7 @@ import { ParentRowActions } from "./parent-row-actions"
 
 type ParentRow = {
   id: string
+  userId: string | null
   firstName: string
   lastName: string
   email: string | null
@@ -133,7 +134,7 @@ export function ParentsTable({
     {
       key: "nome",
       header: "Nome",
-      width: "md:flex-1",
+      width: "md:min-w-48 md:flex-1",
       cell: (parent) => (
         <Link
           href={`/admin/parents/${parent.id}`}

@@ -1,9 +1,12 @@
+import { NoResults, type ActiveFilter } from "@/components/lists/no-results"
+import { isSearchable } from "@/lib/search/person-search"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { ReceiptText, X } from "lucide-react"
 import { FeeType, PaymentStatus } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
+import { FEE_TYPE_LABELS } from "@/lib/schemas/payment"
 import { uuidSchema } from "@/lib/schemas/common"
 
 import {
@@ -11,6 +14,7 @@ import {
   pageHref,
   parsePageParam,
 } from "../_components/list-pagination"
+import { ListSearch } from "../_components/list-search"
 import { ResourceContent } from "../_components/resource-content"
 import { ResourceHeader } from "../_components/resource-header"
 
@@ -21,7 +25,6 @@ import {
 } from "./queries"
 import { PaymentCreateDialog } from "./_components/payment-create-dialog"
 import { PaymentsFilters } from "./_components/payments-filters"
-import { PaymentsSearch } from "./_components/payments-search"
 import { PaymentsTable } from "./_components/payments-table"
 
 const PAYMENTS_PATH = "/admin/payments"
@@ -108,6 +111,21 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
       )?.method ?? null
     : null
 
+  const activeFilters: ActiveFilter[] = []
+  if (feeType) {
+    activeFilters.push({ label: FEE_TYPE_LABELS[feeType], param: "feeType" })
+  }
+  if (status) {
+    activeFilters.push({
+      label: status === "PAID" ? "Pagato" : "Stornato",
+      param: "status",
+    })
+  }
+  if (missingReceipt) {
+    activeFilters.push({ label: "Senza ricevuta", param: "ricevuta" })
+  }
+  const searching = isSearchable(search)
+
   // Pagina oltre la fine (link vecchio, pagamenti eliminati): all'ultima
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
   if (page > totalPages) {
@@ -135,7 +153,7 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
       <ResourceContent>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <PaymentsSearch defaultValue={search} />
+            <ListSearch placeholder="Cerca per allieva (nome, cognome)…" />
             <PaymentsFilters
               defaultFeeType={feeType}
               defaultStatus={status}
@@ -158,7 +176,14 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
               </div>
             ) : null}
           </div>
-          <PaymentsTable payments={items} />
+          {items.length === 0 && (searching || activeFilters.length > 0) ? (
+            <NoResults
+              search={searching ? search : ""}
+              filters={activeFilters}
+            />
+          ) : (
+            <PaymentsTable payments={items} />
+          )}
           <ListPagination
             basePath={PAYMENTS_PATH}
             params={params}

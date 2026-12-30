@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
+import { nameSearchWhere } from "@/lib/search/person-search"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { listNeverInvitedIds } from "@/lib/auth/access-status"
 
@@ -24,16 +25,22 @@ export {
 export async function listParents(filters: ListFilters = {}) {
   await requireAdmin()
 
-  const { search, limit = DEFAULT_LIMIT, offset = 0 } = filters
+  const { search = "", limit = DEFAULT_LIMIT, offset = 0 } = filters
+  const byName = nameSearchWhere(search)
 
   const where: Prisma.ParentWhereInput = {
     deletedAt: null,
-    ...(search && search.trim().length > 0
+    ...(byName
       ? {
           OR: [
-            { firstName: { contains: search, mode: "insensitive" } },
-            { lastName: { contains: search, mode: "insensitive" } },
-            { email: { contains: search, mode: "insensitive" } },
+            byName,
+            { email: { contains: search.trim(), mode: "insensitive" } },
+            // Anche dal nome di una figlia: spesso è quello che si ricorda
+            {
+              athleteRelations: {
+                some: { athlete: { deletedAt: null, ...byName } },
+              },
+            },
           ],
         }
       : {}),

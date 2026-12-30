@@ -35,6 +35,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.34 `redirect()` in server action + try/catch lato client → `unstable_rethrow`
   - §17.53 Server action dal browser: `callAction` + `useActionPending`, mai nude e mai con `useTransition`
   - §17.47 Scheda in pannello dalle liste: intercepting route, e cosa non fa da sola
+  - §17.55 Cercare una persona per nome: solo `person-search.ts`, e l'elenco vuoto che lo dice
   - §17.48 Richieste alla famiglia: una traccia per allieva, e la foto ridotta prima dell'upload
 - [Zod / RHF](#zod--rhf)
   - §17.11 Zod `.default()` + RHF generic mismatch
@@ -226,6 +227,12 @@ export function getResend(): Resend {
 }
 ```
 Applicato a `src/lib/resend/client.ts`. Stesso pattern preventivo per ogni SDK nuovo. Scoperto: Sprint 3.1, aprile 2026.
+
+**§17.55 Cercare una persona per nome: solo `src/lib/search/person-search.ts`**: gli elenchi mostrano «Cognome Nome», ma ognuno cercava la frase intera dentro il nome o dentro il cognome: il nome copiato dall'elenco dava zero righe, e Scadenze rispondeva «Nessuna scadenza aperta» (dicembre 2026). Nelle query `nameSearchWhere` (`frozenNameSearchWhere` per i nomi congelati delle ricevute), nel browser `matchesName`; `name-search-sites.test.ts` rifiuta quelle scritte a mano. Tre cose:
+
+- `nameSearchWhere` torna `null` sotto le due lettere: un elenco resta intero, un selettore resta vuoto;
+- senza `unaccent` gli accenti si coprono cercando le grafie possibili della parola (al massimo un accento per parola);
+- un elenco vuoto per ricerca o filtri usa `NoResults` (`src/components/lists/no-results.tsx`), mai la frase di quando non c'è niente. Il campo è `ListSearch`: segue l'indirizzo, altrimenti «Cancella ricerca» verrebbe annullata dal testo rimasto nel campo.
 
 **§17.53 Server action dal browser: `callAction` + `useActionPending`, mai nude e mai con `useTransition`**: una server action chiamata nuda, quando cade la rete, rilancia l'errore: dentro una transizione porta via la pagina con i dati scritti, fuori lascia la rotella accesa. `callAction` (`src/lib/actions/call-action.ts`) restituisce sempre un esito; `src/lib/actions/call-sites.test.ts` rifiuta le chiamate nude. Cose misurate con Next 16.3, che dal codice non si vedono:
 - **`useTransition` non si spegne se la richiesta resta appesa.** Next mette ogni action nello stato del router, nella stessa transizione: dopo il timeout il messaggio compare ma `isPending` resta `true`. Per questo c'è `useActionPending`. Dopo un `router.push` si torna `"leaving"`, altrimenti il tasto si riaccende sulla pagina vecchia.

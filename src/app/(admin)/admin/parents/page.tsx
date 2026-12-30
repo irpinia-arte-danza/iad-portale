@@ -1,18 +1,21 @@
+import { NoResults, type ActiveFilter } from "@/components/lists/no-results"
+import { isSearchable } from "@/lib/search/person-search"
 import { previewAccessInviteEmail } from "@/lib/auth/access-emails"
 import { getAccessStatuses } from "@/lib/auth/access-status"
 import {
+  PARENTS_FILTER_LABELS,
   matchesParentsFilter,
   parentsFilterCounts,
   parseParentsFilter,
 } from "@/lib/parents/list-filters"
 
+import { ListSearch } from "../_components/list-search"
 import { ResourceContent } from "../_components/resource-content"
 import { ResourceHeader } from "../_components/resource-header"
 
 import { listParents } from "./queries"
 import { ParentCreateDialog } from "./_components/parent-create-dialog"
 import { ParentsFilters } from "./_components/parents-filters"
-import { ParentsSearch } from "./_components/parents-search"
 import { ParentsTable } from "./_components/parents-table"
 
 interface PageProps {
@@ -44,6 +47,11 @@ export default async function ParentsPage({ searchParams }: PageProps) {
     ? items.filter((p) => matchesParentsFilter(accessStatuses[p.id], filtro))
     : items
 
+  const activeFilters: ActiveFilter[] = filtro
+    ? [{ label: PARENTS_FILTER_LABELS[filtro], param: "filtro" }]
+    : []
+  const searching = isSearchable(search)
+
   return (
     <>
       <ResourceHeader
@@ -54,13 +62,20 @@ export default async function ParentsPage({ searchParams }: PageProps) {
       />
       <ResourceContent>
         <div className="flex flex-col gap-4">
-          <ParentsSearch defaultValue={search} />
+          <ListSearch placeholder="Cerca genitore, allieva o email…" />
           <ParentsFilters filter={filtro} counts={counts} />
-          <ParentsTable
-            parents={rows}
-            accessStatuses={accessStatuses}
-            invitePreview={invitePreview}
-          />
+          {rows.length === 0 && (searching || activeFilters.length > 0) ? (
+            <NoResults
+              search={searching ? search : ""}
+              filters={activeFilters}
+            />
+          ) : (
+            <ParentsTable
+              parents={rows}
+              accessStatuses={accessStatuses}
+              invitePreview={invitePreview}
+            />
+          )}
           {totalCount > items.length ? (
             <p className="text-xs text-muted-foreground">
               Mostrati i primi {items.length} di {totalCount} genitori.

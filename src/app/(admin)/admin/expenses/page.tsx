@@ -1,18 +1,22 @@
+import { NoResults, type ActiveFilter } from "@/components/lists/no-results"
 import { redirect } from "next/navigation"
 import { ExpenseType, PaymentMethod } from "@prisma/client"
+
+import { EXPENSE_TYPE_LABELS } from "@/lib/schemas/expense"
+import { PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
 
 import {
   ListPagination,
   pageHref,
   parsePageParam,
 } from "../_components/list-pagination"
+import { ListSearch } from "../_components/list-search"
 import { ResourceContent } from "../_components/resource-content"
 import { ResourceHeader } from "../_components/resource-header"
 
 import { listExpenses } from "./queries"
 import { ExpenseCreateDialog } from "./_components/expense-create-dialog"
 import { ExpensesFilters } from "./_components/expenses-filters"
-import { ExpensesSearch } from "./_components/expenses-search"
 import { ExpensesTable } from "./_components/expenses-table"
 
 const EXPENSES_PATH = "/admin/expenses"
@@ -80,6 +84,14 @@ export default async function ExpensesPage({ searchParams }: PageProps) {
     offset: (page - 1) * PAGE_SIZE,
   })
 
+  const activeFilters: ActiveFilter[] = []
+  if (type) {
+    activeFilters.push({ label: EXPENSE_TYPE_LABELS[type], param: "type" })
+  }
+  if (method) {
+    activeFilters.push({ label: PAYMENT_METHOD_LABELS[method], param: "method" })
+  }
+
   // Pagina oltre la fine (link vecchio, spese eliminate): all'ultima
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
   if (page > totalPages) {
@@ -97,10 +109,14 @@ export default async function ExpensesPage({ searchParams }: PageProps) {
       <ResourceContent>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <ExpensesSearch defaultValue={search} />
+            <ListSearch placeholder="Cerca per fornitore, percettore o causale…" />
             <ExpensesFilters defaultType={type} defaultMethod={method} />
           </div>
-          <ExpensesTable expenses={items} />
+          {items.length === 0 && (search.trim() || activeFilters.length > 0) ? (
+            <NoResults search={search} filters={activeFilters} />
+          ) : (
+            <ExpensesTable expenses={items} />
+          )}
           <ListPagination
             basePath={EXPENSES_PATH}
             params={params}

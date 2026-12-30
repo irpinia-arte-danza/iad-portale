@@ -6,6 +6,7 @@ import {
 } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
+import { nameSearchWhere } from "@/lib/search/person-search"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
   classifyCard,
@@ -283,14 +284,7 @@ export async function listAthletes(
 
   const where: Prisma.AthleteWhereInput = {
     deletedAt: null,
-    ...(search && search.trim().length > 0
-      ? {
-          OR: [
-            { firstName: { contains: search, mode: "insensitive" } },
-            { lastName: { contains: search, mode: "insensitive" } },
-          ],
-        }
-      : {}),
+    ...nameSearchWhere(search ?? ""),
     // Attive e ritirate sono due elenchi diversi: "Attiva" su ogni riga non
     // diceva niente, e chi ha smesso si guarda a parte
     status:

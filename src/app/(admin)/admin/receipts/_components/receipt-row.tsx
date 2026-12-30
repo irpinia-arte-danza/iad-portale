@@ -41,9 +41,13 @@ const GRID = cn(
   // Tablet: tre righe, azioni a destra
   "md:grid-cols-[auto_minmax(0,1fr)_auto_auto]",
   "md:[grid-template-areas:'sel_numero_importo_azioni'_'sel_allieva_allieva_azioni'_'sel_pagante_stato_azioni']",
-  // Da 1024: una riga
-  "lg:grid-cols-[auto_minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto]",
-  "lg:[grid-template-areas:'sel_numero_allieva_pagante_importo_stato_azioni']",
+  // Da 1024: due righe, allieva sopra pagante. Su una riga sola, col menu
+  // aperto, ai nomi restavano 47 px (125 su iPad orizzontale)
+  "lg:grid-cols-[auto_10rem_minmax(0,1fr)_auto_auto]",
+  "lg:[grid-template-areas:'sel_numero_allieva_stato_azioni'_'sel_importo_pagante_stato_azioni']",
+  // Da 1280: una riga
+  "xl:grid-cols-[auto_minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto]",
+  "xl:[grid-template-areas:'sel_numero_allieva_pagante_importo_stato_azioni']",
 )
 
 interface ReceiptRowProps {
@@ -135,7 +139,7 @@ export function ReceiptRow({
         ) : null}
       </div>
 
-      <div className="[grid-area:importo] md:text-right">
+      <div className="[grid-area:importo] md:text-right lg:text-left xl:text-right">
         <p className="font-mono text-sm">
           {r.amountCents !== null ? formatEuro(r.amountCents) : "—"}
         </p>

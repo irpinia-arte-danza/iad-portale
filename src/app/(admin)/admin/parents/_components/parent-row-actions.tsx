@@ -38,6 +38,7 @@ import { ParentForm } from "./parent-form"
 interface ParentRowActionsProps {
   parent: {
     id: string
+    userId: string | null
     firstName: string
     lastName: string
     email: string | null
@@ -148,6 +149,7 @@ export function ParentRowActions({
           <ParentForm
             mode="edit"
             parentId={parent.id}
+            hasAccess={parent.userId !== null}
             defaultValues={{
               firstName: parent.firstName,
               lastName: parent.lastName,

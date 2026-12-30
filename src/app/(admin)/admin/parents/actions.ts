@@ -11,6 +11,7 @@ import { requireAdmin } from "@/lib/auth/require-admin"
 import type { ActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
 import {
+  PARENT_EMAIL_WITH_ACCESS,
   parentCreateSchema,
   parentUpdateSchema,
   type ParentCreateValues,
@@ -98,6 +99,9 @@ export async function updateParent(
     const before = await prisma.parent.findUnique({
       where: { id: idParsed.data },
     })
+    if (before?.userId && parsed.data.email === "") {
+      return { ok: false, error: PARENT_EMAIL_WITH_ACCESS }
+    }
     await prisma.parent.update({
       where: { id: idParsed.data, deletedAt: null },
       data: cleanEmptyStrings(parsed.data),
