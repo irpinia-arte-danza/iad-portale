@@ -101,8 +101,6 @@ export function ReceiptIssuePanel({
           receiptNumber={state.receipt.receiptNumber}
           athleteName={state.receipt.athleteName ?? ""}
           status={state.receipt.status}
-          payerName={state.receipt.payerName}
-          payerEmail={state.receipt.payerEmail}
         />
         <div className="flex sm:justify-end">
           <Button variant="outline" className="min-h-11" onClick={onClose}>

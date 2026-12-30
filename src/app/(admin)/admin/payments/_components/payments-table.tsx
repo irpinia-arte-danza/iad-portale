@@ -8,6 +8,7 @@ import {
   type ListColumn,
 } from "@/components/lists/responsive-list"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { descriptionRequired, notesArePrinted } from "@/lib/payments/collection-form"
 import {
   compareScheduleLines,
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils"
 import type { PaymentListItem } from "../queries"
 import { PaymentDetailSheet } from "./payment-detail-sheet"
 import { PaymentRowActions } from "./payment-row-actions"
+import { useIssueReceipt } from "./receipt-issue-provider"
 
 interface PaymentsTableProps {
   payments: PaymentListItem[]
@@ -61,14 +63,33 @@ function statusBadge(p: PaymentListItem) {
   return <Badge variant="destructive">Stornato</Badge>
 }
 
-function ReceiptCell({ p }: { p: PaymentListItem }) {
+// Nella card del telefono «Emetti ricevuta» è il tasto grande qui sotto: due
+// tasti per la stessa cosa confondono, quindi lì «da emettere» è solo testo
+function ReceiptCell({ p, inCard }: { p: PaymentListItem; inCard?: boolean }) {
+  const issueReceipt = useIssueReceipt()
   const cancelled = p.receipt?.status === "CANCELLED"
 
   if (!p.receipt) {
+    if (p.status !== "PAID" || inCard) {
+      return (
+        <span className="text-xs text-muted-foreground">
+          {p.status === "PAID" ? "da emettere" : "—"}
+        </span>
+      )
+    }
     return (
-      <span className="text-xs text-muted-foreground">
-        {p.status === "PAID" ? "da emettere" : "—"}
-      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        className="pointer-coarse:h-11"
+        onClick={(e) => {
+          // La riga apre il dettaglio: qui si vuole la ricevuta
+          e.stopPropagation()
+          issueReceipt(p.id)
+        }}
+      >
+        Da emettere
+      </Button>
     )
   }
 
@@ -253,7 +274,7 @@ export function PaymentsTable({ payments }: PaymentsTableProps) {
             {statusBadge(p)}
           </span>,
           <span key="ricevuta" className="flex items-center gap-1.5">
-            Ricevuta: <ReceiptCell p={p} />
+            Ricevuta: <ReceiptCell p={p} inCard />
           </span>,
         ]}
         actions={(p) => (

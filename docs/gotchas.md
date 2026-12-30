@@ -75,6 +75,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.62 Ricevute per il commercialista: quadratura, anno, testo in Excel
   - §17.63 Modifiche non salvate, messaggi in alto, testi a schermo
   - §17.64 Solleciti per famiglia: un messaggio, tutte le rate
+  - §17.66 Ricevute: il lock sul pagamento, chi la riceve, il font dei PDF
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -528,6 +529,13 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **La famiglia è chi riceve** (`resolveCommunicationContact`), non chi è collegato: una figlia per cui paga l'altro genitore non entra nel messaggio.
 - **Dalla riga (`FAMILY`) sono spuntate tutte le rate in ritardo, dalla selezione (`GIVEN`) solo le scelte**; nel gruppo chi ne ha altre viene nominato, non aggiunto.
 - **Tracce**: una riga di `EmailLog` o di `AuditLog` per rata, lette da `loadReminderTraces`. `recordWhatsappReminder` rifiuta tutto se anche una sola rata non si sollecita più: il messaggio già aperto è sbagliato.
+
+**§17.66 Ricevute: il lock sul pagamento, chi la riceve, il font dei PDF** (dicembre 2026, audit tecnico M17, M19, M20, M22, B3, B10):
+- **Emissione, storno ed eliminazione chiamano `lockPayment` come prima riga della transazione**, e rileggono lo stato dopo. Un controllo fatto prima del lock non vale niente: è così che nasceva una ricevuta valida su un pagamento stornato. Una nuova azione che cambia lo stato di un pagamento fa lo stesso. Test in `issue-and-reverse.test.ts`.
+- **Un'email tornata indietro non consegna**: `NOT_ARRIVED` in `delivery-status.ts` vale per la riga, il chip, la dashboard e il menu. Se poi la ricevuta esce in un altro modo (nuovo invio, condivisione, a mano) torna consegnata.
+- **A chi si manda lo decide `recipientEmail`** (`receipt-email.ts`): l'indirizzo congelato; quello che la stessa persona ha oggi in anagrafica solo se il congelato manca o è tornato indietro. Mai l'altro genitore. `payerEmail` da solo non dice se la ricevuta si può inviare.
+- **La finestra della ricevuta in Pagamenti vive in `payments/layout.tsx`** (`useIssueReceipt`), non nella riga: con «Senza ricevuta» la riga sparisce appena emessa, e all'ultima sparisce l'elenco (stesso problema di §17.38).
+- **I PDF usano Geist, da `src/lib/pdf/fonts.ts`**: `PDF_FONT` e `PDF_FONT_BOLD`, mai `"Helvetica"`, che non scrive ș ț ł ë ę. Non c'è il corsivo: `fontStyle: "italic"` farebbe fallire la generazione. I file sono in `public/fonts`; sul server arrivano con `outputFileTracingIncludes`, quindi **una route nuova che genera PDF fuori da `/admin`, `/ricevute` e `/api` va aggiunta lì**, o funziona in locale e si rompe su Vercel. I timbri «ANNULLATA» e «ANTEPRIMA» (pdf-lib) restano in Helvetica.
 
 ---
 

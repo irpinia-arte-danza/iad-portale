@@ -98,8 +98,17 @@ describe("l'avviso sul pagante esce solo quando manca davvero", () => {
   }
 
   it("genitore segnato come pagante, o indicato sul pagamento: nessun avviso", async () => {
-    expect(await warnings({})).toBe("")
-    expect(await warnings({ parent: person("Ada") })).toBe("")
+    const ada = { ...person("Ada"), email: "ada@example.it" }
+    const parentRelations = [{ isPrimaryPayer: true, parent: ada }]
+    expect(await warnings({ athlete: { ...payment().athlete, parentRelations } })).toBe("")
+    expect(await warnings({ parent: ada })).toBe("")
+  })
+
+  it("pagante senza email: lo dice prima, e si può emettere lo stesso", async () => {
+    expect(await warnings({ parent: { ...person("Ada"), email: null } })).toBe(
+      "Il pagante non ha email: la ricevuta andrà consegnata a mano o su WhatsApp.",
+    )
+    expect((await buildIssuePreview("p"))?.blocker).toBeNull()
   })
 
   it("nessuno segnato: avviso", async () => {

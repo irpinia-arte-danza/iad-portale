@@ -6,6 +6,7 @@ import { FEE_TYPE_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
 import type { FeeType, PaymentMethod } from "@prisma/client"
 import type { ReceiptLine } from "@/lib/receipts/types"
 
+import { PDF_FONT_BOLD } from "../fonts"
 import { pdfColors, pdfStyles } from "../styles"
 import { IADHeaderMark } from "./iad-header"
 
@@ -89,7 +90,7 @@ const styles = {
   },
   brandLineBold: {
     fontSize: 9,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.text,
     textAlign: "right" as const,
   },
@@ -100,7 +101,7 @@ const styles = {
   },
   receiptNumber: {
     fontSize: 14,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.accent,
   },
   receiptDate: {
@@ -139,7 +140,7 @@ const styles = {
   },
   partyName: {
     fontSize: 11,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.text,
     marginBottom: 2,
   },
@@ -159,14 +160,14 @@ const styles = {
   },
   totalsLabel: {
     fontSize: 10,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.accent,
     textTransform: "uppercase" as const,
     letterSpacing: 0.6,
   },
   totalsValue: {
     fontSize: 14,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.accent,
   },
   noticeBox: {
@@ -218,7 +219,7 @@ const styles = {
   lineAmount: {
     width: 90,
     fontSize: 9,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.text,
     textAlign: "right" as const,
   },

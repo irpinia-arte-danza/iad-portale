@@ -137,6 +137,6 @@ export const config = {
      *   deve passare dal proxy. Copia identica in
      *   src/lib/auth/proxy-matcher.ts (PROXY_MATCHER), con il test.
      */
-    "/((?!_next|api|.*\\.(?:ico|png|svg|jpg|jpeg|webp|css|js|txt|xml|woff2)$).*)",
+    "/((?!_next|api|.*\\.(?:ico|png|svg|jpg|jpeg|webp|css|js|txt|xml|woff2|ttf)$).*)",
   ],
 }

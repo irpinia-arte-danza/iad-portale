@@ -676,9 +676,14 @@ dell'associazione. Codice: `src/lib/receipts/receipt-pdf-store.ts`.
   (si legge e si scrive solo lato server con la service role);
 - nasce da solo al primo archivio. Se esiste ma è **pubblico**, l'app smette di
   archiviare (log `Bucket receipts pubblico`): va rimesso privato dalla dashboard;
-- percorso `<anno di emissione>/<numero con "/" al posto di "-">.pdf`, per
-  esempio `2026/IAD-2026-27-003.pdf` o `2026/IAD-2026-27-045-S.pdf`, salvato in
-  `receipts.pdf_path`;
+- percorso `<anno di emissione>/<numero con "-" al posto di "/">-<prime 8 cifre
+  dell'id>.pdf`, per esempio `2026/IAD-2026-27-045-S-3f9a1c04.pdf`, salvato in
+  `receipts.pdf_path`. Il pezzo dell'id rende il nome unico: due ricevute con lo
+  stesso numero (database ripristinato, contatore riportato indietro) non si
+  prendono il file a vicenda;
+- i file archiviati **fino a dicembre 2026** hanno il nome senza id
+  (`2026/IAD-2026-27-045-S.pdf`) e restano così: si leggono dal percorso salvato
+  in `pdf_path`. **Non rinominarli**;
 - entra nel backup notturno senza modifiche al workflow
   (`storage-receipts.tar.gpg`).
 
@@ -783,7 +788,7 @@ casella `info@`; le operazioni nel portale finiscono in `audit_logs`.
 | `documents`, `insurances`, `athlete_status_history` | eventuali scansioni e storico stato |
 | `email_logs` (`athlete_id`) | email mandate alla famiglia per lei: destinatario, oggetto, corpo, esito |
 | `audit_logs` (`entity_id` = l'allieva o i suoi documenti) | chi ha fatto cosa sulla sua scheda |
-| bucket **`receipts`** | i PDF delle ricevute che la riguardano (`<anno>/<numero>.pdf`) |
+| bucket **`receipts`** | i PDF delle ricevute che la riguardano (`<anno>/<numero>-<inizio id>.pdf`; senza id quelli fino a dicembre 2026) |
 
 **Genitore** (`parents.id`): `parents` (anagrafica, CF, recapiti),
 `athlete_parents`, `receipts.payer_id` (ricevute intestate a lui),

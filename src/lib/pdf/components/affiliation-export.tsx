@@ -27,6 +27,8 @@ export type AffiliationExportVariant = "admin" | "card-manager"
 import { pdfColors, pdfStyles } from "../styles"
 import { IADHeaderMark } from "./iad-header"
 
+import { PDF_FONT, PDF_FONT_BOLD } from "../fonts"
+
 // Elenco iscritte da tesserare, da mandare al referente dell'ente: ENDAS e
 // CSEN non hanno API, il tesseramento lo fa una persona a mano sul portale.
 // Il foglio deve contenere tutto quello che le serve per digitarlo, e dire a
@@ -37,7 +39,7 @@ const styles = StyleSheet.create({
     paddingTop: 28,
     paddingBottom: 44,
     paddingHorizontal: 24,
-    fontFamily: "Helvetica",
+    fontFamily: PDF_FONT,
     fontSize: 8,
     color: pdfColors.text,
   },
@@ -48,7 +50,7 @@ const styles = StyleSheet.create({
   },
   th: {
     fontSize: 6.5,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.muted,
     textTransform: "uppercase",
   },
@@ -63,7 +65,7 @@ const styles = StyleSheet.create({
   },
   tdMissing: {
     fontSize: 7.5,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.danger,
   },
   warning: {

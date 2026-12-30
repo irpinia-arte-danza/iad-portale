@@ -163,8 +163,6 @@ export function ReceiptsList({ items, quota, showYear, paged }: Props) {
                 receiptNumber={deliverTarget.receiptNumber}
                 athleteName={deliverTarget.athleteName ?? ""}
                 status={deliverTarget.status}
-                payerName={deliverTarget.payerName}
-                payerEmail={deliverTarget.payerEmail}
               />
             </>
           ) : null}

@@ -12,7 +12,8 @@ import type { CertStatus } from "@/lib/medical-certificates/certificate-status"
 //   • tessera dell'ente assente o scaduta — senza tessera non c'è
 //     assicurazione, e senza assicurazione non si fa lezione;
 //   • minorenne senza genitore collegato — non si emettono ricevute né
-//     solleciti, la famiglia è irraggiungibile.
+//     solleciti, la famiglia è irraggiungibile;
+//   • ricevuta con l'email tornata indietro — sembrava consegnata e non lo è.
 //
 // AMBRA (fix) = da sistemare, ma intanto la lezione si fa:
 //   contributi in ritardo, ricevute da consegnare, dati da completare,
@@ -35,7 +36,7 @@ export type DomainStatus =
   // Minorenne senza nessun genitore collegato
   | { kind: "guardian"; missing: boolean }
   | { kind: "contributions"; overdue: boolean }
-  | { kind: "receipt"; toDeliver: boolean; cancelled?: boolean }
+  | { kind: "receipt"; toDeliver: boolean; bounced?: boolean; cancelled?: boolean }
   | { kind: "access"; invited: boolean }
   | { kind: "setupStep"; step: SetupStepId }
   // Esito di un accesso admin (Impostazioni › Accessi)
@@ -67,6 +68,7 @@ export function statusTone(status: DomainStatus): StatusTone {
 
     case "receipt":
       if (status.cancelled) return "neutral"
+      if (status.bounced) return "block"
       return status.toDeliver ? "fix" : "neutral"
 
     case "access":

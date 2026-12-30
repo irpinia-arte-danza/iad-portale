@@ -2,6 +2,10 @@ import "server-only"
 
 import { EmailStatus } from "@prisma/client"
 
+import {
+  EMAIL_FAILURE_REASONS,
+  emailFailureReason,
+} from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 
 import {
@@ -14,8 +18,8 @@ import {
 // Stato dell'invio ricavato da EmailLog, senza campi nuovi su receipts —
 // stesso schema dello stato accesso dei genitori (access-status.ts).
 //
-// Conta solo gli invii accettati dal provider: una riga FAILED è un tentativo
-// non andato a buon fine, e la ricevuta resta "non inviata".
+// Conta solo gli invii che possono essere arrivati: FAILED non è mai partita,
+// BOUNCED è tornata indietro. L'ultima tornata indietro si dice a parte.
 // ─────────────────────────────────────────────────────────────────────────
 
 export async function getReceiptEmailStates(
@@ -29,20 +33,41 @@ export async function getReceiptEmailStates(
       templateSlug: RECEIPT_EMAIL_TEMPLATE_SLUG,
       status: { not: EmailStatus.FAILED },
     },
-    select: { receiptId: true, recipientEmail: true, sentAt: true },
+    select: {
+      receiptId: true,
+      recipientEmail: true,
+      sentAt: true,
+      status: true,
+      bouncedAt: true,
+      errorMessage: true,
+    },
     orderBy: { sentAt: "desc" },
   })
 
   const states: Record<string, ReceiptEmailState> = {}
   for (const log of logs) {
     if (!log.receiptId) continue
+    // Il primo che si incontra è il più recente (ordine per sentAt desc)
     const current = states[log.receiptId]
-    if (current) {
+    if (log.status === EmailStatus.BOUNCED) {
+      states[log.receiptId] ??= {
+        ...NEVER_SENT,
+        bounced: {
+          at: log.bouncedAt ?? log.sentAt,
+          recipient: log.recipientEmail,
+          reason:
+            emailFailureReason(log.status, log.errorMessage) ??
+            EMAIL_FAILURE_REASONS.OTHER,
+        },
+      }
+      continue
+    }
+    if (current?.lastSentAt) {
       states[log.receiptId] = { ...current, sendCount: current.sendCount + 1 }
       continue
     }
-    // Il primo che si incontra è il più recente (ordine per sentAt desc)
     states[log.receiptId] = {
+      bounced: current?.bounced ?? null,
       lastSentAt: log.sentAt,
       lastRecipient: log.recipientEmail,
       sendCount: 1,

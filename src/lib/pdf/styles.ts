@@ -1,5 +1,7 @@
 import { StyleSheet } from "@react-pdf/renderer"
 
+import { PDF_FONT, PDF_FONT_BOLD } from "./fonts"
+
 export const pdfColors = {
   text: "#0f172a",
   muted: "#64748b",
@@ -18,7 +20,7 @@ export const pdfStyles = StyleSheet.create({
     paddingTop: 36,
     paddingBottom: 56,
     paddingHorizontal: 36,
-    fontFamily: "Helvetica",
+    fontFamily: PDF_FONT,
     fontSize: 10,
     color: pdfColors.text,
   },
@@ -30,7 +32,7 @@ export const pdfStyles = StyleSheet.create({
   },
   documentTitle: {
     fontSize: 14,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.text,
   },
   documentMeta: {
@@ -48,7 +50,7 @@ export const pdfStyles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 11,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.text,
     marginBottom: 6,
     paddingBottom: 3,
@@ -57,7 +59,7 @@ export const pdfStyles = StyleSheet.create({
   },
   athleteName: {
     fontSize: 16,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     marginBottom: 6,
   },
   fieldGrid: {
@@ -118,7 +120,7 @@ export const pdfStyles = StyleSheet.create({
   },
   th: {
     fontSize: 8,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.muted,
     textTransform: "uppercase",
   },
@@ -137,7 +139,7 @@ export const pdfStyles = StyleSheet.create({
   },
   tdBold: {
     fontSize: 9,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     color: pdfColors.text,
   },
   badge: {
@@ -145,7 +147,7 @@ export const pdfStyles = StyleSheet.create({
     paddingHorizontal: 4,
     borderRadius: 2,
     fontSize: 7,
-    fontFamily: "Helvetica-Bold",
+    fontFamily: PDF_FONT_BOLD,
     textTransform: "uppercase",
     alignSelf: "flex-start",
   },
@@ -172,7 +174,6 @@ export const pdfStyles = StyleSheet.create({
   emptyState: {
     fontSize: 9,
     color: pdfColors.muted,
-    fontStyle: "italic",
     paddingVertical: 6,
     paddingHorizontal: 4,
     borderWidth: 0.5,

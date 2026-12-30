@@ -11,11 +11,10 @@ import {
 import { receiptPdfHref } from "@/lib/receipts/types"
 import type { PaymentStatus, ReceiptStatus } from "@prisma/client"
 
-import { ReceiptIssueDialog } from "../../receipts/_components/receipt-issue-dialog"
-import { useReceiptIssue } from "../../receipts/_components/use-receipt-issue"
 import { PaymentDeleteDialog } from "./payment-delete-dialog"
 import { PaymentEditDialog } from "./payment-edit-dialog"
 import { PaymentReverseDialog } from "./payment-reverse-dialog"
+import { useIssueReceipt } from "./receipt-issue-provider"
 
 interface PaymentRowActionsProps {
   payment: {
@@ -44,7 +43,7 @@ export function PaymentRowActions({
   const [editOpen, setEditOpen] = useState(false)
   const [reverseOpen, setReverseOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const receiptFlow = useReceiptIssue()
+  const issueReceipt = useIssueReceipt()
 
   const isReversed = payment.status === "REVERSED"
   const receipt = payment.receipt
@@ -71,7 +70,7 @@ export function PaymentRowActions({
               icon: FileText,
               // Il tasto della card: è il lavoro rimasto da fare sul pagamento
               primary: true,
-              onSelect: () => receiptFlow.begin(payment.id),
+              onSelect: () => issueReceipt(payment.id),
             } satisfies RowAction,
           ]
         : []),
@@ -146,12 +145,6 @@ export function PaymentRowActions({
           id: payment.id,
           athleteName: payment.athleteName,
         }}
-      />
-
-      <ReceiptIssueDialog
-        state={receiptFlow.state}
-        onConfirm={receiptFlow.confirm}
-        onClose={receiptFlow.reset}
       />
     </>
   )

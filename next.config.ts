@@ -47,6 +47,9 @@ const PRISMA_UNUSED_RUNTIMES = [
   "node_modules/.prisma/client/index-browser.js",
 ];
 
+// Il carattere dei PDF generati sul server (src/lib/pdf/fonts.ts)
+const PDF_FONTS = ["./public/fonts/*.ttf"];
+
 const nextConfig: NextConfig = {
   // Certificati, moduli dei consensi e tessere viaggiano dentro una server
   // action. Il default di Next è 1 MB: una foto da iPad lo superava e la
@@ -72,6 +75,11 @@ const nextConfig: NextConfig = {
   // bundle della pagina anche se il tracer non segue la lettura
   outputFileTracingIncludes: {
     "/privacy": ["./content/privacy.md"],
+    // Il carattere dei PDF, letto da disco (src/lib/pdf/fonts.ts): serve dove
+    // si genera una ricevuta o il bilancio, ~250 KB a funzione
+    "/admin/**": PDF_FONTS,
+    "/ricevute/**": PDF_FONTS,
+    "/api/**": PDF_FONTS,
   },
   // Header di sicurezza su tutte le risposte; la CSP è in solo report
   // (src/lib/security/headers.ts)

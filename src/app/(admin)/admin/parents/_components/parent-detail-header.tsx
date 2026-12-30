@@ -50,11 +50,16 @@ interface ParentDetailHeaderProps {
     residenceProvince: string | null
     residenceCap: string | null
   }
+  // Aperta direttamente sulla modifica
+  startEditing?: boolean
 }
 
-export function ParentDetailHeader({ parent }: ParentDetailHeaderProps) {
+export function ParentDetailHeader({
+  parent,
+  startEditing = false,
+}: ParentDetailHeaderProps) {
   const router = useRouter()
-  const [editOpen, setEditOpen] = useState(false)
+  const [editOpen, setEditOpen] = useState(startEditing)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [isPending, startTransition] = useActionPending()
 

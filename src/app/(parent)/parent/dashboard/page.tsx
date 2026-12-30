@@ -583,6 +583,10 @@ function ReceiptsCard({
                     Scarica la ricevuta
                   </a>
                 </Button>
+              ) : p.athleteArchived ? (
+                <p className="text-xs text-muted-foreground">
+                  Per la ricevuta di questo pagamento chiedi alla segreteria.
+                </p>
               ) : p.receiptHeldByOther ? (
                 <p className="text-xs text-muted-foreground">
                   Ricevuta intestata a un&apos;altra persona: la trova lei nella sua area riservata.

@@ -8,6 +8,7 @@ import type {
 import { EXPENSE_TYPE_LABELS } from "@/lib/schemas/expense"
 import { FEE_TYPE_LABELS } from "@/lib/schemas/payment"
 
+import { PDF_FONT_BOLD } from "../fonts"
 import { pdfStyles } from "../styles"
 import { IADHeaderMark } from "./iad-header"
 
@@ -86,7 +87,7 @@ function KpiBox({
         <Text
           style={{
             fontSize: 12,
-            fontFamily: "Helvetica-Bold",
+            fontFamily: PDF_FONT_BOLD,
             color,
           }}
         >
@@ -389,7 +390,7 @@ export function BilancioPDF({
             <Text
               style={{
                 fontSize: 11,
-                fontFamily: "Helvetica-Bold",
+                fontFamily: PDF_FONT_BOLD,
               }}
             >
               {result.label} {year}
