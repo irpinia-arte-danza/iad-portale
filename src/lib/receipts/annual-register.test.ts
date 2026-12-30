@@ -109,23 +109,35 @@ describe("04_Ricevute", () => {
       "Lia Prova",
       "Contributo mensile di dicembre 2026",
       40.5,
+      undefined,
       "POS",
       "sì",
       "valida",
       "04/12/2026",
     ])
-    expect(rows[header + 2].slice(6, 10)).toEqual([99, "POS", "no", "annullata"])
+    // Annullata: «Importo» vuoto, la cifra nella colonna accanto
+    expect(rows[header].slice(6, 8)).toEqual(["Importo (€)", "Importo annullato (€)"])
+    expect(rows[header + 2].slice(6, 11)).toEqual([
+      undefined,
+      99,
+      "POS",
+      "no",
+      "annullata",
+    ])
     // Contanti: non detraibile; più scadenze: tutte nella causale
-    expect(rows[header + 3].slice(5, 9)).toEqual([
+    expect(rows[header + 3].slice(5, 10)).toEqual([
       "Contributo di iscrizione + Contributo mensile",
       40,
+      undefined,
       "Contanti",
       "no",
     ])
   })
 
-  it("il totale in fondo conta solo le valide e torna con la quadratura", () => {
+  it("la somma della colonna «Importo» è il totale in fondo, e torna con la quadratura", () => {
     const last = rows[rows.length - 1]
+    const column = rows.slice(header + 1, -1).map((r) => Number(r[6] ?? 0))
+    expect(column.reduce((sum, n) => sum + n, 0)).toBe(last[6])
     expect([last[0], last[6]]).toEqual(["Totale ricevute valide", 80.5])
     expect(rows).toHaveLength(header + 1 + 3 + 1)
   })

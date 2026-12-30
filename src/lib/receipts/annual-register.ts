@@ -13,7 +13,8 @@ import { calendarYearRange, type Reconciliation } from "./reconciliation"
 // ─────────────────────────────────────────────────────────────────────────
 // 04_Ricevute_{anno}.xlsx: il registro delle ricevute per il commercialista.
 // Una riga per ricevuta emessa nell'anno, annullate comprese (il numero
-// resta), con i dati congelati sul documento. Il totale conta solo le valide.
+// resta), con i dati congelati sul documento. L'importo delle annullate sta in
+// una colonna sua: la somma di «Importo» è il totale delle valide.
 // ─────────────────────────────────────────────────────────────────────────
 
 const registerItem = Prisma.validator<Prisma.ReceiptDefaultArgs>()({
@@ -119,6 +120,7 @@ export function buildReceiptsSheet(
       "Allieva",
       "Causale",
       "Importo (€)",
+      "Importo annullato (€)",
       "Metodo",
       "Detraibile",
       "Stato",
@@ -132,7 +134,8 @@ export function buildReceiptsSheet(
         r.payerFiscalCode ?? "",
         r.athleteName ?? "",
         causale(r),
-        eur(r.amountCents ?? 0),
+        r.status === ReceiptStatus.VALID ? eur(r.amountCents ?? 0) : null,
+        r.status === ReceiptStatus.VALID ? null : eur(r.amountCents ?? 0),
         r.payment ? PAYMENT_METHOD_LABELS[r.payment.method] : "",
         isDeductible(r) ? "sì" : "no",
         r.status === ReceiptStatus.VALID ? "valida" : "annullata",
@@ -140,6 +143,6 @@ export function buildReceiptsSheet(
       ]),
       ["Totale ricevute valide", "", "", "", "", "", eur(total)],
     ],
-    columnWidths: [40, 18, 26, 26, 26, 48, 12, 14, 11, 11, 19],
+    columnWidths: [40, 18, 26, 26, 26, 48, 12, 20, 14, 11, 11, 19],
   }
 }
