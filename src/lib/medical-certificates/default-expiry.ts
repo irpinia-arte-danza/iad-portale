@@ -77,6 +77,17 @@ export function shouldRefillExpiry(
   return isDefaultExpiry(previousIssueDate, currentExpiryDate)
 }
 
+// La scadenza supera di oltre 12 mesi il rilascio: di solito è l'anno scritto
+// male. Le stringhe AAAA-MM-GG si confrontano come testo. È un avviso, non un
+// blocco: fa fede quello che c'è sul certificato.
+export function isExpiryTooFar(issueDate: string, expiryDate: string): boolean {
+  const limit = defaultExpiryFromIssue(issueDate)
+  return limit !== "" && ISO_DAY.test(expiryDate) && expiryDate > limit
+}
+
+export const EXPIRY_TOO_FAR_HINT =
+  "Più di un anno dopo l'emissione: controlla l'anno scritto sul certificato."
+
 // Riga sotto il campo scadenza, solo quando è stata precompilata
 export const DEFAULT_EXPIRY_HINT =
   "Calcolata: un anno dal rilascio. Se sul certificato c'è un'altra data, usa quella."

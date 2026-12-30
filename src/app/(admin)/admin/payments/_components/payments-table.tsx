@@ -8,7 +8,7 @@ import {
   type ListColumn,
 } from "@/components/lists/responsive-list"
 import { Badge } from "@/components/ui/badge"
-import { notesArePrinted } from "@/lib/payments/collection-form"
+import { descriptionRequired, notesArePrinted } from "@/lib/payments/collection-form"
 import {
   compareScheduleLines,
   describeScheduleAdmin,
@@ -264,6 +264,10 @@ export function PaymentsTable({ payments }: PaymentsTableProps) {
               status: p.status,
               notes: p.notes,
               notesPrinted: notesArePrinted({
+                feeType: p.feeType,
+                scheduleCount: p.paymentSchedules.length,
+              }),
+              notesRequired: descriptionRequired({
                 feeType: p.feeType,
                 scheduleCount: p.paymentSchedules.length,
               }),

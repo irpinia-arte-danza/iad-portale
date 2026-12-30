@@ -1,9 +1,22 @@
-import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react"
+import { AlertTriangle, CheckCircle2, Paperclip, ShieldAlert } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import type { CertStatus } from "@/lib/medical-certificates/certificate-status"
 import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
+
+export const CERT_FILE_MISSING_LABEL = "Senza file"
+
+// Il certificato vale e il file è facoltativo per scelta: lo dice e basta,
+// senza ambra, che resta per ciò che è da sistemare
+export function CertFileMissingBadge() {
+  return (
+    <Badge variant="outline" className="gap-1 text-muted-foreground">
+      <Paperclip className="h-3 w-3" />
+      {CERT_FILE_MISSING_LABEL}
+    </Badge>
+  )
+}
 
 // Badge stato certificato, usato ovunque: riepilogo certificati, lista
 // allieve, scheda. Il colore lo decide statusTone — mancante e scaduto

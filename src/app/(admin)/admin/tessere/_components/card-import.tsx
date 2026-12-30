@@ -2,14 +2,7 @@
 
 import * as React from "react"
 import { useRouter, unstable_rethrow } from "next/navigation"
-import {
-  AlertTriangle,
-  CheckCircle2,
-  FileWarning,
-  Loader2,
-  Upload,
-  X,
-} from "lucide-react"
+import { Loader2, Upload, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -22,34 +15,28 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
   CARD_FILE_ACCEPT,
   CARD_MAX_FILES_PER_BATCH,
   cardFileError,
 } from "@/lib/affiliations/file-rules"
 import {
   buildImportPlan,
-  type CardImportRow,
+  readyRows,
+  reviewOrder,
   type ExistingCard,
 } from "@/lib/affiliations/import-plan"
 import type { MatchCandidate } from "@/lib/affiliations/name-match"
 import type { CardEntity } from "@/lib/affiliations/parsers"
 import { cn } from "@/lib/utils"
-import { formatDateShort } from "@/lib/utils/format"
 
 import { chunkFilesByBytes } from "@/lib/uploads/chunk-files"
 import { UPLOAD_MAX_BYTES } from "@/lib/uploads/upload-limits"
 
 import { importCardFile, previewCardImport, type ParsedFile } from "../actions"
 import { logError } from "@/lib/logging/log-error"
-import { callAction } from "@/lib/actions/call-action"
+import { callAction, isConnectionFailure } from "@/lib/actions/call-action"
+
+import { CardImportRowItem, type SaveOutcome } from "./card-import-row"
 
 // I file letti in una chiamata: i PDF viaggiano interi, e il corpo della
 // server action ha un tetto (5 MB in next.config, 4,5 su Vercel). Gruppi da
@@ -61,7 +48,11 @@ type Props = {
   entity: CardEntity
 }
 
-type SaveOutcome = { ok: boolean; message: string }
+function without<T>(record: Record<number, T>, index: number) {
+  const next = { ...record }
+  delete next[index]
+  return next
+}
 
 export function CardImport({ entity }: Props) {
   const router = useRouter()
@@ -72,48 +63,65 @@ export function CardImport({ entity }: Props) {
   const [reading, setReading] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [progress, setProgress] = React.useState({ done: 0, total: 0 })
-  const [parsedFiles, setParsedFiles] = React.useState<ParsedFile[] | null>(
-    null,
-  )
+  // Quelli già letti, nell'ordine dei file: gli altri sono sempre in coda
+  const [parsedFiles, setParsedFiles] = React.useState<ParsedFile[]>([])
   const [athletes, setAthletes] = React.useState<MatchCandidate[]>([])
   const [existingCards, setExistingCards] = React.useState<ExistingCard[]>([])
   const [overrides, setOverrides] = React.useState<Record<number, string>>({})
+  const [confirmed, setConfirmed] = React.useState<Record<number, string>>({})
+  const [skipped, setSkipped] = React.useState<ReadonlySet<number>>(new Set())
   const [saved, setSaved] = React.useState<Record<number, SaveOutcome>>({})
 
-  const athleteById = React.useMemo(
-    () => new Map(athletes.map((a) => [a.id, a])),
-    [athletes],
-  )
+  const busy = reading || saving
+  const unread = files.length - parsedFiles.length
 
   // Il piano si ricostruisce da zero a ogni abbinamento a mano: duplicati e
   // "già presente" restano coerenti senza tornare al server
-  const rows: CardImportRow[] = React.useMemo(() => {
-    if (!parsedFiles) return []
-    return buildImportPlan({
+  const rows = React.useMemo(() => {
+    const plan = buildImportPlan({
       files: parsedFiles,
       athletes,
       existingCards,
       overrides,
+      confirmed,
+      skipped,
     })
-  }, [parsedFiles, athletes, existingCards, overrides])
+    const byIndex = new Map(plan.map((r) => [r.index, r]))
+    const untouched = buildImportPlan({
+      files: parsedFiles,
+      athletes,
+      existingCards,
+    })
+    return reviewOrder(untouched).map((index) => byIndex.get(index)!)
+  }, [parsedFiles, athletes, existingCards, overrides, confirmed, skipped])
 
-  const readyRows = rows.filter(
-    (r) => r.outcome.kind === "ready" && !saved[r.index]?.ok,
-  )
+  const toSave = readyRows(rows).filter((r) => !saved[r.index]?.ok)
+  const open = rows.filter((r) => !saved[r.index]?.ok)
+  const toChoose = open.filter(
+    (r) => r.outcome.kind === "not_found" || r.outcome.kind === "ambiguous",
+  ).length
+  const toConfirm = open.filter(
+    (r) => r.outcome.kind === "different_person",
+  ).length
 
   function reset() {
     setFiles([])
-    setParsedFiles(null)
+    setParsedFiles([])
     setOverrides({})
+    setConfirmed({})
+    setSkipped(new Set())
     setSaved({})
     setProgress({ done: 0, total: 0 })
-    if (inputRef.current) inputRef.current.value = ""
   }
 
-  function addFiles(incoming: FileList | File[]) {
+  // Scelti i file, si leggono da soli: leggere non salva niente, la sicurezza
+  // sta in «Conferma e salva». Aggiungendone altri si leggono solo i nuovi, e
+  // le scelte già fatte restano.
+  function addFiles(incoming: File[]) {
+    if (busy) return
     const accepted: File[] = []
     const rejected: string[] = []
-    for (const file of Array.from(incoming)) {
+    for (const file of incoming) {
       const error = cardFileError(file)
       if (error) rejected.push(`${file.name}: ${error}`)
       else accepted.push(file)
@@ -126,52 +134,65 @@ export function CardImport({ entity }: Props) {
       )
     }
     if (accepted.length === 0) return
-    setFiles((prev) => {
-      const merged = [...prev]
-      for (const file of accepted) {
-        const already = merged.some(
-          (f) => f.name === file.name && f.size === file.size,
-        )
-        if (!already) merged.push(file)
-      }
-      if (merged.length > CARD_MAX_FILES_PER_BATCH) {
-        toast.error(
-          `Troppi file insieme: al massimo ${CARD_MAX_FILES_PER_BATCH} per volta`,
-        )
-        return merged.slice(0, CARD_MAX_FILES_PER_BATCH)
-      }
-      return merged
-    })
-    setParsedFiles(null)
-    setSaved({})
+
+    const merged = [...files]
+    for (const file of accepted) {
+      const already = merged.some(
+        (f) => f.name === file.name && f.size === file.size,
+      )
+      if (!already) merged.push(file)
+    }
+    if (merged.length === files.length) {
+      toast.info(
+        accepted.length === 1
+          ? "Questo file è già nell'elenco"
+          : "Questi file sono già nell'elenco",
+      )
+      return
+    }
+    if (merged.length > CARD_MAX_FILES_PER_BATCH) {
+      toast.error(
+        `Troppi file insieme: al massimo ${CARD_MAX_FILES_PER_BATCH} per volta`,
+      )
+      merged.length = CARD_MAX_FILES_PER_BATCH
+    }
+    setFiles(merged)
+    void readFrom(merged, parsedFiles.length)
   }
 
-  async function onRead() {
-    if (files.length === 0) return
+  // Legge i file da `from` in poi. Se un gruppo non riesce, quelli già letti
+  // restano e «Riprova» riparte da lì.
+  async function readFrom(all: File[], from: number) {
+    if (from >= all.length) return
     setReading(true)
-    setSaved({})
     try {
-      const collected: ParsedFile[] = []
-      const chunks = chunkFilesByBytes(files, {
+      const chunks = chunkFilesByBytes(all.slice(from), {
         maxFiles: READ_CHUNK_FILES,
         maxBytes: UPLOAD_MAX_BYTES,
       })
       for (const { start, files: chunk } of chunks) {
         const formData = new FormData()
         formData.set("entity", entity)
-        formData.set("offset", String(start))
+        formData.set("offset", String(from + start))
         for (const file of chunk) formData.append("files", file)
 
         const result = await callAction(() => previewCardImport(formData))
         if (!result.ok) {
-          toast.error(result.error)
+          // Leggere non salva niente: il messaggio generico direbbe di
+          // controllare se è già stato salvato
+          toast.error(
+            isConnectionFailure(result)
+              ? "Connessione assente o lenta: i PDF non sono stati letti."
+              : result.error,
+          )
           return
         }
-        collected.push(...(result.data?.files ?? []))
-        setAthletes(result.data?.athletes ?? [])
-        setExistingCards(result.data?.existingCards ?? [])
+        const read = result.data
+        if (!read) return
+        setAthletes(read.athletes)
+        setExistingCards(read.existingCards)
+        setParsedFiles((prev) => [...prev, ...read.files])
       }
-      setParsedFiles(collected)
     } catch (error) {
       unstable_rethrow(error)
       logError("[tessere] lettura fallita", error)
@@ -181,14 +202,30 @@ export function CardImport({ entity }: Props) {
     }
   }
 
+  function onChoose(index: number, athleteId: string) {
+    setOverrides((prev) =>
+      athleteId ? { ...prev, [index]: athleteId } : without(prev, index),
+    )
+    // Conferma e salvataggio non riuscito riguardavano la scelta di prima
+    setConfirmed((prev) => without(prev, index))
+    setSaved((prev) => without(prev, index))
+  }
+
+  function onSkip(index: number, skip: boolean) {
+    setSkipped((prev) => {
+      const next = new Set(prev)
+      if (skip) next.add(index)
+      else next.delete(index)
+      return next
+    })
+  }
+
   async function onConfirm() {
-    const toSave = readyRows
     if (toSave.length === 0) return
     setSaving(true)
     setProgress({ done: 0, total: toSave.length })
 
     let okCount = 0
-    const outcomes: Record<number, SaveOutcome> = {}
     // Una alla volta: l'unicità della tessera si controlla a ogni scrittura,
     // e in parallelo due file per la stessa allieva si incrocerebbero
     for (const row of toSave) {
@@ -198,18 +235,17 @@ export function CardImport({ entity }: Props) {
       formData.set("entity", entity)
       formData.set("file", file)
       formData.set("athleteId", row.outcome.athleteId)
-      // Abbinata a mano nell'anteprima, con il nome letto dal PDF accanto:
-      // la conferma è quella scelta
-      if (overrides[row.index]) formData.set("confirmMismatch", "1")
+      // Sul PDF c'è un altro nome, e chi carica l'ha confermato sulla riga
+      if (row.outcome.confirmed) formData.set("confirmMismatch", "1")
 
       // Un fallimento (rete, timeout) diventa il motivo della riga: il ciclo
       // va avanti e «Salvataggio» non resta acceso
       const result = await callAction(() => importCardFile(formData))
-      outcomes[row.index] = result.ok
-        ? { ok: true, message: "Salvata" }
+      const outcome: SaveOutcome = result.ok
+        ? { ok: true, athleteId: row.outcome.athleteId }
         : { ok: false, message: result.error }
       if (result.ok) okCount += 1
-      setSaved({ ...outcomes })
+      setSaved((prev) => ({ ...prev, [row.index]: outcome }))
       setProgress((p) => ({ ...p, done: p.done + 1 }))
     }
 
@@ -235,9 +271,8 @@ export function CardImport({ entity }: Props) {
           Carica le tessere {entity}
         </CardTitle>
         <CardDescription>
-          Scegli tutti i PDF insieme. Il sistema li legge, li abbina alle
-          allieve e mostra cosa farebbe: niente viene salvato finché non
-          confermi.
+          Scegli tutti i PDF insieme: si leggono da soli e si abbinano alle
+          allieve. Niente viene salvato finché non confermi.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -248,7 +283,10 @@ export function CardImport({ entity }: Props) {
           multiple
           className="hidden"
           onChange={(e) => {
-            if (e.target.files) addFiles(e.target.files)
+            const picked = Array.from(e.target.files ?? [])
+            // Lo stesso file si deve poter riscegliere
+            e.target.value = ""
+            addFiles(picked)
           }}
         />
 
@@ -260,6 +298,7 @@ export function CardImport({ entity }: Props) {
           <Button
             type="button"
             className="min-h-11"
+            disabled={busy}
             onClick={() => inputRef.current?.click()}
           >
             <Upload className="h-4 w-4" />
@@ -282,7 +321,7 @@ export function CardImport({ entity }: Props) {
           onDrop={(e) => {
             e.preventDefault()
             setDragging(false)
-            if (e.dataTransfer.files.length > 0) addFiles(e.dataTransfer.files)
+            addFiles(Array.from(e.dataTransfer.files))
           }}
           className={cn(
             "hidden rounded-lg border border-dashed px-4 py-3 text-center text-xs text-muted-foreground transition-colors lg:block",
@@ -294,27 +333,33 @@ export function CardImport({ entity }: Props) {
 
         {files.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">
-              {files.length} {files.length === 1 ? "file" : "file"} scelti
-            </Badge>
-            <Button
-              type="button"
-              size="sm"
-              onClick={onRead}
-              disabled={reading || saving}
-              className="min-h-11"
-            >
-              {reading ? (
+            <Badge variant="secondary">{files.length} file</Badge>
+            {reading ? (
+              <span
+                role="status"
+                className="flex min-h-11 items-center gap-2 text-sm text-muted-foreground"
+              >
                 <Loader2 className="h-4 w-4 animate-spin" />
-              ) : null}
-              {reading ? "Lettura in corso…" : "Leggi i PDF"}
-            </Button>
+                Leggo i PDF… {parsedFiles.length} di {files.length}
+              </span>
+            ) : unread > 0 ? (
+              <Button
+                type="button"
+                className="min-h-11"
+                disabled={saving}
+                onClick={() => void readFrom(files, parsedFiles.length)}
+              >
+                {unread === 1
+                  ? "1 file non letto: riprova"
+                  : `${unread} file non letti: riprova`}
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={reset}
-              disabled={reading || saving}
+              disabled={busy}
               className="min-h-11"
             >
               <X className="h-4 w-4" />
@@ -323,281 +368,61 @@ export function CardImport({ entity }: Props) {
           </div>
         ) : null}
 
-        {parsedFiles ? (
-          <PreviewTable
-            rows={rows}
-            files={files}
-            athletes={athletes}
-            athleteById={athleteById}
-            overrides={overrides}
-            onOverride={(index, athleteId) =>
-              setOverrides((prev) => {
-                const next = { ...prev }
-                if (athleteId) next[index] = athleteId
-                else delete next[index]
-                return next
-              })
-            }
-            saved={saved}
-          />
+        {/* Una riga sola per file, che si ridispone (§17.44): una scheda
+            sotto 1280 e dove il riquadro è stretto, come nella pagina del
+            referente; affiancata da 1280 */}
+        {rows.length > 0 ? (
+          <div className="@container">
+            <ul className="divide-y rounded-md border">
+              {rows.map((row) => (
+                <CardImportRowItem
+                  key={row.index}
+                  row={row}
+                  athletes={athletes}
+                  chosenId={overrides[row.index]}
+                  saved={saved[row.index]}
+                  disabled={busy}
+                  onChoose={(athleteId) => onChoose(row.index, athleteId)}
+                  onConfirm={(athleteId) =>
+                    setConfirmed((prev) => ({
+                      ...prev,
+                      [row.index]: athleteId,
+                    }))
+                  }
+                  onSkip={(skip) => onSkip(row.index, skip)}
+                />
+              ))}
+            </ul>
+          </div>
         ) : null}
 
-        {parsedFiles ? (
+        {rows.length > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {saving
                 ? `Salvataggio ${progress.done} di ${progress.total}…`
-                : readyRows.length === 0
-                  ? "Nessuna tessera pronta da salvare."
-                  : `${readyRows.length} ${
-                      readyRows.length === 1
-                        ? "tessera pronta"
-                        : "tessere pronte"
-                    } da salvare.`}
+                : [
+                    toSave.length === 1
+                      ? "1 tessera pronta"
+                      : `${toSave.length} tessere pronte`,
+                    toConfirm > 0 ? `${toConfirm} da confermare` : null,
+                    toChoose > 0 ? `${toChoose} senza allieva` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
             </p>
             <Button
               type="button"
               onClick={onConfirm}
-              disabled={saving || reading || readyRows.length === 0}
+              disabled={busy || toSave.length === 0}
               className="min-h-11"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Conferma e salva ({readyRows.length})
+              Conferma e salva ({toSave.length})
             </Button>
           </div>
         ) : null}
       </CardContent>
     </Card>
-  )
-}
-
-function OutcomeCell({
-  row,
-  athleteById,
-  saved,
-}: {
-  row: CardImportRow
-  athleteById: Map<string, MatchCandidate>
-  saved: SaveOutcome | undefined
-}) {
-  if (saved) {
-    return saved.ok ? (
-      <Badge className="gap-1 bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100">
-        <CheckCircle2 className="h-3 w-3" />
-        Salvata
-      </Badge>
-    ) : (
-      <div className="space-y-1">
-        <Badge variant="destructive" className="gap-1">
-          <FileWarning className="h-3 w-3" />
-          Non salvata
-        </Badge>
-        <p className="text-xs text-destructive">{saved.message}</p>
-      </div>
-    )
-  }
-
-  const { outcome } = row
-  switch (outcome.kind) {
-    case "ready": {
-      const athlete = athleteById.get(outcome.athleteId)
-      return (
-        <Badge className="gap-1 bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100">
-          <CheckCircle2 className="h-3 w-3" />
-          {athlete ? "Abbinata" : "Pronta"}
-        </Badge>
-      )
-    }
-    case "not_found":
-      return (
-        <div className="space-y-1">
-          <Badge variant="outline" className="gap-1">
-            <AlertTriangle className="h-3 w-3" />
-            Non trovata
-          </Badge>
-          <p className="text-xs text-muted-foreground">
-            Nessuna allieva con questo nome e questa data di nascita.
-          </p>
-        </div>
-      )
-    case "ambiguous":
-      return (
-        <div className="space-y-1">
-          <Badge variant="outline" className="gap-1">
-            <AlertTriangle className="h-3 w-3" />
-            Più di una
-          </Badge>
-          <p className="text-xs text-muted-foreground">
-            {outcome.athleteIds.length} allieve corrispondono: scegli tu.
-          </p>
-        </div>
-      )
-    case "already_present": {
-      const athlete = athleteById.get(outcome.athleteId)
-      return (
-        <div className="space-y-1">
-          <Badge variant="secondary" className="gap-1">
-            <AlertTriangle className="h-3 w-3" />
-            Già presente
-          </Badge>
-          <p className="text-xs text-muted-foreground">
-            {athlete
-              ? `${athlete.lastName} ${athlete.firstName} ha già una tessera per quell'anno.`
-              : "L'allieva ha già una tessera per quell'anno."}
-          </p>
-        </div>
-      )
-    }
-    case "duplicate_number":
-      return (
-        <div className="space-y-1">
-          <Badge variant="secondary" className="gap-1">
-            <AlertTriangle className="h-3 w-3" />
-            Doppione
-          </Badge>
-          <p className="text-xs text-muted-foreground">
-            {outcome.inBatch
-              ? "Già presente in questo gruppo di file."
-              : "Questa tessera è già in archivio."}
-          </p>
-        </div>
-      )
-    case "discarded":
-      return (
-        <div className="space-y-1">
-          <Badge variant="destructive" className="gap-1">
-            <FileWarning className="h-3 w-3" />
-            Scartato
-          </Badge>
-          <p className="text-xs text-muted-foreground">
-            {outcome.reason === "OTHER_ENTITY"
-              ? "Non è una tessera di questo ente."
-              : `Illeggibile: manca ${outcome.missing.join(", ")}.`}
-          </p>
-        </div>
-      )
-  }
-}
-
-function PreviewTable({
-  rows,
-  files,
-  athletes,
-  athleteById,
-  overrides,
-  onOverride,
-  saved,
-}: {
-  rows: CardImportRow[]
-  files: File[]
-  athletes: MatchCandidate[]
-  athleteById: Map<string, MatchCandidate>
-  overrides: Record<number, string>
-  onOverride: (index: number, athleteId: string) => void
-  saved: Record<number, SaveOutcome>
-}) {
-  if (rows.length === 0) return null
-
-  return (
-    <div className="rounded-md border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>File</TableHead>
-            <TableHead>Tessera</TableHead>
-            <TableHead>Allieva</TableHead>
-            <TableHead>Scadenza</TableHead>
-            <TableHead>Esito</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => {
-            const { outcome } = row
-            const matchedId =
-              outcome.kind === "ready"
-                ? outcome.athleteId
-                : outcome.kind === "already_present"
-                  ? outcome.athleteId
-                  : null
-            const matched = matchedId ? athleteById.get(matchedId) : null
-            const canChoose =
-              !saved[row.index]?.ok &&
-              (outcome.kind === "not_found" ||
-                outcome.kind === "ambiguous" ||
-                outcome.kind === "ready")
-            const choices =
-              outcome.kind === "ambiguous"
-                ? athletes.filter((a) => outcome.athleteIds.includes(a.id))
-                : athletes
-
-            return (
-              <TableRow key={row.index}>
-                <TableCell className="max-w-[180px]">
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {files[row.index]?.name ?? row.fileName}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  {row.card ? (
-                    <div className="flex flex-col">
-                      <span className="font-mono text-xs">
-                        n. {row.card.cardNumber}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {[row.card.cardType, `anno ${row.card.cardYear}`]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <div className="space-y-1">
-                    {matched ? (
-                      <span className="text-sm">
-                        {matched.lastName} {matched.firstName}
-                      </span>
-                    ) : row.card?.person ? (
-                      <span className="text-xs text-muted-foreground">
-                        sul PDF: {row.card.person.name}
-                      </span>
-                    ) : null}
-                    {canChoose ? (
-                      <select
-                        className="min-h-9 w-full rounded-md border bg-background px-2 py-1 text-xs"
-                        value={overrides[row.index] ?? matchedId ?? ""}
-                        onChange={(e) => onOverride(row.index, e.target.value)}
-                        aria-label="Abbina a un'allieva"
-                      >
-                        <option value="">— scegli l&apos;allieva —</option>
-                        {choices.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.lastName} {a.firstName}
-                          </option>
-                        ))}
-                      </select>
-                    ) : null}
-                  </div>
-                </TableCell>
-                <TableCell className="text-xs">
-                  {row.card
-                    ? formatDateShort(new Date(row.card.expiryDate))
-                    : "—"}
-                </TableCell>
-                <TableCell>
-                  <OutcomeCell
-                    row={row}
-                    athleteById={athleteById}
-                    saved={saved[row.index]}
-                  />
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-    </div>
   )
 }

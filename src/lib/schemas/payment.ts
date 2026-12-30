@@ -1,4 +1,6 @@
 import { z } from "zod"
+
+import { descriptionRequired } from "@/lib/payments/collection-form"
 import { FeeType, PaymentMethod } from "@prisma/client"
 
 import { idempotencyKeySchema, isNotInFuture, uuidSchema } from "./common"
@@ -93,6 +95,9 @@ const paymentFields = z.object({
   notes: z.string().trim().max(500).optional(),
 })
 
+const DESCRIPTION_REQUIRED_MESSAGE =
+  "Scrivi la descrizione: è quella stampata sulla ricevuta"
+
 type PaymentFields = z.infer<typeof paymentFields>
 
 function checkFreePayment(
@@ -106,11 +111,14 @@ function checkFreePayment(
       path: ["paymentScheduleIds"],
       message: "Spunta i contributi da incassare, oppure «Non è un contributo in elenco»",
     })
-  } else if (values.feeType === "OTHER" && !values.notes) {
+  } else if (
+    descriptionRequired({ feeType: values.feeType, scheduleCount: 0 }) &&
+    !values.notes
+  ) {
     ctx.addIssue({
       code: "custom",
       path: ["notes"],
-      message: "Scrivi la descrizione: è quella stampata sulla ricevuta",
+      message: DESCRIPTION_REQUIRED_MESSAGE,
     })
   }
 }
@@ -122,9 +130,18 @@ export const paymentCreateSchema = paymentFields
   .extend({ idempotencyKey: idempotencyKeySchema })
   .superRefine(checkFreePayment)
 
-export const paymentUpdateSchema = z.object({
+const paymentUpdateFields = z.object({
   notes: z.string().trim().max(500).optional(),
 })
+
+// La modifica tocca solo la nota. Dove è la descrizione obbligatoria della
+// ricevuta non si può svuotare, come all'inserimento
+export function paymentUpdateSchema(required: boolean) {
+  return paymentUpdateFields.refine((v) => !required || Boolean(v.notes), {
+    path: ["notes"],
+    message: DESCRIPTION_REQUIRED_MESSAGE,
+  })
+}
 
 export const paymentReverseSchema = z.object({
   reversalReason: z
@@ -136,5 +153,5 @@ export const paymentReverseSchema = z.object({
 
 export type PaymentFormValues = z.infer<typeof paymentFormSchema>
 export type PaymentCreateValues = z.infer<typeof paymentCreateSchema>
-export type PaymentUpdateValues = z.infer<typeof paymentUpdateSchema>
+export type PaymentUpdateValues = z.infer<typeof paymentUpdateFields>
 export type PaymentReverseValues = z.infer<typeof paymentReverseSchema>

@@ -5,6 +5,7 @@ import { athleteStatusStrip, type StatusInput } from "./athlete-status"
 const AT = new Date("2026-10-06T09:00:00.000Z")
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`)
 const cert = (expiry: string) => ({
+  issueDate: d("2026-09-01"),
   expiryDate: d(expiry),
   createdAt: d("2026-09-01"),
 })
@@ -60,12 +61,15 @@ describe("certificato", () => {
     expect(certificate.action).toBeNull()
   })
 
-  it("con più certificati vale quello che scade più in là", () => {
+  it("con più certificati vale quello emesso più di recente", () => {
     const { certificate } = athleteStatusStrip({
       ...BASE,
-      certificates: [cert("2026-09-30"), cert("2027-06-30")],
+      certificates: [
+        { issueDate: d("2025-09-01"), expiryDate: d("2036-06-30"), createdAt: d("2025-09-01") },
+        { issueDate: d("2026-09-01"), expiryDate: d("2027-06-30"), createdAt: d("2026-09-01") },
+      ],
     })
-    expect(certificate.tone).toBe("neutral")
+    expect(certificate.detail).toBe("Fino al 30/06/2027")
   })
 })
 

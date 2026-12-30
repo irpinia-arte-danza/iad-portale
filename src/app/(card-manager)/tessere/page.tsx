@@ -186,6 +186,11 @@ export default async function CardManagerPage() {
               ))}
             </ul>
           )}
+          {cards.length > 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Hai sbagliato allieva? Avvisa la segreteria: la toglie lei.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
     </div>

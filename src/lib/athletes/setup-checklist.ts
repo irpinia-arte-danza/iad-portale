@@ -3,7 +3,10 @@ import {
   seasonYearFromAcademicYearStart,
 } from "@/lib/affiliations/card-status"
 import { hasGuardianGap, GUARDIAN_GAP_LOSSES } from "@/lib/athletes/guardian-gap"
-import { classifyCert } from "@/lib/medical-certificates/certificate-status"
+import {
+  classifyCert,
+  compareCurrentCertificate,
+} from "@/lib/medical-certificates/certificate-status"
 import { compareCurrentFirst } from "@/lib/utils/expiry-status"
 import { formatDateShort } from "@/lib/utils/format"
 
@@ -44,6 +47,7 @@ export type ChecklistEnrollment = {
 }
 
 export type ChecklistCertificate = {
+  issueDate: Date
   expiryDate: Date
   createdAt: Date
 }
@@ -153,8 +157,10 @@ export function athleteSetupChecklist(
     })
   }
 
-  // 5. Certificato — corrente = scadenza più lontana, come in lista allieve
-  const certificate = [...athlete.certificates].sort(compareCurrentFirst)[0]
+  // 5. Certificato — corrente = emesso più di recente, come in lista allieve
+  const certificate = [...athlete.certificates].sort(
+    compareCurrentCertificate,
+  )[0]
   const certStatus = classifyCert(certificate?.expiryDate ?? null, at)
   if (certStatus === "missing" || certStatus === "expired") {
     steps.push({

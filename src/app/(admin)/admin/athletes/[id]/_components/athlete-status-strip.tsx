@@ -58,6 +58,8 @@ function StatusCard({
 
 interface AthleteStatusStripProps {
   athleteId: string
+  // «Cognome Nome»
+  athleteName: string
   certificate: AthleteStatusItem
   contributions: AthleteStatusItem
   card: AthleteStatusItem
@@ -65,6 +67,7 @@ interface AthleteStatusStripProps {
 
 export function AthleteStatusStrip({
   athleteId,
+  athleteName,
   certificate,
   contributions,
   card,
@@ -76,7 +79,10 @@ export function AthleteStatusStrip({
         icon={<Stethoscope className="h-4 w-4" />}
         action={
           certificate.action === "CARICA_CERTIFICATO" ? (
-            <MedicalCertUploadButton athleteId={athleteId} />
+            <MedicalCertUploadButton
+              athleteId={athleteId}
+              athleteName={athleteName}
+            />
           ) : null
         }
       />

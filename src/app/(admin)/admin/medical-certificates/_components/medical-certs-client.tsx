@@ -3,13 +3,24 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Camera, MessageCircle, Search, UserCircle, UserPlus, X } from "lucide-react"
+import {
+  Camera,
+  MessageCircle,
+  Paperclip,
+  Search,
+  UserCircle,
+  UserPlus,
+  X,
+} from "lucide-react"
 
 import { AthleteCardLink } from "@/components/athletes/athlete-card-link"
 import { EmptyState } from "@/components/empty-state"
 import { NoSearchMatch } from "@/components/lists/no-results"
 import { RowActionsMenu, type RowAction } from "@/components/lists/row-actions"
-import { CertStatusBadge } from "@/components/medical-certificates/cert-status-badge"
+import {
+  CERT_FILE_MISSING_LABEL,
+  CertStatusBadge,
+} from "@/components/medical-certificates/cert-status-badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -79,7 +90,13 @@ type Props = {
   courses: { id: string; name: string }[]
 }
 
-function StatusCell({ row }: { row: AthleteCertRow }) {
+function StatusCell({
+  row,
+  onAttach,
+}: {
+  row: AthleteCertRow
+  onAttach: () => void
+}) {
   // Mancante: una cella sola, non tre trattini
   if (!row.cert) {
     return (
@@ -102,6 +119,19 @@ function StatusCell({ row }: { row: AthleteCertRow }) {
           {formatDateShort(new Date(row.cert.expiryDate))}
         </span>
       </span>
+      {/* Il file è facoltativo: scritta neutra. Il tasto apre quel
+          certificato per allegarlo, non uno nuovo */}
+      {row.cert.hasFile ? null : (
+        <button
+          type="button"
+          onClick={onAttach}
+          aria-label={`${CERT_FILE_MISSING_LABEL}: allega il file di ${row.athleteName}`}
+          className="inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground underline underline-offset-2"
+        >
+          <Paperclip className="h-3 w-3" />
+          {CERT_FILE_MISSING_LABEL}
+        </button>
+      )}
     </span>
   )
 }
@@ -166,7 +196,12 @@ export function MedicalCertsClient({
 
   const [search, setSearch] = React.useState("")
   const [selected, setSelected] = React.useState<Set<string>>(new Set())
-  const [uploadFor, setUploadFor] = React.useState<AthleteCertRow | null>(null)
+  const [uploadFor, setUploadFor] = React.useState<{
+    row: AthleteCertRow
+    // Allegare il file al certificato che c'è, invece di farne uno nuovo
+    attach: boolean
+  } | null>(null)
+  const attachTo = uploadFor?.attach ? uploadFor.row.cert : null
   const [request, setRequest] = React.useState<{
     targets: AthleteCertRow[]
     key: number
@@ -375,7 +410,10 @@ export function MedicalCertsClient({
                   </div>
 
                   <div className="min-w-0 [grid-area:stato]">
-                    <StatusCell row={row} />
+                    <StatusCell
+                      row={row}
+                      onAttach={() => setUploadFor({ row, attach: true })}
+                    />
                   </div>
 
                   {/* Sul telefono la traccia della richiesta non ha una riga
@@ -390,7 +428,7 @@ export function MedicalCertsClient({
                     <Button
                       className="h-11 min-w-0 flex-1 md:flex-none"
                       variant={row.status === "valid" ? "outline" : "default"}
-                      onClick={() => setUploadFor(row)}
+                      onClick={() => setUploadFor({ row, attach: false })}
                     >
                       <Camera className="h-4 w-4" />
                       Carica
@@ -473,8 +511,21 @@ export function MedicalCertsClient({
           onOpenChange={(open) => {
             if (!open) setUploadFor(null)
           }}
-          mode="create"
-          athleteId={uploadFor.athleteId}
+          mode={attachTo ? "edit" : "create"}
+          athleteId={uploadFor.row.athleteId}
+          athleteName={uploadFor.row.athleteName}
+          certId={attachTo?.id}
+          defaults={
+            attachTo
+              ? {
+                  type: normalizeCertType(attachTo.type),
+                  issueDate: new Date(attachTo.issueDate),
+                  expiryDate: new Date(attachTo.expiryDate),
+                  doctorName: attachTo.doctorName ?? "",
+                  notes: attachTo.notes ?? "",
+                }
+              : undefined
+          }
         />
       ) : null}
 

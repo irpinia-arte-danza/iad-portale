@@ -36,7 +36,8 @@ export function classifyExpiry(
 }
 
 // Documento corrente = quello con la scadenza più lontana; a parità di
-// scadenza vale l'ultimo inserito. Le query usano lo stesso ordine.
+// scadenza vale l'ultimo inserito. Vale per le tessere; i certificati medici
+// hanno la loro regola (compareCurrentCertificate).
 export function compareCurrentFirst(
   a: { expiryDate: Date; createdAt: Date },
   b: { expiryDate: Date; createdAt: Date },

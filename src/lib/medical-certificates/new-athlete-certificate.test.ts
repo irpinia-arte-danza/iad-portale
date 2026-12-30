@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   EMPTY_NEW_ATHLETE_CERTIFICATE,
@@ -77,5 +77,26 @@ describe("suggestedExpiryDate", () => {
 
   it("il 29 febbraio diventa 28 febbraio", () => {
     expect(suggestedExpiryDate("2028-02-29")).toBe("2029-02-28")
+  })
+})
+
+describe("emissione nel futuro", () => {
+  // Ore 00:30 di Roma del 31/12: a UTC è ancora il 30
+  const now = new Date("2026-12-30T23:30:00Z")
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  const error = (issueDate: string) =>
+    newAthleteCertificateError({ ...filled, issueDate, expiryDate: "2027-12-31" })
+
+  it("oggi va bene, domani no", () => {
+    expect(error("2026-12-31")).toBeNull()
+    expect(error("2027-01-01")).toBe(
+      "La data di emissione non può essere nel futuro",
+    )
   })
 })

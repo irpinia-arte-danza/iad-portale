@@ -30,6 +30,8 @@ export type StatusTone = "block" | "fix" | "neutral"
 export type DomainStatus =
   | { kind: "certificate"; status: CertStatus }
   | { kind: "card"; status: CardStatus }
+  // Un PDF di tessera nel controllo prima di salvare
+  | { kind: "cardImport"; toCheck: boolean }
   // Minorenne senza nessun genitore collegato
   | { kind: "guardian"; missing: boolean }
   | { kind: "contributions"; overdue: boolean }
@@ -53,6 +55,9 @@ export function statusTone(status: DomainStatus): StatusTone {
         return "block"
       }
       return status.status === "expiring" ? "fix" : "neutral"
+
+    case "cardImport":
+      return status.toCheck ? "fix" : "neutral"
 
     case "guardian":
       return status.missing ? "block" : "neutral"

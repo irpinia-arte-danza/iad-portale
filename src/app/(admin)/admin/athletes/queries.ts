@@ -87,7 +87,7 @@ const athleteListInclude = Prisma.validator<Prisma.AthleteInclude>()({
   medicalCertificates: {
     where: { deletedAt: null },
     orderBy: CURRENT_CERTIFICATE_ORDER,
-    select: { expiryDate: true, createdAt: true },
+    select: { issueDate: true, expiryDate: true, createdAt: true },
   },
   affiliations: {
     where: { deletedAt: null },
