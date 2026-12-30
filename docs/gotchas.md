@@ -72,6 +72,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.59 Modulo di incasso: nota o descrizione, piede fisso e tastiera iPad
   - §17.60 Certificati: vale l'emissione più recente. Tessere: il controllo prima di salvare
   - §17.61 Home della famiglia: quanto deve adesso, e cosa resta di una maggiorenne
+  - §17.62 Ricevute per il commercialista: quadratura, anno, testo in Excel
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -502,6 +503,13 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Causale**: le stesse rate, ritardi e 30 giorni. Iscrizione e mensili insieme; stage, saggio e costumi ognuno con la sua, perché l'importo accanto deve corrispondere.
 - **Nome del corso** solo quando la stessa allieva ha due corsi nello stesso mese (`courseLabeler`), e solo a schermo: `describeSchedule` resta senza corso, perché scrive anche le ricevute.
 - **Figlia maggiorenne**: ogni riga nuova dell'area genitori passa da `portal-visibility`. Niente riquadro del certificato; la causale per esteso solo sulla ricevuta intestata a chi guarda; negli stage non compare (`personalDataScopeWhere` nell'elenco come nell'iscrizione).
+
+**§17.62 Ricevute per il commercialista: quadratura, anno, testo in Excel** (dicembre 2026):
+- **Entrate e ricevute hanno due date diverse**: le entrate vanno per data del pagamento, le ricevute per data di emissione. `getReconciliation` (`src/lib/receipts/reconciliation.ts`) dice a parte i pagamenti con la ricevuta di un altro anno e viceversa; quello che resta, «Differenza da controllare», deve essere zero.
+- **«Senza ricevuta» ha un predicato solo**, `MISSING_RECEIPT_WHERE`: riquadro in dashboard, elenco Pagamenti (`?ricevuta=mancante&anno=2026`) e quadratura. Un filtro nuovo si aggiunge in AND, non si riscrive.
+- **Estremi dell'anno**: `startDate`/`endDate` di `FiscalYear` sono `@db.Date`, si usano così. `setHours(0,0,0,0)` fuori da un server in UTC li sposta al giorno prima (§17.40).
+- **Testo che sembra una formula** (= + - @): negli .xlsx cella di tipo testo con formato `@`, senza apostrofo (`excel.ts`); nei CSV l'apostrofo davanti, perché il tipo di cella non esiste (`csv.ts`). Gli importi non si toccano.
+- **Ricevute, ricerca**: cerca in tutti gli anni e, senza un filtro scelto, fra tutte; altrimenti a gennaio una ricevuta di dicembre non si troverebbe.
 
 ---
 

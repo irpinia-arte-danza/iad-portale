@@ -36,6 +36,8 @@ interface PageProps {
     status?: string
     // ?ricevuta=mancante — ci arriva il riquadro "Pagamenti senza ricevuta"
     ricevuta?: string
+    // ?anno=2026 — ci arriva la quadratura dell'export annuale
+    anno?: string
     // ?incassa=<id allieva> — ci arriva il tasto "Incassa" della ricerca
     incassa?: string
     // ?pagamento=<id> — ci arriva l'avviso di un incasso già registrato
@@ -66,12 +68,17 @@ function parseStatus(value: string | undefined): PaymentStatus | undefined {
   return undefined
 }
 
+function parseYear(value: string | undefined): number | undefined {
+  return value && /^20\d{2}$/.test(value) ? Number(value) : undefined
+}
+
 export default async function PaymentsPage({ searchParams }: PageProps) {
   const resolved = await searchParams
   const search = resolved.search ?? ""
   const feeType = parseFeeType(resolved.feeType)
   const status = parseStatus(resolved.status)
   const missingReceipt = resolved.ricevuta === "mancante"
+  const year = parseYear(resolved.anno)
   const incassaAthleteId = uuidSchema.safeParse(resolved.incassa)
   const paymentId = uuidSchema.safeParse(resolved.pagamento).data
   const page = parsePageParam(resolved.page)
@@ -82,6 +89,7 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
   if (feeType) params.feeType = feeType
   if (status) params.status = status
   if (missingReceipt) params.ricevuta = "mancante"
+  if (year) params.anno = String(year)
   if (paymentId) params.pagamento = paymentId
 
   const [{ items, totalCount }, athletes, openSchedulesByAthlete] =
@@ -91,6 +99,7 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
         feeType,
         status,
         missingReceipt,
+        year,
         id: paymentId,
         limit: PAGE_SIZE,
         offset: (page - 1) * PAGE_SIZE,
@@ -112,6 +121,7 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
   if (missingReceipt) {
     activeFilters.push({ label: "Senza ricevuta", param: "ricevuta" })
   }
+  if (year) activeFilters.push({ label: String(year), param: "anno" })
   if (paymentId) {
     activeFilters.push({ label: "Un solo pagamento", param: "pagamento" })
   }
@@ -145,10 +155,12 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
               defaultFeeType={feeType}
               defaultStatus={status}
             />
-            {missingReceipt ? (
+            {missingReceipt || year ? (
               <LinkedFilterChip
                 icon={<ReceiptText className="h-3.5 w-3.5" />}
-                label="Senza ricevuta"
+                label={[missingReceipt ? "Senza ricevuta" : null, year]
+                  .filter(Boolean)
+                  .join(" · ")}
                 clearHref={PAYMENTS_PATH}
               />
             ) : null}

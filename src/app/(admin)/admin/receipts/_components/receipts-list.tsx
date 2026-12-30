@@ -26,9 +26,11 @@ type Props = {
   quota: { sentToday: number; remaining: number; limit: number }
   // Elenco che attraversa gli anni: ogni riga dice di che anno è
   showYear: boolean
+  // Più pagine: «Seleziona tutte» prende solo quelle che si vedono
+  paged: boolean
 }
 
-export function ReceiptsList({ items, quota, showYear }: Props) {
+export function ReceiptsList({ items, quota, showYear, paged }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [deliverTarget, setDeliverTarget] = useState<ReceiptListRow | null>(null)
   const [cancelTarget, setCancelTarget] = useState<ReceiptListRow | null>(null)
@@ -76,10 +78,11 @@ export function ReceiptsList({ items, quota, showYear }: Props) {
           onCheckedChange={(c) =>
             setSelected(c === true ? new Set(selectableIds) : new Set())
           }
-          aria-label="Seleziona tutte"
           className="size-5"
         />
-        Seleziona tutte ({selectableIds.length})
+        {paged
+          ? `Seleziona tutte quelle di questa pagina (${selectableIds.length})`
+          : `Seleziona tutte (${selectableIds.length})`}
       </label>
 
       <ul className="rounded-md border">

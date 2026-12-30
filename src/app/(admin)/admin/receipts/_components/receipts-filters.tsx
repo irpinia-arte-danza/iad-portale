@@ -8,13 +8,7 @@ import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
 
 import type { ReceiptDeliveryFilter } from "../queries"
-
-const LABEL: Record<ReceiptDeliveryFilter, string> = {
-  "da-consegnare": "Da consegnare",
-  consegnate: "Consegnate",
-  annullate: "Annullate",
-  tutte: "Tutte",
-}
+import { RECEIPT_FILTER_LABELS } from "./receipt-filter-labels"
 
 const ORDER: ReceiptDeliveryFilter[] = [
   "da-consegnare",
@@ -41,6 +35,8 @@ export function ReceiptsFilters({
     const params = new URLSearchParams(searchParams.toString())
     if (value === null) params.delete(key)
     else params.set(key, value)
+    // Filtro cambiato: si riparte dalla prima pagina
+    params.delete("page")
     startTransition(() => {
       router.push(`${pathname}?${params.toString()}`)
     })
@@ -69,7 +65,7 @@ export function ReceiptsFilters({
               )}
               onClick={() => updateParam("stato", value)}
             >
-              <span>{LABEL[value]}</span>
+              <span>{RECEIPT_FILTER_LABELS[value]}</span>
               <span className="font-mono text-xs opacity-80">
                 {counts[value]}
               </span>

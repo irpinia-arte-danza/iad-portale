@@ -4,6 +4,7 @@ import { YearNotice } from "@/components/year-notice"
 import { YearSelector } from "@/components/year-selector"
 import { bilancioPresetRange } from "@/lib/bilancio/periods"
 import { todayDateOnly } from "@/lib/utils/date-only"
+import { formatEuro } from "@/lib/utils/format"
 import { fiscalYearOfRange } from "@/lib/years/year-context"
 
 import { ResourceContent } from "../../_components/resource-content"
@@ -58,6 +59,11 @@ function parseDateBoundary(
     }
   }
   return parseDateBoundary(fallbackIso, fallbackIso, endOfDay)
+}
+
+// Dall'indirizzo allo schermo senza passare da un orario (il server è in UTC)
+function isoToItalian(iso: string): string {
+  return iso.split("-").reverse().join("/")
 }
 
 function parseFeeType(value: string | undefined): FeeType | undefined {
@@ -166,7 +172,20 @@ export default async function CorrispettiviPage({ searchParams }: PageProps) {
             defaultTo={toIso}
             defaultFeeType={feeType}
             defaultMethod={method}
+            todayIso={todayIso}
           />
+          {result.items.length > 0 ? (
+            <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-lg border bg-accent/30 px-4 py-3">
+              <span className="text-sm">
+                Totale dal {isoToItalian(fromIso)} al {isoToItalian(toIso)} ·{" "}
+                {result.totals.countItems}{" "}
+                {result.totals.countItems === 1 ? "pagamento" : "pagamenti"}
+              </span>
+              <strong className="font-mono text-xl tabular-nums">
+                {formatEuro(result.totals.grandTotalCents)}
+              </strong>
+            </p>
+          ) : null}
           <CorrispettiviTable days={result.days} totals={result.totals} />
         </div>
       </ResourceContent>

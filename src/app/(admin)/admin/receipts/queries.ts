@@ -17,7 +17,10 @@ import {
 } from "@/lib/receipts/receipt-email"
 import { getReceiptEmailStates } from "@/lib/receipts/receipt-email-status"
 import { prisma } from "@/lib/prisma"
-import { frozenNameSearchWhere, isSearchable } from "@/lib/search/person-search"
+import {
+  frozenNameSearchWhere,
+  nameSearchWhere,
+} from "@/lib/search/person-search"
 import { listNameOrFrozen } from "@/lib/utils/person-name"
 
 // Il chip attivo nell'elenco
@@ -47,8 +50,12 @@ export type ReceiptListFilters = {
   // ignora: una ricevuta non consegnata resta da fare anche l'anno dopo.
   year: number
   stato?: ReceiptDeliveryFilter
+  // Cercando, l'anno non conta: a gennaio la ricevuta di dicembre si trova
   search?: string
+  page?: number
 }
+
+export const RECEIPTS_PAGE_SIZE = 50
 
 const receiptListItem = Prisma.validator<Prisma.ReceiptDefaultArgs>()({
   select: {
@@ -97,17 +104,16 @@ export type ReceiptListRow = ReceiptListItem & {
   deliveryLabel: { text: string; tone: DeliveryTone }
 }
 
-// Registro ricevute di un anno solare (data di emissione), in ordine di
-// numero: la vista che chiede il commercialista. "Da consegnare" invece
-// attraversa gli anni.
+// Registro ricevute di un anno solare (data di emissione), le più recenti
+// prima. "Da consegnare" e la ricerca attraversano gli anni. L'elenco in
+// ordine di numero per il commercialista è nell'export annuale.
 export async function listReceipts(filters: ReceiptListFilters) {
   await requireAdmin()
 
   const from = new Date(Date.UTC(filters.year, 0, 1))
   const to = new Date(Date.UTC(filters.year + 1, 0, 1))
-  const search = isSearchable(filters.search ?? "")
-    ? filters.search?.trim()
-    : undefined
+  const search = (filters.search ?? "").trim()
+  const byName = nameSearchWhere(search)
 
   const yearWhere: Prisma.ReceiptWhereInput = {
     issueDate: { gte: from, lt: to },
@@ -115,18 +121,25 @@ export async function listReceipts(filters: ReceiptListFilters) {
 
   const toDeliver = new Set(await receiptIdsToDeliver())
 
+  // L'elenco mostra il nome di oggi, la ricevuta porta quello congelato: si
+  // cerca in tutti e due. Il pagante non ha FK, si passa dagli id
+  const matchingPayers = byName
+    ? await prisma.parent.findMany({ where: byName, select: { id: true } })
+    : []
+
   const where: Prisma.ReceiptWhereInput = {
-    AND: [{ OR: [yearWhere, { id: { in: [...toDeliver] } }] }],
-    ...(search
+    ...(byName
       ? {
           OR: [
             { receiptNumber: { contains: search, mode: "insensitive" } },
+            { payment: { is: { athlete: byName } } },
+            { payerId: { in: matchingPayers.map((p) => p.id) } },
             ...(["athleteName", "payerName"] as const).flatMap(
               (field) => frozenNameSearchWhere(field, search) ?? [],
             ),
           ],
         }
-      : {}),
+      : { OR: [yearWhere, { id: { in: [...toDeliver] } }] }),
   }
 
   const [items, validTotals, cancelledCount] = await Promise.all([
@@ -137,7 +150,11 @@ export async function listReceipts(filters: ReceiptListFilters) {
       // il progressivo non è più crescente lungo tutta la serie, e ordinarci
       // sopra metterebbe le ricevute di settembre prima di quelle di gennaio.
       // L'indice [issueDate, sequence] copre esattamente quest'ordine.
-      orderBy: [{ issueDate: "asc" }, { sequence: "asc" }, { createdAt: "asc" }],
+      orderBy: [
+        { issueDate: "desc" },
+        { sequence: "desc" },
+        { createdAt: "desc" },
+      ],
     }),
     prisma.receipt.aggregate({
       where: { ...yearWhere, status: ReceiptStatus.VALID },
@@ -190,7 +207,9 @@ export async function listReceipts(filters: ReceiptListFilters) {
   // Lo stato di consegna non è una colonna: si ricava da EmailLog e
   // AuditLog, quindi il filtro si applica qui. Le ricevute di un anno sono
   // poche centinaia.
-  const inYear = rows.filter((r) => r.issueDate >= from && r.issueDate < to)
+  const inYear = byName
+    ? rows
+    : rows.filter((r) => r.issueDate >= from && r.issueDate < to)
   const byFilter: Record<ReceiptDeliveryFilter, ReceiptListRow[]> = {
     "da-consegnare": rows.filter((r) => toDeliver.has(r.id)),
     consegnate: inYear.filter(
@@ -206,8 +225,14 @@ export async function listReceipts(filters: ReceiptListFilters) {
     tutte: byFilter.tutte.length,
   }
 
+  const list = byFilter[filters.stato ?? "da-consegnare"]
+  const totalPages = Math.max(1, Math.ceil(list.length / RECEIPTS_PAGE_SIZE))
+  const start = ((filters.page ?? 1) - 1) * RECEIPTS_PAGE_SIZE
+
   return {
-    items: byFilter[filters.stato ?? "da-consegnare"],
+    items: list.slice(start, start + RECEIPTS_PAGE_SIZE),
+    totalCount: list.length,
+    totalPages,
     counts,
     summary: {
       validCount: validTotals._count._all,
