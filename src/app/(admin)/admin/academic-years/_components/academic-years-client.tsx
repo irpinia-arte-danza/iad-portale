@@ -8,6 +8,7 @@ import {
   Plus,
   Sparkles,
   Star,
+  Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -38,11 +39,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { dateOnly } from "@/lib/utils/date-only"
+import {
+  academicYearState,
+  suggestAcademicYear,
+  yearRestoredTonight,
+} from "@/lib/academic-years/academic-year-plan"
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 
-import { setCurrentAcademicYear } from "../actions"
+import { deleteAcademicYear, setCurrentAcademicYear } from "../actions"
 import { AcademicYearFormDialog } from "./academic-year-form-dialog"
 import { StartNewYearDialog } from "./start-new-year-dialog"
 
@@ -54,6 +59,8 @@ type AYRow = {
   isCurrent: boolean
   associationFeeCents: number
   monthlyRenewalDay: number
+  // Niente collegato: creato per sbaglio, si può eliminare
+  canDelete: boolean
   _count: {
     enrollments: number
     payments: number
@@ -66,51 +73,28 @@ type Props = {
   // null = non è il momento di preparare l'anno successivo (vedi
   // canPrepareNextAcademicYear): il tasto non compare
   prepareNext: { label: string } | null
+  // Giorno di Roma, dal server
+  today: Date
 }
 
+const STATE_LABELS = { future: "Futuro", past: "Storico" } as const
 
-function deriveSuggestion(years: AYRow[]) {
-  const current = years.find((y) => y.isCurrent)
-  const reference =
-    current ??
-    [...years].sort(
-      (a, b) => b.startDate.getTime() - a.startDate.getTime(),
-    )[0] ??
-    null
-
-  // Date di calendario UTC (dateOnly): `new Date(y, m, d)` è la mezzanotte
-  // locale e verrebbe salvata come il giorno prima
-  if (!reference) {
-    const now = new Date().getFullYear()
-    return {
-      label: `${now}-${now + 1}`,
-      startDate: dateOnly(now, 8, 1), // 1 settembre
-      endDate: dateOnly(now + 1, 5, 30), // 30 giugno
-      feeEur: 0,
-    }
-  }
-
-  const [start, end] = reference.label.split("-").map(Number)
-  return {
-    label: `${start + 1}-${end + 1}`,
-    startDate: dateOnly(start + 1, 8, 1),
-    endDate: dateOnly(end + 1, 5, 30),
-    feeEur: reference.associationFeeCents / 100,
-  }
-}
-
-export function AcademicYearsClient({ years, prepareNext }: Props) {
+export function AcademicYearsClient({ years, prepareNext, today }: Props) {
   const [formOpen, setFormOpen] = React.useState(false)
   const [editingId, setEditingId] = React.useState<string | null>(null)
   const [startNewOpen, setStartNewOpen] = React.useState(false)
   const [makingCurrent, setMakingCurrent] = React.useState<AYRow | null>(null)
+  const [deleting, setDeleting] = React.useState<AYRow | null>(null)
   const [busy, setBusy] = React.useState(false)
 
   const editing =
     editingId !== null ? years.find((y) => y.id === editingId) ?? null : null
   const current = years.find((y) => y.isCurrent) ?? null
 
-  const suggestion = deriveSuggestion(years)
+  const suggestion = suggestAcademicYear(years, today)
+  const restoredTonight = makingCurrent
+    ? yearRestoredTonight(years, makingCurrent, today)
+    : null
   const currentSummary = current
     ? {
         id: current.id,
@@ -139,6 +123,19 @@ export function AcademicYearsClient({ years, prepareNext }: Props) {
     if (result.ok) {
       toast.success(`Anno ${makingCurrent.label} impostato come corrente`)
       setMakingCurrent(null)
+    } else {
+      toast.error(result.error)
+    }
+    setBusy(false)
+  }
+
+  async function onConfirmDelete() {
+    if (!deleting) return
+    setBusy(true)
+    const result = await callAction(() => deleteAcademicYear(deleting.id))
+    if (result.ok) {
+      toast.success(`Anno ${deleting.label} eliminato`)
+      setDeleting(null)
     } else {
       toast.error(result.error)
     }
@@ -213,64 +210,78 @@ export function AcademicYearsClient({ years, prepareNext }: Props) {
                 </TableCell>
               </TableRow>
             ) : (
-              years.map((y) => (
-                <TableRow key={y.id}>
-                  <TableCell className="font-mono">{y.label}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {formatDateShort(y.startDate)} –{" "}
-                    {formatDateShort(y.endDate)}
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell font-mono text-sm">
-                    {formatEuro(y.associationFeeCents)}
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell text-center">
-                    {y._count.enrollments}
-                  </TableCell>
-                  <TableCell className="hidden lg:table-cell text-center">
-                    {y._count.lessons}
-                  </TableCell>
-                  <TableCell>
-                    {y.isCurrent ? (
-                      <Badge className="gap-1">
-                        <CheckCircle2 className="h-3 w-3" />
-                        Corrente
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline">Storico</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Azioni anno"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openEdit(y.id)}>
-                          <Pencil className="mr-2 h-4 w-4" />
-                          Modifica
-                        </DropdownMenuItem>
-                        {!y.isCurrent ? (
-                          <>
-                            <DropdownMenuSeparator />
+              years.map((y) => {
+                const state = academicYearState(y, today)
+                return (
+                  <TableRow key={y.id}>
+                    <TableCell className="font-mono">{y.label}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {formatDateShort(y.startDate)} –{" "}
+                      {formatDateShort(y.endDate)}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell font-mono text-sm">
+                      {formatEuro(y.associationFeeCents)}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell text-center">
+                      {y._count.enrollments}
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell text-center">
+                      {y._count.lessons}
+                    </TableCell>
+                    <TableCell>
+                      {state === "current" ? (
+                        <Badge className="gap-1">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Corrente
+                        </Badge>
+                      ) : (
+                        <Badge variant={state === "future" ? "secondary" : "outline"}>
+                          {STATE_LABELS[state]}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Azioni anno"
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => openEdit(y.id)}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Modifica
+                          </DropdownMenuItem>
+                          {!y.isCurrent ? (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => setMakingCurrent(y)}
+                              >
+                                <Star className="mr-2 h-4 w-4" />
+                                Imposta come corrente
+                              </DropdownMenuItem>
+                            </>
+                          ) : null}
+                          {y.canDelete ? (
                             <DropdownMenuItem
-                              onClick={() => setMakingCurrent(y)}
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => setDeleting(y)}
                             >
-                              <Star className="mr-2 h-4 w-4" />
-                              Imposta come corrente
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Elimina
                             </DropdownMenuItem>
-                          </>
-                        ) : null}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                )
+              })
             )}
           </TableBody>
         </Table>
@@ -290,7 +301,7 @@ export function AcademicYearsClient({ years, prepareNext }: Props) {
                 associationFeeEur: editing.associationFeeCents / 100,
                 monthlyRenewalDay: editing.monthlyRenewalDay,
               }
-            : undefined
+            : suggestion
         }
       />
 
@@ -301,8 +312,40 @@ export function AcademicYearsClient({ years, prepareNext }: Props) {
         suggestedLabel={suggestion.label}
         suggestedStart={suggestion.startDate}
         suggestedEnd={suggestion.endDate}
-        suggestedFeeEur={suggestion.feeEur}
+        suggestedFeeEur={suggestion.associationFeeEur}
+        suggestedRenewalDay={suggestion.monthlyRenewalDay}
       />
+
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminare il {deleting?.label}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Non ha iscrizioni né rate. Si elimina subito e non passa dal
+              Cestino: se serve, si ricrea da «Nuovo anno».
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Annulla</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                // Il riquadro si chiude quando l'eliminazione è riuscita
+                event.preventDefault()
+                void onConfirmDelete()
+              }}
+              disabled={busy}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {busy ? "Eliminazione..." : "Elimina"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={makingCurrent !== null}
@@ -316,7 +359,11 @@ export function AcademicYearsClient({ years, prepareNext }: Props) {
               Impostare {makingCurrent?.label} come anno corrente?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Genitori e insegnanti vedranno i dati di questo anno. L&apos;anno corrente di adesso passa fra quelli conclusi.
+              Genitori e insegnanti vedranno i dati di questo anno, e le nuove
+              iscrizioni ai corsi finiranno qui.
+              {restoredTonight
+                ? ` Vale solo per oggi: stanotte torna corrente il ${restoredTonight.label}, che è l'anno in corso.`
+                : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

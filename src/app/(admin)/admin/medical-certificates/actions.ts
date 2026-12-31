@@ -21,6 +21,7 @@ import {
 } from "@/lib/medical-certificates/request-plan"
 import { REQUEST_SCOPE_CERTIFICATE } from "@/lib/medical-certificates/request-trace"
 import { renderTemplate } from "@/lib/resend/render-template"
+import { emailQuotaBlock } from "@/lib/resend/send-quota"
 import { sendBatch, type BatchItem } from "@/lib/resend/send-batch"
 import { reminderWhatsappText } from "@/lib/scadenze/reminder-text"
 import { uuidSchema } from "@/lib/schemas/common"
@@ -36,7 +37,7 @@ import { fullName } from "@/lib/utils/person-name"
 // "Chiedi al genitore": la richiesta del certificato alla famiglia.
 //
 // Per ogni stato c'è un testo (vedi request-plan): il mancante ha il suo,
-// scaduto e in scadenza usano il promemoria con tipo e data. Due canali come
+// lo scaduto pure, chi è in scadenza usa il promemoria con tipo e data. Due canali come
 // nei solleciti dei contributi: l'email parte da qui, WhatsApp si apre col
 // messaggio già scritto e l'invio lo fa Giuseppina. Niente parte senza
 // l'anteprima e la conferma.
@@ -104,12 +105,20 @@ type Target = Awaited<ReturnType<typeof loadTargets>>[number]
 
 function certVars(target: Target, athleteNames: string, recipientName: string) {
   const cert = target.medicalCertificates[0] ?? null
+  const daysLeft = cert ? daysUntilExpiry(cert.expiryDate) : null
   return {
     genitore_nome: recipientName,
     allieva_nome: athleteNames,
     // Solo per il promemoria: il testo del mancante non le usa
     data_scadenza: cert ? DATE_IT.format(cert.expiryDate) : "",
-    giorni_scadenza: cert ? daysUntilExpiry(cert.expiryDate) : "",
+    giorni_scadenza: daysLeft ?? "",
+    // «19 giorni»: solo per il testo dello scaduto
+    giorni_scaduto:
+      daysLeft === null
+        ? ""
+        : daysLeft === -1
+          ? "1 giorno"
+          : `${Math.abs(daysLeft)} giorni`,
     tipo_certificato: cert
       ? (MEDICAL_CERT_TYPE_LABELS[normalizeCertType(cert.type)] ?? cert.type)
       : "",
@@ -303,6 +312,8 @@ export type CertRequestResult = {
 export type CertRequestBatchResponse = {
   results: CertRequestResult[]
   summary: { sent: number; failed: number; skipped: number }
+  // Limite di invii: non è partito niente, neanche in parte
+  quotaError?: string
   transportError?: string
 }
 
@@ -441,6 +452,11 @@ export async function sendCertRequests(
         : `athlete:${target.id}`,
     })),
   )
+
+  const quotaError = await emailQuotaBlock(plan.emails.length)
+  if (quotaError) {
+    return { results: [], summary: { sent: 0, failed: 0, skipped: 0 }, quotaError }
+  }
 
   type Prepared = {
     athleteIds: string[]

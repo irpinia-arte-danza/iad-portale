@@ -15,6 +15,8 @@ import { prisma } from "@/lib/prisma"
 import { requireTeacher } from "@/lib/auth/require-teacher"
 import { classifyCert, type CertStatus } from "@/lib/medical-certificates/certificate-status"
 import { statusTone, TONE_BADGE, TONE_TEXT } from "@/lib/status/tone"
+import { notEndedOn, scheduleNote } from "@/lib/schedules/schedule-validity"
+import { todayDateOnly } from "@/lib/utils/date-only"
 import { formatDateShort } from "@/lib/utils/format"
 import { cn } from "@/lib/utils"
 
@@ -46,6 +48,7 @@ export default async function TeacherCourseDetailPage({ params }: PageProps) {
   const { teacherId } = await requireTeacher()
   const { id: courseId } = await params
 
+  const today = todayDateOnly()
   const course = await prisma.course.findFirst({
     where: { id: courseId, deletedAt: null },
     select: {
@@ -53,15 +56,15 @@ export default async function TeacherCourseDetailPage({ params }: PageProps) {
       name: true,
       type: true,
       schedules: {
-        where: {
-          OR: [{ validTo: null }, { validTo: { gte: new Date() } }],
-        },
+        where: notEndedOn(today),
         select: {
           id: true,
           dayOfWeek: true,
           startTime: true,
           endTime: true,
           location: true,
+          validFrom: true,
+          validTo: true,
         },
         orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
       },
@@ -136,8 +139,10 @@ export default async function TeacherCourseDetailPage({ params }: PageProps) {
                     ? "Nessun orario impostato"
                     : course.schedules
                         .map(
-                          (s) =>
-                            `${DAY_OF_WEEK_LABELS[s.dayOfWeek]} ${s.startTime}–${s.endTime}${s.location ? ` · ${s.location}` : ""}`,
+                          (s) => {
+                            const note = scheduleNote(s, course.schedules, today)
+                            return `${DAY_OF_WEEK_LABELS[s.dayOfWeek]} ${s.startTime}–${s.endTime}${note ? ` (${note})` : ""}${s.location ? ` · ${s.location}` : ""}`
+                          },
                         )
                         .join(" · ")}
                 </span>

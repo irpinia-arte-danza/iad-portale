@@ -15,12 +15,13 @@ export type EmailFailureReason =
   (typeof EMAIL_FAILURE_REASONS)[keyof typeof EMAIL_FAILURE_REASONS]
 
 // Messaggi dell'API di Resend (resend.com/docs/api-reference/errors) e del suo
-// client quando la rete non risponde. L'ordine conta.
+// client quando la rete non risponde, più i codici dell'evento email.failed
+// (reached_daily_quota). L'ordine conta.
 const SEND_ERRORS: [RegExp, EmailFailureReason][] = [
   [/quota|too many requests|rate.?limit/i, EMAIL_FAILURE_REASONS.LIMIT],
   // Solo il campo `to`: un mittente sbagliato è un guasto nostro, non
   // dell'indirizzo della famiglia
-  [/invalid\s+[`'"]?to[`'"]?\s+(field|address)/i, EMAIL_FAILURE_REASONS.INVALID_ADDRESS],
+  [/invalid[\s_]+[`'"]?(to|recipients?)[`'"]?([\s_]+(field|address)|$)/i, EMAIL_FAILURE_REASONS.INVALID_ADDRESS],
   [
     /unable to fetch|fetch failed|could not be resolved|temporarily unavailable|service_unavailable|time[d ]?-?\s?out|ECONN|ENOTFOUND|EAI_AGAIN|socket hang up|network/i,
     EMAIL_FAILURE_REASONS.UNREACHABLE,

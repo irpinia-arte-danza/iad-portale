@@ -26,6 +26,7 @@ import {
 } from "@/lib/communications/recipient"
 import { academicYearSlashLabel } from "@/lib/fees/association-fee"
 import { getActiveTemplate } from "@/lib/resend/render-template"
+import { emailQuotaBlock } from "@/lib/resend/send-quota"
 import { sendBatch, type BatchItem } from "@/lib/resend/send-batch"
 import { groupByPayer, payerKey } from "@/lib/scadenze/payer-grouping"
 import {
@@ -257,6 +258,8 @@ export type SendReminderBatchResponse = {
   failedNames: string | null
   // Chi è rimasto fuori e perché, con i nomi
   leftOut: string | null
+  // Limite di invii: non è partito niente, neanche in parte
+  quotaError?: string
   transportError?: string
 }
 
@@ -653,7 +656,20 @@ export async function sendReminderBatch(
   const sendable: SendableGroup[] = []
   let template: ReminderTemplateText | null = null
 
-  for (const group of groupByPayer(resolvedItems)) {
+  const groups = groupByPayer(resolvedItems)
+  const quotaError = await emailQuotaBlock(groups.length)
+  if (quotaError) {
+    return {
+      results: [],
+      summary: { sent: 0, failed: 0, skipped: 0 },
+      emails,
+      failedNames: null,
+      leftOut: null,
+      quotaError,
+    }
+  }
+
+  for (const group of groups) {
     const items = group.items
     const first = items[0]
 

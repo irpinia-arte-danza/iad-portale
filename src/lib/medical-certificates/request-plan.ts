@@ -1,4 +1,5 @@
 import {
+  CERT_EXPIRED_TEMPLATE_SLUG,
   CERT_MISSING_TEMPLATE_SLUG,
   CERT_REMINDER_TEMPLATE_SLUG,
 } from "@/lib/resend/template-usage"
@@ -12,7 +13,8 @@ import type { CertStatus } from "./certificate-status"
 // per quello che manca del tutto — il caso più grave e il più numeroso — il
 // tasto era spento. Adesso ogni stato ha il suo testo:
 // • mancante → "certificato-mancante" (non c'è una scadenza di cui parlare);
-// • scaduto o in scadenza → "cert-reminder", con tipo e data;
+// • in scadenza → "cert-reminder", con tipo e data;
+// • scaduto → "certificato-scaduto", che dice da quanti giorni;
 // • valido → niente da chiedere.
 //
 // Di gruppo, i mancanti di una stessa famiglia stanno in **una** email con
@@ -23,9 +25,8 @@ import type { CertStatus } from "./certificate-status"
 
 export function certRequestTemplate(status: CertStatus): string | null {
   if (status === "missing") return CERT_MISSING_TEMPLATE_SLUG
-  if (status === "expired" || status === "expiring") {
-    return CERT_REMINDER_TEMPLATE_SLUG
-  }
+  if (status === "expired") return CERT_EXPIRED_TEMPLATE_SLUG
+  if (status === "expiring") return CERT_REMINDER_TEMPLATE_SLUG
   return null
 }
 

@@ -1,6 +1,7 @@
 import "server-only"
 
 import { CURRENT_CARD_ORDER } from "@/lib/affiliations/card-status"
+import { ACTIVE_ENROLLMENT } from "@/lib/enrollments/active-enrollment"
 import { CURRENT_CERTIFICATE_ORDER } from "@/lib/medical-certificates/certificate-status"
 import {
   athleteScopeWhere,
@@ -19,6 +20,8 @@ import {
   paymentFeeTypeLabel,
   scheduleCourseName,
 } from "@/lib/payments/schedule-lines"
+import { notEndedOn, scheduleNote } from "@/lib/schedules/schedule-validity"
+import { todayDateOnly } from "@/lib/utils/date-only"
 import { withActiveCourseOrStageScheduleFilter } from "@/lib/queries/active-schedule-filter"
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -358,17 +361,14 @@ export type MyPayment = Awaited<ReturnType<typeof getMyPayments>>[number]
 export async function getMyAthleteSchedules(scope: PortalScope) {
   // Orari dei corsi delle allieve di cui si vedono i dati personali (validi
   // alla data corrente). L'orario generale resta per tutti.
-  const today = new Date()
+  const today = todayDateOnly()
   const enrolled = {
-    withdrawalDate: null,
-    deletedAt: null,
-    academicYear: { isCurrent: true },
+    ...ACTIVE_ENROLLMENT,
     athlete: { deletedAt: null, ...personalDataScopeWhere(scope) },
   }
   const schedules = await prisma.courseSchedule.findMany({
     where: {
-      validFrom: { lte: today },
-      OR: [{ validTo: null }, { validTo: { gte: today } }],
+      ...notEndedOn(today),
       course: { enrollments: { some: enrolled } },
     },
     select: {
@@ -377,6 +377,8 @@ export async function getMyAthleteSchedules(scope: PortalScope) {
       startTime: true,
       endTime: true,
       location: true,
+      validFrom: true,
+      validTo: true,
       course: {
         select: {
           id: true,
@@ -399,6 +401,12 @@ export async function getMyAthleteSchedules(scope: PortalScope) {
     startTime: s.startTime,
     endTime: s.endTime,
     location: s.location,
+    // «dal 12/01», «fino all'11/01» quando il corso cambia orario
+    note: scheduleNote(
+      s,
+      schedules.filter((o) => o.course.id === s.course.id),
+      today,
+    ),
     courseId: s.course.id,
     courseName: s.course.name,
     // Di chi è la lezione; all'allieva che guarda la sua non serve
@@ -416,18 +424,13 @@ export type MyAthleteSchedule = Awaited<
 export async function getGeneralCourseSchedules() {
   // Orario settimanale generale ASD: tutti i corsi attivi nell'anno
   // accademico corrente (per genitori che vogliono vedere altri corsi)
-  const today = new Date()
+  const today = todayDateOnly()
   const schedules = await prisma.courseSchedule.findMany({
     where: {
-      validFrom: { lte: today },
-      OR: [{ validTo: null }, { validTo: { gte: today } }],
+      ...notEndedOn(today),
       course: {
         enrollments: {
-          some: {
-            withdrawalDate: null,
-            deletedAt: null,
-            academicYear: { isCurrent: true },
-          },
+          some: ACTIVE_ENROLLMENT,
         },
       },
     },
@@ -437,6 +440,8 @@ export async function getGeneralCourseSchedules() {
       startTime: true,
       endTime: true,
       location: true,
+      validFrom: true,
+      validTo: true,
       course: { select: { id: true, name: true, type: true } },
     },
     orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
@@ -448,6 +453,12 @@ export async function getGeneralCourseSchedules() {
     startTime: s.startTime,
     endTime: s.endTime,
     location: s.location,
+    // «dal 12/01», «fino all'11/01» quando il corso cambia orario
+    note: scheduleNote(
+      s,
+      schedules.filter((o) => o.course.id === s.course.id),
+      today,
+    ),
     courseId: s.course.id,
     courseName: s.course.name,
     courseType: s.course.type,

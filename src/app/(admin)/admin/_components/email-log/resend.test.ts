@@ -16,6 +16,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@/lib/auth/require-admin", () => ({
   requireAdmin: async () => ({ userId: "admin" }),
 }))
+vi.mock("@/lib/resend/send-quota", () => ({ emailQuotaBlock: async () => null }))
 vi.mock("@/lib/resend/send-email", () => ({ sendEmail }))
 vi.mock("@/lib/receipts/send-receipt-email", () => ({ sendReceiptEmailCore }))
 vi.mock("@/lib/prisma", () => ({

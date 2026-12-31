@@ -443,6 +443,8 @@ const athleteWithRelations = Prisma.validator<Prisma.AthleteDefaultArgs>()({
                 startTime: true,
                 endTime: true,
                 location: true,
+                validFrom: true,
+                validTo: true,
               },
               orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
             },

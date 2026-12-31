@@ -631,6 +631,11 @@ function ScheduleList({ items }: { items: ScheduleListItem[] }) {
                   {item.location ? (
                     <p className="text-xs text-muted-foreground">{item.location}</p>
                   ) : null}
+                  {item.note ? (
+                    <p className="text-xs font-medium">
+                      {item.note[0].toUpperCase() + item.note.slice(1)}
+                    </p>
+                  ) : null}
                 </div>
                 <span className="shrink-0 font-mono text-sm tabular-nums text-muted-foreground">
                   {item.startTime}–{item.endTime}

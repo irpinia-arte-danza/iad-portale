@@ -14,26 +14,25 @@ export const DAY_OF_WEEK_LABELS = [
   "Sabato",
 ] as const
 
+const slotFields = {
+  dayOfWeek: z
+    .number()
+    .int()
+    .min(0, { message: "Giorno non valido" })
+    .max(6, { message: "Giorno non valido" }),
+  startTime: z
+    .string()
+    .regex(TIME_REGEX, { message: "Formato orario HH:MM (00:00–23:59)" }),
+  endTime: z
+    .string()
+    .regex(TIME_REGEX, { message: "Formato orario HH:MM (00:00–23:59)" }),
+  location: z.string().trim().max(120).optional().or(z.literal("")),
+}
+
 export const courseScheduleSchema = z
   .object({
     courseId: uuidSchema,
-    dayOfWeek: z
-      .number()
-      .int()
-      .min(0, { message: "Giorno non valido" })
-      .max(6, { message: "Giorno non valido" }),
-    startTime: z
-      .string()
-      .regex(TIME_REGEX, { message: "Formato orario HH:MM (00:00–23:59)" }),
-    endTime: z
-      .string()
-      .regex(TIME_REGEX, { message: "Formato orario HH:MM (00:00–23:59)" }),
-    location: z
-      .string()
-      .trim()
-      .max(120)
-      .optional()
-      .or(z.literal("")),
+    ...slotFields,
     validFrom: z.date(),
     validTo: z.date().optional().nullable(),
   })
@@ -47,3 +46,16 @@ export const courseScheduleSchema = z
   })
 
 export type CourseScheduleValues = z.infer<typeof courseScheduleSchema>
+
+// «Cambia da una data…»: il giorno da cui vale e il nuovo orario
+export const scheduleChangeSchema = z
+  .object({
+    from: z.date({ message: "Scegli da quale giorno cambia" }),
+    ...slotFields,
+  })
+  .refine((d) => d.startTime < d.endTime, {
+    message: "Orario fine deve essere successivo all'inizio",
+    path: ["endTime"],
+  })
+
+export type ScheduleChangeValues = z.infer<typeof scheduleChangeSchema>

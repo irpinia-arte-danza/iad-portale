@@ -1,5 +1,6 @@
 "use client"
 
+import type { EmailQuota } from "@/lib/resend/quota-message"
 import { useMemo, useState } from "react"
 import { X } from "lucide-react"
 
@@ -23,7 +24,7 @@ import { ReceiptRow } from "./receipt-row"
 
 type Props = {
   items: ReceiptListRow[]
-  quota: { sentToday: number; remaining: number; limit: number }
+  quota: EmailQuota
   // Elenco che attraversa gli anni: ogni riga dice di che anno è
   showYear: boolean
   // Più pagine: «Seleziona tutte» prende solo quelle che si vedono

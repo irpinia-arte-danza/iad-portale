@@ -119,8 +119,8 @@ export default async function TeacherDetailPage({ params }: PageProps) {
                           <p className="mt-1 text-xs text-muted-foreground">
                             {course._count.enrollments}{" "}
                             {course._count.enrollments === 1
-                              ? "iscrizione"
-                              : "iscrizioni"}
+                              ? "iscritta"
+                              : "iscritte"}
                           </p>
                         </div>
                         {course.isActive ? (

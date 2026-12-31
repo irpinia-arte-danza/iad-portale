@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CalendarDays, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react"
+import { CalendarClock, CalendarDays, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -29,10 +29,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { DAY_OF_WEEK_LABELS } from "@/lib/schemas/course-schedule"
+import { scheduleStateOn } from "@/lib/schedules/schedule-validity"
 import { formatDateShort } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 
 import { deleteSchedule } from "../schedule-actions"
+import { ScheduleChangeDialog } from "./schedule-change-dialog"
 import { ScheduleFormDialog } from "./schedule-form-dialog"
 
 type ScheduleItem = {
@@ -48,14 +50,27 @@ type ScheduleItem = {
 type Props = {
   courseId: string
   schedules: ScheduleItem[]
+  // Giorno di Roma, dal server: non dipende dall'orologio di chi guarda
+  today: Date
 }
 
-export function SchedulesSection({ courseId, schedules }: Props) {
+const STATE_ORDER = { current: 0, future: 1, ended: 2 } as const
+
+export function SchedulesSection({ courseId, schedules: all, today }: Props) {
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [editingId, setEditingId] = React.useState<string | null>(null)
   const [deletingId, setDeletingId] = React.useState<string | null>(null)
   const [busyDelete, setBusyDelete] = React.useState(false)
 
+  const [changingId, setChangingId] = React.useState<string | null>(null)
+
+  // Prima quelli in vigore, poi quelli che cominceranno, in fondo i conclusi
+  const schedules = all
+    .map((s) => ({ ...s, state: scheduleStateOn(s, today) }))
+    .sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state])
+  const current = schedules.filter((s) => s.state === "current").length
+
+  const changing = schedules.find((s) => s.id === changingId) ?? null
   const editing =
     editingId !== null ? schedules.find((s) => s.id === editingId) : null
 
@@ -90,8 +105,9 @@ export function SchedulesSection({ courseId, schedules }: Props) {
           <CardDescription>
             {schedules.length === 0
               ? "Nessun orario configurato"
-              : `${schedules.length} ${
-                  schedules.length === 1 ? "orario" : "orari" } a settimana`}
+              : current === 0
+                ? "Nessun orario in vigore oggi"
+                : `${current} ${current === 1 ? "orario" : "orari"} a settimana`}
           </CardDescription>
         </div>
         <Button size="sm" onClick={openCreate}>
@@ -112,7 +128,9 @@ export function SchedulesSection({ courseId, schedules }: Props) {
             {schedules.map((schedule) => (
               <li
                 key={schedule.id}
-                className="flex items-start justify-between gap-3 rounded-md border p-3"
+                className={`flex items-start justify-between gap-3 rounded-md border p-3 ${
+                  schedule.state === "ended" ? "opacity-60" : ""
+                }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -132,7 +150,11 @@ export function SchedulesSection({ courseId, schedules }: Props) {
                     Dal {formatDateShort(new Date(schedule.validFrom))}
                     {schedule.validTo
                       ? ` al ${formatDateShort(new Date(schedule.validTo))}`
-                      : " · in corso"}
+                      : schedule.state === "current"
+                        ? " · in corso"
+                        : ""}
+                    {schedule.state === "future" ? " · non ancora iniziato" : ""}
+                    {schedule.state === "ended" ? " · concluso" : ""}
                   </p>
                 </div>
                 <DropdownMenu>
@@ -146,9 +168,15 @@ export function SchedulesSection({ courseId, schedules }: Props) {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    {schedule.state !== "ended" ? (
+                      <DropdownMenuItem onClick={() => setChangingId(schedule.id)}>
+                        <CalendarClock className="mr-2 h-4 w-4" />
+                        Cambia da una data…
+                      </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuItem onClick={() => openEdit(schedule.id)}>
                       <Pencil className="mr-2 h-4 w-4" />
-                      Modifica
+                      Correggi un errore
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
@@ -184,6 +212,14 @@ export function SchedulesSection({ courseId, schedules }: Props) {
             : undefined
         }
       />
+
+      {changing ? (
+        <ScheduleChangeDialog
+          key={changing.id}
+          schedule={changing}
+          onClose={() => setChangingId(null)}
+        />
+      ) : null}
 
       <AlertDialog
         open={deletingId !== null}

@@ -6,6 +6,7 @@ import { AuditAction, Prisma } from "@prisma/client"
 
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { prisma } from "@/lib/prisma"
+import { templateProblem } from "@/lib/resend/template-catalog"
 import type { ActionResult } from "@/lib/schemas/common"
 import {
   emailTemplateEditSchema,
@@ -73,12 +74,20 @@ export async function updateEmailTemplate(
         bodyHtml: true,
         bodyText: true,
         isActive: true,
+        category: true,
       },
     })
 
     if (!before) {
       return { ok: false, error: "Testo non trovato: ricarica la pagina" }
     }
+
+    // Una variabile che nessuno compila arriverebbe alle famiglie così com'è
+    const problem = templateProblem(parsed.data, {
+      slug,
+      category: before.category,
+    })
+    if (problem) return { ok: false, error: problem }
 
     const changes = diffTemplate(before, parsed.data)
 

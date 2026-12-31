@@ -14,6 +14,16 @@ import {
   type CourseCreateValues,
   type CourseUpdateValues,
 } from "@/lib/schemas/course"
+import {
+  applyCourseFeeToRates,
+  askCourseFeeChange,
+} from "@/lib/fees/course-fee-change"
+import {
+  askAboutUnpaidRates,
+  unpaidRatesChoiceSchema,
+  type UnpaidRatesChoice,
+  type UnpaidRatesPending,
+} from "@/lib/fees/unpaid-rates"
 import { logError } from "@/lib/logging/log-error"
 import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
 import { logAudit } from "@/lib/audit/log-audit"
@@ -129,7 +139,10 @@ export async function createCourse(
 export async function updateCourse(
   id: string,
   values: CourseUpdateValues,
-): Promise<ActionResult> {
+  // Che fare delle rate già create, se il contributo cambia (vedi
+  // src/lib/fees/unpaid-rates.ts). Assente: se ce ne sono, si chiede.
+  ratesChoice?: UnpaidRatesChoice,
+): Promise<ActionResult<{ updatedRates: number }> | UnpaidRatesPending> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -145,16 +158,33 @@ export async function updateCourse(
     }
   }
 
+  const choice = unpaidRatesChoiceSchema.optional().safeParse(ratesChoice)
+  if (!choice.success) {
+    return { ok: false, error: "Scelta sulle rate non valida: riprova" }
+  }
+
   const teachers = resolveTeachersInput(parsed.data)
   const primary = teachers.find((t) => t.isPrimary) ?? null
 
   try {
     const before = await prisma.course.findUnique({ where: { id: idParsed.data } })
-    await prisma.$transaction(async (tx) => {
+    if (!before) return { ok: false, error: "Corso non trovato" }
+    const fields = normalizeCourseFields(parsed.data)
+
+    if (!choice.data) {
+      const question = await askCourseFeeChange(
+        idParsed.data,
+        before.monthlyFeeCents,
+        fields.monthlyFeeCents,
+      )
+      if (question) return askAboutUnpaidRates(question)
+    }
+
+    const updatedRates = await prisma.$transaction(async (tx) => {
       await tx.course.update({
         where: { id: idParsed.data },
         data: {
-          ...normalizeCourseFields(parsed.data),
+          ...fields,
           teacherId: primary?.teacherId ?? null,
         },
       })
@@ -173,16 +203,28 @@ export async function updateCourse(
           })),
         })
       }
+      if (choice.data?.mode !== "UPDATE") return 0
+      return applyCourseFeeToRates(tx, {
+        courseId: idParsed.data,
+        oldFeeCents: before.monthlyFeeCents,
+        newFeeCents: fields.monthlyFeeCents,
+        from: choice.data.from,
+        userId,
+      })
     })
     await logAudit({
       userId,
       action: "COURSE_UPDATE",
       entityType: "Course",
       entityId: idParsed.data,
-      changes: { fields: changedFields(before, normalizeCourseFields(parsed.data)), teachers: teachers.length },
+      changes: { fields: changedFields(before, fields), teachers: teachers.length, updatedRates },
     })
     revalidatePath(COURSES_PATH)
-    return { ok: true }
+    if (updatedRates > 0) {
+      revalidatePath("/admin/scadenze")
+      revalidatePath("/admin/dashboard")
+    }
+    return { ok: true, data: { updatedRates } }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
   }

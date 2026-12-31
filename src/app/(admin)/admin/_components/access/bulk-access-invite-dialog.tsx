@@ -21,6 +21,7 @@ import {
 } from "@/lib/auth/access-invite-plan"
 import { callAction } from "@/lib/actions/call-action"
 
+import { checkEmailQuota } from "../email-quota/actions"
 import { sendAccessInvite } from "../../parents/actions"
 
 // Invio sequenziale con pausa minima tra un invito e l'altro: il servizio
@@ -65,10 +66,24 @@ export function BulkAccessInviteDialog({
     notAttempted: number
   } | null>(null)
 
+  // Limite di invii: perché il gruppo non è partito
+  const [blocked, setBlocked] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+
   const total = targets.length
   const percent = total === 0 ? 0 : Math.round((processed / total) * 100)
 
   async function run() {
+    setBlocked(null)
+    // Un invio che non ci sta tutto non comincia: metà gruppo avvisato e metà
+    // no è peggio di niente
+    setChecking(true)
+    const quota = await callAction(() => checkEmailQuota(targets.length))
+    setChecking(false)
+    if (!quota.ok) {
+      setBlocked(quota.error)
+      return
+    }
     setPhase("running")
     let sent = 0
     const failed: Failure[] = []
@@ -199,11 +214,20 @@ export function BulkAccessInviteDialog({
               ) : null}
             </div>
 
+            {blocked ? (
+              <p
+                role="alert"
+                className="rounded-md border border-status-fix-border bg-status-fix-bg p-3 text-sm text-status-fix"
+              >
+                {blocked}
+              </p>
+            ) : null}
+
             <DialogFooter>
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 Annulla
               </Button>
-              <Button onClick={run} disabled={total === 0}>
+              <Button onClick={run} disabled={total === 0 || checking}>
                 <Send className="h-4 w-4" />
                 Invia {total > 0 ? total : ""}{" "}
                 {total === 1 ? "invito" : "inviti"}

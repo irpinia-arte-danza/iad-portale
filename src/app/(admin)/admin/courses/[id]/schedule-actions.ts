@@ -10,8 +10,12 @@ import type { ActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
 import {
   courseScheduleSchema,
+  scheduleChangeSchema,
   type CourseScheduleValues,
+  type ScheduleChangeValues,
 } from "@/lib/schemas/course-schedule"
+import { previousDay, sameSlot } from "@/lib/schedules/schedule-validity"
+import { formatDateShort, formatDateShortWithArticle } from "@/lib/utils/format"
 import { toDateOnly, toDateOnlyOrNull } from "@/lib/utils/date-only"
 import { logError } from "@/lib/logging/log-error"
 import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
@@ -128,6 +132,136 @@ export async function updateSchedule(
 
     revalidateCourse(courseId)
     return { ok: true }
+  } catch (error) {
+    return { ok: false, error: mapPrismaError(error) }
+  }
+}
+
+// Cambio di orario da un giorno in poi: il vecchio si chiude al giorno prima
+// e nasce il nuovo. Il vecchio non si riscrive: fino a quel giorno insegnante
+// e genitori devono continuare a vederlo, e le sue lezioni restano sue.
+export async function changeScheduleFrom(
+  scheduleId: string,
+  values: ScheduleChangeValues,
+): Promise<ActionResult<{ id: string }>> {
+  const { userId } = await requireAdmin()
+
+  const idParsed = uuidSchema.safeParse(scheduleId)
+  if (!idParsed.success) {
+    return { ok: false, error: "Identificativo orario non valido" }
+  }
+  const parsed = scheduleChangeSchema.safeParse(values)
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Dati non validi",
+    }
+  }
+  const from = toDateOnly(parsed.data.from)
+  const slot = {
+    dayOfWeek: parsed.data.dayOfWeek,
+    startTime: parsed.data.startTime,
+    endTime: parsed.data.endTime,
+    location: parsed.data.location || null,
+  }
+
+  try {
+    const existing = await prisma.courseSchedule.findUnique({
+      where: { id: idParsed.data },
+      select: {
+        courseId: true,
+        dayOfWeek: true,
+        startTime: true,
+        endTime: true,
+        location: true,
+        validFrom: true,
+        validTo: true,
+      },
+    })
+    if (!existing) return { ok: false, error: "Orario non trovato" }
+    if (sameSlot(existing, slot)) {
+      return { ok: false, error: "Il nuovo orario è uguale a quello di adesso" }
+    }
+    if (from.getTime() <= existing.validFrom.getTime()) {
+      return {
+        ok: false,
+        error: `Questo orario comincia ${formatDateShortWithArticle(existing.validFrom)}: scegli una data successiva, oppure usa «Correggi un errore»`,
+      }
+    }
+    if (existing.validTo && from.getTime() > existing.validTo.getTime()) {
+      return {
+        ok: false,
+        error: `Questo orario finisce già ${formatDateShortWithArticle(existing.validTo)}`,
+      }
+    }
+
+    // Lezioni già aperte con il vecchio orario dopo quella data: chiuderlo
+    // prima le lascerebbe fuori dal suo periodo
+    const lastLesson = await prisma.lesson.findFirst({
+      where: { scheduleId: idParsed.data, date: { gte: from } },
+      orderBy: { date: "desc" },
+      select: { date: true },
+    })
+    if (lastLesson) {
+      return {
+        ok: false,
+        error: `Con l'orario di adesso c'è già una lezione del ${formatDateShort(lastLesson.date)}: scegli una data successiva`,
+      }
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      // Solo se nel frattempo nessuno l'ha chiuso: due invii insieme non
+      // devono lasciare due orari nuovi
+      const closed = await tx.courseSchedule.updateMany({
+        where: {
+          id: idParsed.data,
+          validFrom: existing.validFrom,
+          validTo: existing.validTo,
+        },
+        data: { validTo: previousDay(from) },
+      })
+      if (closed.count === 0) return null
+
+      const next = await tx.courseSchedule.create({
+        data: {
+          ...slot,
+          courseId: existing.courseId,
+          validFrom: from,
+          validTo: existing.validTo,
+        },
+        select: { id: true },
+      })
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: "SCHEDULE_UPDATE",
+          entityType: "CourseSchedule",
+          entityId: idParsed.data,
+          changes: {
+            change: "CHANGE_FROM",
+            from: from.toISOString().slice(0, 10),
+            before: {
+              dayOfWeek: existing.dayOfWeek,
+              startTime: existing.startTime,
+              endTime: existing.endTime,
+              location: existing.location,
+            },
+            after: slot,
+            newScheduleId: next.id,
+          },
+        },
+      })
+      return next
+    })
+    if (!created) {
+      return {
+        ok: false,
+        error: "Questo orario è appena stato cambiato: ricarica la pagina",
+      }
+    }
+
+    revalidateCourse(existing.courseId)
+    return { ok: true, data: { id: created.id } }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
   }

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/card"
 import { ATTENDANCE_EDIT_DAYS, attendanceEditCutoff } from "@/lib/attendance/edit-window"
 import { prisma } from "@/lib/prisma"
+import { ACTIVE_ENROLLMENT } from "@/lib/enrollments/active-enrollment"
 import { requireTeacher } from "@/lib/auth/require-teacher"
 import { formatDateLong } from "@/lib/utils/format"
 
@@ -71,10 +72,7 @@ export default async function SessionPage({ params }: PageProps) {
   const enrollments = await prisma.courseEnrollment.findMany({
     where: {
       courseId: lesson.schedule.course.id,
-      withdrawalDate: null,
-      deletedAt: null,
-      academicYear: { isCurrent: true },
-      athlete: { deletedAt: null },
+      ...ACTIVE_ENROLLMENT,
     },
     select: {
       athlete: { select: { id: true, firstName: true, lastName: true } },
