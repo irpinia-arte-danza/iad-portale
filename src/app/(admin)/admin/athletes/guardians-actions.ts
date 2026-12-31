@@ -16,8 +16,10 @@ import {
   type GuardianRelationValues,
   type NewGuardianParentValues,
 } from "@/lib/schemas/guardian"
+import { duplicatesFound, type DuplicatesFound } from "@/lib/people/duplicates"
+import { findParentDuplicates } from "@/lib/people/find-duplicates"
 import { logError } from "@/lib/logging/log-error"
-import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
+import { FISCAL_CODE_TAKEN, GENERIC_ERROR_MESSAGE } from "@/lib/errors"
 import { logAudit } from "@/lib/audit/log-audit"
 
 const ATHLETES_PATH = "/admin/athletes"
@@ -35,7 +37,7 @@ function mapPrismaError(error: unknown): string {
     if (error.code === "P2002") {
       const target = (error.meta?.target as string[] | undefined) ?? []
       if (target.includes("fiscal_code")) {
-        return "C'è già un genitore con questo codice fiscale: cercalo in «Esistente»"
+        return FISCAL_CODE_TAKEN
       }
       return "Questo genitore è già collegato a questa allieva"
     }
@@ -125,6 +127,7 @@ export async function linkExistingGuardian(
       changes: { athleteId: athleteIdParsed.data, parentId: parentIdParsed.data, relationship: parsed.data.relationship },
     })
     revalidatePath(`${ATHLETES_PATH}/${athleteIdParsed.data}`)
+    revalidatePath(`/admin/parents/${parentIdParsed.data}`)
     return { ok: true }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
@@ -134,8 +137,10 @@ export async function linkExistingGuardian(
 export async function linkNewGuardian(
   athleteId: string,
   parentData: NewGuardianParentValues,
-  relationData: GuardianRelationValues
-): Promise<ActionResult<{ parentId: string }>> {
+  relationData: GuardianRelationValues,
+  // Schede simili già viste: «Crea lo stesso»
+  acceptedDuplicates: string[] = []
+): Promise<ActionResult<{ parentId: string }> | DuplicatesFound> {
   const { userId } = await requireAdmin()
 
   const athleteIdParsed = uuidSchema.safeParse(athleteId)
@@ -162,6 +167,12 @@ export async function linkNewGuardian(
   }
 
   try {
+    const duplicates = await findParentDuplicates(parentParsed.data, {
+      acceptedIds: acceptedDuplicates,
+      athleteId: athleteIdParsed.data,
+    })
+    if (duplicates.length > 0) return duplicatesFound(duplicates)
+
     const result = await prisma.$transaction(async (tx) => {
       const cleanedParent = cleanEmptyStrings(parentParsed.data)
       const parent = await tx.parent.create({

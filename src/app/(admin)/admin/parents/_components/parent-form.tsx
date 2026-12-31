@@ -26,9 +26,11 @@ import {
 } from "@/components/ui/form"
 import { Separator } from "@/components/ui/separator"
 import { AnagraficaCompletaSection } from "@/components/forms/anagrafica-completa-section"
+import { DuplicateDialog } from "@/components/forms/duplicate-dialog"
 import { MissingEmailNotice } from "@/components/forms/missing-email-notice"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
+import type { PersonDuplicate } from "@/lib/people/duplicates"
 import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
 
 interface ParentFormProps {
@@ -37,6 +39,8 @@ interface ParentFormProps {
   parentId?: string
   // Il genitore ha già un account: l'email non si può togliere
   hasAccess?: boolean
+  // Dal passo «Completa i dati» di un'allieva: la sezione è già aperta
+  anagraficaOpen?: boolean
   onSuccess?: () => void
 }
 
@@ -45,9 +49,11 @@ export function ParentForm({
   defaultValues,
   parentId,
   hasAccess = false,
+  anagraficaOpen = false,
   onSuccess,
 }: ParentFormProps) {
   const [isPending, startTransition] = useActionPending()
+  const [duplicates, setDuplicates] = useState<PersonDuplicate[]>([])
 
   const form = useForm<ParentCreateValues>({
     resolver: zodResolver(parentFormSchema({ hasAccess })),
@@ -77,16 +83,25 @@ export function ParentForm({
   const [loginEmail, setLoginEmail] = useState<PendingLoginEmail | null>(null)
 
   function onSubmit(values: ParentCreateValues) {
+    save(values, [])
+  }
+
+  function save(values: ParentCreateValues, acceptedDuplicates: string[]) {
     startTransition(async () => {
       if (mode === "create") {
-        const result = await callAction(() => createParent(values))
+        const result = await callAction(() =>
+          createParent(values, acceptedDuplicates),
+        )
         if (result.ok) {
+          setDuplicates([])
           toast.success("Genitore aggiunto", {
             description:
               "Nessuna email è partita: invia l'accesso dalla lista Genitori quando i dati sono completi.",
           })
           form.reset()
           onSuccess?.()
+        } else if ("duplicates" in result) {
+          setDuplicates(result.duplicates)
         } else {
           toast.error(result.error)
         }
@@ -99,6 +114,8 @@ export function ParentForm({
         if (result.ok) {
           toast.success("Modifiche salvate")
           onSuccess?.()
+        } else if ("duplicates" in result) {
+          setDuplicates(result.duplicates)
         } else {
           toast.error(result.error)
         }
@@ -214,7 +231,11 @@ export function ParentForm({
 
         <Separator />
 
-        <AnagraficaCompletaSection personLabel="genitore" showDateOfBirth />
+        <AnagraficaCompletaSection
+          personLabel="genitore"
+          showDateOfBirth
+          defaultOpen={anagraficaOpen}
+        />
 
         <Separator />
 
@@ -285,6 +306,23 @@ export function ParentForm({
           </Button>
         </div>
       </form>
+      <DuplicateDialog
+        duplicates={duplicates}
+        onClose={() => setDuplicates([])}
+        createAnyway={
+          mode === "create"
+            ? {
+                label: "Crea lo stesso",
+                onClick: () =>
+                  save(
+                    form.getValues(),
+                    duplicates.map((d) => d.id),
+                  ),
+              }
+            : undefined
+        }
+        pending={isPending}
+      />
     </Form>
   )
 }

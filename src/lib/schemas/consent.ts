@@ -57,3 +57,26 @@ export const consentSchema = z.object({
 })
 
 export type ConsentValues = z.infer<typeof consentSchema>
+
+// Chi può aver firmato: i genitori collegati e, se maggiorenne, l'allieva
+export type ConsentSigner = { value: string; label: string }
+
+export function consentSigners(
+  athlete: {
+    firstName: string
+    parentRelations: {
+      parent: { id: string; firstName: string; lastName: string }
+    }[]
+  },
+  isAdult: boolean,
+): ConsentSigner[] {
+  return [
+    ...athlete.parentRelations.map(({ parent }) => ({
+      value: parent.id,
+      label: `${parent.firstName} ${parent.lastName} (genitore)`,
+    })),
+    ...(isAdult
+      ? [{ value: SIGNED_BY_ATHLETE, label: `${athlete.firstName} (l'allieva)` }]
+      : []),
+  ]
+}

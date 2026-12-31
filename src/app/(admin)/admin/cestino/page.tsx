@@ -16,7 +16,12 @@ import {
   getDeletedTeachers,
 } from "./queries"
 
-export default async function CestinoPage() {
+export default async function CestinoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ categoria?: string }>
+}) {
+  const { categoria } = await searchParams
   const [
     counts,
     athletes,
@@ -52,6 +57,7 @@ export default async function CestinoPage() {
       />
       <ResourceContent>
         <CestinoClient
+          initialCategory={categoria}
           counts={counts}
           athletes={athletes}
           parents={parents}

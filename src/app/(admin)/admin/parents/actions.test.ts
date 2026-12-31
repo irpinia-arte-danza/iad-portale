@@ -9,6 +9,7 @@ const ID = "80f01ba8-5f62-4273-adbd-2ccb2597ac41"
 const state = {
   parent: { id: ID, userId: null as string | null, email: "anna@example.it" as string | null },
   writes: [] as Record<string, unknown>[],
+  existing: [] as Record<string, unknown>[],
 }
 
 // L'account con cui entra, come lo vedono Supabase e il database
@@ -53,6 +54,7 @@ vi.mock("@/lib/prisma", () => {
     parent: {
       findUnique: async () => state.parent,
       findFirst: async () => state.parent,
+      findMany: async () => state.existing,
       create: write,
       update: write,
     },
@@ -81,6 +83,7 @@ const VALUES = {
 beforeEach(() => {
   state.parent = { id: ID, userId: null, email: null }
   state.writes = []
+  state.existing = []
   Object.assign(account, {
     email: "anna@example.it",
     userEmail: "anna@example.it",
@@ -180,5 +183,64 @@ describe("cambio email di un genitore che ha già un accesso", () => {
     account.email = "vecchia@example.it"
     expect(await alignParentLoginEmail(ID)).toEqual({ ok: true })
     expect(account.email).toBe("anna@example.it")
+  })
+})
+
+describe("genitore che c'è già", () => {
+  const rosa = {
+    id: "0b9d7a55-6f3f-4a55-9a53-6f1f0f7f0001",
+    firstName: "Rosa",
+    lastName: "Abate",
+    email: "rosa@example.com",
+    phone: "+39 333 1234567",
+    fiscalCode: "BTARSO80A41A509X",
+    deletedAt: null as Date | null,
+    athleteRelations: [
+      { athleteId: "a1", relationship: "MOTHER" },
+      { athleteId: "a2", relationship: "MOTHER" },
+      { athleteId: "a3", relationship: "MOTHER" },
+    ],
+  }
+
+  it("stessa email: si ferma e lo dice; «Crea lo stesso» crea", async () => {
+    state.existing = [rosa]
+    const values = { ...VALUES, email: "Rosa@Example.com" }
+    expect(await createParent(values)).toMatchObject({
+      ok: false,
+      error: "C'è già Rosa Abate, 3 allieve.",
+      duplicates: [{ id: rosa.id, matches: ["email"], inTrash: false }],
+    })
+    expect(state.writes).toEqual([])
+    expect(await createParent(values, [rosa.id])).toMatchObject({ ok: true })
+    expect(state.writes).toHaveLength(1)
+  })
+
+  it("codice fiscale nel Cestino: lo dice, e non si può forzare", async () => {
+    state.existing = [{ ...rosa, deletedAt: new Date() }]
+    const values = { ...VALUES, fiscalCode: rosa.fiscalCode }
+    const expected = {
+      ok: false,
+      error: "C'è già Rosa Abate, ma è nel Cestino.",
+      duplicates: [{ inTrash: true, matches: ["fiscalCode"] }],
+    }
+    expect(await createParent(values)).toMatchObject(expected)
+    expect(await createParent(values, [rosa.id])).toMatchObject(expected)
+    expect(await updateParent(ID, values)).toMatchObject(expected)
+    expect(state.writes).toEqual([])
+  })
+
+  it("in modifica il proprio codice fiscale va bene", async () => {
+    state.existing = [{ ...rosa, id: ID }]
+    expect(await updateParent(ID, { ...VALUES, fiscalCode: rosa.fiscalCode })).toEqual({ ok: true })
+  })
+  it("codice fiscale di un altro: l'email con cui entra non si tocca", async () => {
+    state.parent = { id: ID, userId: "u-1", email: "anna@example.it" }
+    state.existing = [rosa]
+    const values = { ...VALUES, email: "nuova@example.it", fiscalCode: rosa.fiscalCode }
+    expect(await updateParent(ID, values, { loginEmailConfirmed: true })).toMatchObject({
+      ok: false,
+      duplicates: [{ id: rosa.id }],
+    })
+    expect([account.email, state.writes.length]).toEqual(["anna@example.it", 0])
   })
 })

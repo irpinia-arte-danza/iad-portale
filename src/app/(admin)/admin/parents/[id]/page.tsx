@@ -16,6 +16,8 @@ import { EmailLogTable } from "../../_components/email-log/table"
 import { getParentEmailLog } from "../../_components/email-log/queries"
 import { ResourceContent } from "../../_components/resource-content"
 import { ResourceHeader } from "../../_components/resource-header"
+import { AthleteCreateDialog } from "../../athletes/_components/athlete-create-dialog"
+import { familyDefaults } from "@/lib/people/family-defaults"
 import { ParentAnagraficaDisplay } from "../_components/parent-anagrafica-display"
 import { ParentDetailHeader } from "../_components/parent-detail-header"
 import { ParentRelationEditButton } from "../_components/parent-relation-edit-button"
@@ -80,6 +82,7 @@ export default async function ParentDetailPage({
   // Nome Cognome: nel titolo di una scheda si sta guardando una persona,
   // non la si sta cercando in un elenco ordinato per cognome
   const nome = fullName(parent)
+  const family = familyDefaults(parent)
   const athleteCount = parent.athleteRelations.length
 
   return (
@@ -116,15 +119,25 @@ export default async function ParentDetailPage({
           <ParentAnagraficaDisplay parent={parent} />
 
           <Card>
-            <CardHeader>
-              <CardTitle>Allieve collegate</CardTitle>
-              <CardDescription>
-                {athleteCount === 0
-                  ? "Nessuna allieva collegata"
-                  : athleteCount === 1
-                    ? "1 allieva"
-                    : `${athleteCount} allieve`}
-              </CardDescription>
+            <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+              <div className="space-y-1.5">
+                <CardTitle>Allieve collegate</CardTitle>
+                <CardDescription>
+                  {athleteCount === 0
+                    ? "Nessuna allieva collegata"
+                    : athleteCount === 1
+                      ? "1 allieva"
+                      : `${athleteCount} allieve`}
+                </CardDescription>
+              </div>
+              <AthleteCreateDialog
+                guardian={{
+                  id: parent.id,
+                  name: nome,
+                  relationship: family.relationship,
+                }}
+                defaultValues={family.values}
+              />
             </CardHeader>
             <CardContent>
               {athleteCount === 0 ? (
@@ -132,7 +145,8 @@ export default async function ParentDetailPage({
                   <UserRound className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
                   <p className="text-xs text-muted-foreground">
                     Nessuna allieva risulta collegata a questo genitore.
-                    Collegalo dalla scheda di un&apos;allieva.
+                    Usa «Aggiungi figlia», o collegalo dalla scheda di
+                    un&apos;allieva che c&apos;è già.
                   </p>
                 </div>
               ) : (

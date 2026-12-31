@@ -77,6 +77,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.64 Solleciti per famiglia: un messaggio, tutte le rate
   - §17.65 iPad: riquadri che chiedono conferma, campo euro, misure per il dito
   - §17.66 Ricevute: il lock sul pagamento, chi la riceve, il font dei PDF
+  - §17.67 Doppioni: «C'è già», e i dati che mancano alla scheda
   - §17.68 Accessi: tre contatori, due email da tenere uguali, l'invito già usato
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
@@ -545,6 +546,11 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **A chi si manda lo decide `recipientEmail`** (`receipt-email.ts`): l'indirizzo congelato; quello che la stessa persona ha oggi in anagrafica solo se il congelato manca o è tornato indietro. Mai l'altro genitore. `payerEmail` da solo non dice se la ricevuta si può inviare.
 - **La finestra della ricevuta in Pagamenti vive in `payments/layout.tsx`** (`useIssueReceipt`), non nella riga: con «Senza ricevuta» la riga sparisce appena emessa, e all'ultima sparisce l'elenco (stesso problema di §17.38).
 - **I PDF usano Geist, da `src/lib/pdf/fonts.ts`**: `PDF_FONT` e `PDF_FONT_BOLD`, mai `"Helvetica"`, che non scrive ș ț ł ë ę. Non c'è il corsivo: `fontStyle: "italic"` farebbe fallire la generazione. I file sono in `public/fonts`; sul server arrivano con `outputFileTracingIncludes`, quindi **una route nuova che genera PDF fuori da `/admin`, `/ricevute` e `/api` va aggiunta lì**, o funziona in locale e si rompe su Vercel. I due TTF **non hanno glifi composti** (scomposti con fontTools, `DecomposingRecordingPen`): con quelli originali una «D» letta la prima volta come pezzo di «Đ» restava senza codice nella cache di fontkit, e nei PDF successivi non si trovava né copiava. Anche i timbri «ANNULLATA» e «ANTEPRIMA» sono una pagina trasparente di react-pdf (`receipt-stamp.tsx`), che pdf-lib appoggia sopra il file: pdf-lib da solo scrive solo WinAnsi, e nel motivo dello storno le lettere straniere diventavano «?».
+
+**§17.67 Doppioni: «C'è già», e i dati che mancano alla scheda** (dicembre 2026, audit UX U12, U27, tecnico B21):
+- **Chi crea un genitore o un'allieva passa da `findParentDuplicates` / `findAthleteDuplicates`** (`src/lib/people`) prima di scrivere. La action risponde `duplicatesFound(…)` e il modulo apre `DuplicateDialog`; «Crea lo stesso» richiama la action con gli id già visti, quindi una scheda simile comparsa nel frattempo ferma di nuovo.
+- **Il Cestino conta**: il codice fiscale è unico anche per le schede eliminate, che cercandole non si trovano. Con il codice fiscale uguale non c'è «Crea lo stesso».
+- **I dati obbligatori per tessera e ricevuta stanno in `anagrafica-fields.ts`**, letto da «Da completare» e dalla coda di Tessere: un campo aggiunto solo da una parte fa dire «Scheda completa» a una scheda che Tessere segna incompleta.
 
 **§17.68 Accessi: tre contatori, due email da tenere uguali, l'invito già usato** (dicembre 2026, audit tecnico M3, M4, M6, B2):
 - **Tentativi** (`src/lib/auth/login-attempts.ts`, `LOGIN_LIMITS`): 5 su email + IP, 20 sulla sola email, 30 sul solo IP, in 10 minuti; blocco di 15. Con il limite stretto sulla sola email bastavano cinque errori di un estraneo per chiudere fuori l'admin. Contano solo gli errori dopo l'ultimo accesso riuscito **di quella email**: entrare con un account proprio non azzera, sul contatore dell'IP, gli errori fatti sulle email degli altri. «Password dimenticata» resta a 5 richieste per IP.

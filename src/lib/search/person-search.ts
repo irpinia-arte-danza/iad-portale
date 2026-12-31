@@ -49,6 +49,11 @@ function withoutAccents(text: string): string {
     .replace(/[’‘`]/g, "'")
 }
 
+// Per confrontare due nomi: "D’Amico Nicolò" → "d'amico nicolo"
+export function normalizeName(text: string): string {
+  return withoutAccents(text).toLowerCase().trim()
+}
+
 function spellingsOf(term: string): string[] {
   const base = withoutAccents(term)
   const out = new Set([base, term.normalize("NFC")])

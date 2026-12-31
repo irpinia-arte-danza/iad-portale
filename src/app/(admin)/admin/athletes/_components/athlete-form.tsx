@@ -5,10 +5,11 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { Gender } from "@prisma/client"
+import { Gender, type ParentRelationship } from "@prisma/client"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Form,
@@ -27,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { DuplicateDialog } from "@/components/forms/duplicate-dialog"
 import { AnagraficaCompletaSection } from "@/components/forms/anagrafica-completa-section"
 import {
   EMPTY_NEW_ATHLETE_CERTIFICATE,
@@ -42,6 +44,8 @@ import {
   genderOptions,
   type AthleteCreateValues,
 } from "@/lib/schemas/athlete"
+import { relationshipOptions } from "@/lib/schemas/guardian"
+import type { PersonDuplicate } from "@/lib/people/duplicates"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
@@ -52,14 +56,19 @@ import { createAthlete, updateAthlete } from "../actions"
 import { AthleteContactFields } from "./athlete-contact-fields"
 import { NewAthleteCertificateFields } from "./new-athlete-certificate-fields"
 
-interface AthleteFormProps {
+export interface AthleteFormProps {
   mode: "create" | "edit"
   defaultValues?: Partial<AthleteCreateValues>
   athleteId?: string
   // Genitori collegati: decide se i contatti dell'allieva sono un dettaglio
   // o l'unico recapito. In creazione è sempre 0 — i genitori si collegano
-  // dopo, dalla scheda dell'allieva.
+  // dopo, dalla scheda dell'allieva — tranne con «Aggiungi figlia».
   linkedParents?: number
+  // Creazione dalla scheda di un genitore: l'allieva nasce già collegata.
+  // null = parentela ancora da scegliere
+  guardian?: { id: string; name: string; relationship: ParentRelationship | null }
+  // «Completa l'anagrafica»: codice fiscale e residenza già in vista
+  anagraficaOpen?: boolean
   // In creazione riceve l'id della nuova allieva, così chi apre il form può
   // portare subito alla sua scheda
   onSuccess?: (athleteId?: string) => void
@@ -70,9 +79,16 @@ export function AthleteForm({
   defaultValues,
   athleteId,
   linkedParents = 0,
+  guardian,
+  anagraficaOpen = false,
   onSuccess,
 }: AthleteFormProps) {
   const [isPending, startTransition] = useActionPending()
+  const [duplicates, setDuplicates] = useState<PersonDuplicate[]>([])
+  const [relationship, setRelationship] = useState(
+    guardian?.relationship ?? null,
+  )
+  const [relationshipMissing, setRelationshipMissing] = useState(false)
   const [certificate, setCertificate] = useState<NewAthleteCertificate>(
     EMPTY_NEW_ATHLETE_CERTIFICATE,
   )
@@ -109,16 +125,27 @@ export function AthleteForm({
   const { formRef, onInvalid } = useFormErrorGuide(form.control)
 
   function onSubmit(values: AthleteCreateValues) {
+    save(values, [])
+  }
+
+  function save(values: AthleteCreateValues, acceptedDuplicates: string[]) {
     if (mode === "edit") {
       startTransition(async () => {
         const result = await callAction(() => updateAthlete(athleteId!, values))
         if (result.ok) {
           toast.success("Modifiche salvate")
           onSuccess?.()
+        } else if ("duplicates" in result) {
+          setDuplicates(result.duplicates)
         } else {
           toast.error(result.error)
         }
       })
+      return
+    }
+
+    if (guardian && !relationship) {
+      setRelationshipMissing(true)
       return
     }
 
@@ -135,11 +162,21 @@ export function AthleteForm({
     const withCertificate = !isNewAthleteCertificateEmpty(certificate)
 
     startTransition(async () => {
-      const result = await callAction(() => createAthlete(values))
+      const result = await callAction(() =>
+        createAthlete(values, {
+          acceptedDuplicates,
+          guardian:
+            guardian && relationship
+              ? { parentId: guardian.id, relationship }
+              : undefined,
+        }),
+      )
       if (!result.ok) {
-        toast.error(result.error)
+        if ("duplicates" in result) setDuplicates(result.duplicates)
+        else toast.error(result.error)
         return
       }
+      setDuplicates([])
 
       // Il certificato si salva dopo l'allieva: se fallisce, l'allieva resta
       const newAthleteId = result.data?.id
@@ -185,6 +222,40 @@ export function AthleteForm({
         className="space-y-6"
         noValidate
       >
+        {guardian ? (
+          <div className="space-y-2">
+            <Label htmlFor="guardian-relationship">
+              Grado di parentela di {guardian.name}
+            </Label>
+            <Select
+              value={relationship ?? ""}
+              onValueChange={(value) => {
+                setRelationship(value as ParentRelationship)
+                setRelationshipMissing(false)
+              }}
+            >
+              <SelectTrigger
+                id="guardian-relationship"
+                aria-invalid={relationshipMissing}
+              >
+                <SelectValue placeholder="Scegli il grado di parentela" />
+              </SelectTrigger>
+              <SelectContent>
+                {relationshipOptions.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {relationshipMissing ? (
+              <p className="text-sm text-destructive">
+                Scegli il grado di parentela
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             control={form.control}
@@ -275,7 +346,10 @@ export function AthleteForm({
 
         <Separator />
 
-        <AnagraficaCompletaSection personLabel="allieva" />
+        <AnagraficaCompletaSection
+          personLabel="allieva"
+          defaultOpen={anagraficaOpen}
+        />
 
         <Separator />
 
@@ -346,6 +420,23 @@ export function AthleteForm({
           </Button>
         </div>
       </form>
+      <DuplicateDialog
+        duplicates={duplicates}
+        onClose={() => setDuplicates([])}
+        createAnyway={
+          mode === "create"
+            ? {
+                label: "È un'altra persona",
+                onClick: () =>
+                  save(
+                    form.getValues(),
+                    duplicates.map((d) => d.id),
+                  ),
+              }
+            : undefined
+        }
+        pending={isPending}
+      />
     </Form>
   )
 }

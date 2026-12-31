@@ -123,6 +123,7 @@ export function ParentDetailHeader({
             mode="edit"
             parentId={parent.id}
             hasAccess={parent.userId !== null}
+            anagraficaOpen={startEditing}
             defaultValues={{
               firstName: parent.firstName,
               lastName: parent.lastName,

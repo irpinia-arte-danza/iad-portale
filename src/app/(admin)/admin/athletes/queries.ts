@@ -72,7 +72,16 @@ const athleteListInclude = Prisma.validator<Prisma.AthleteInclude>()({
     select: {
       isPrimaryPayer: true,
       isPrimaryContact: true,
-      parent: { select: { id: true, firstName: true, lastName: true } },
+      parent: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          // Per il passo «Completa i dati» di chi paga
+          email: true,
+          fiscalCode: true,
+        },
+      },
     },
   },
   enrollments: {
@@ -200,6 +209,8 @@ function toListRow(
         dateOfBirth: record.dateOfBirth,
         email: record.email,
         linkedParents: parentRelations.length,
+        parents: parentRelations,
+        details: record,
         enrollments,
         certificates: medicalCertificates,
         cards: affiliations,

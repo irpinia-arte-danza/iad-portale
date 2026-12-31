@@ -37,17 +37,20 @@ const SECTION_FIELDS_WITHOUT_BIRTH = SECTION_FIELDS.filter(
 interface AnagraficaCompletaSectionProps {
   personLabel?: string
   showDateOfBirth?: boolean
+  defaultOpen?: boolean
 }
 
 export function AnagraficaCompletaSection<T extends FieldValues>({
   personLabel: _personLabel = "persona",
   showDateOfBirth = false,
+  defaultOpen = false,
 }: AnagraficaCompletaSectionProps) {
   const form = useFormContext<T>()
   const [open, setOpen] = useSectionWithErrors(
     form.control,
     // Per l'allieva la data di nascita sta fuori da questa sezione
     showDateOfBirth ? SECTION_FIELDS : SECTION_FIELDS_WITHOUT_BIRTH,
+    defaultOpen,
   )
 
   return (

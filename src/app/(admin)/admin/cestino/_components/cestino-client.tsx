@@ -193,6 +193,8 @@ type Props = {
   enrollments: EnrollmentRow[]
   showcases: ShowcaseRow[]
   costumes: CostumeRow[]
+  // ?categoria=: da «C'è già, ma è nel Cestino»
+  initialCategory?: string
 }
 
 
@@ -234,6 +236,7 @@ const RESTORE_FN = {
 } as const
 
 export function CestinoClient({
+  initialCategory,
   counts,
   athletes,
   parents,
@@ -449,7 +452,10 @@ export function CestinoClient({
   // su Allieve, quasi sempre vuota, e il cestino sembrava vuoto anche
   // quando non lo era
   const firstWithItems = firstCategoryWithItems(categories)
-  const [chosen, setChosen] = React.useState<string | null>(null)
+  const [chosen, setChosen] = React.useState<string | null>(
+    categories.find((c) => c.key === initialCategory && c.count > 0)?.key ??
+      null,
+  )
   const active = chosen ?? firstWithItems ?? categories[0].key
 
   // Vuoto del tutto: una sola cosa da dire, non dieci schede vuote
