@@ -61,6 +61,7 @@ import {
   restoreMedicalCertificate,
   restoreParent,
   restoreShowcase,
+  restoreStage,
   restoreTeacher,
 } from "../actions"
 
@@ -85,6 +86,7 @@ type EntityKind =
   | "cert"
   | "card"
   | "enrollment"
+  | "stage"
   | "showcase"
   | "costume"
 
@@ -97,6 +99,7 @@ type Counts = {
   certs: number
   cards: number
   enrollments: number
+  stages: number
   showcases: number
   costumes: number
 }
@@ -145,6 +148,13 @@ type CertRow = {
   deletedAt: Date | null
   athlete: { id: string; firstName: string; lastName: string }
 }
+type StageRow = {
+  id: string
+  title: string
+  date: Date
+  deletedAt: Date | null
+  _count: { enrollments: number }
+}
 type ShowcaseRow = {
   id: string
   title: string
@@ -191,6 +201,7 @@ type Props = {
   certs: CertRow[]
   cards: CardRow[]
   enrollments: EnrollmentRow[]
+  stages: StageRow[]
   showcases: ShowcaseRow[]
   costumes: CostumeRow[]
   // ?categoria=: da «C'è già, ma è nel Cestino»
@@ -231,6 +242,7 @@ const RESTORE_FN = {
   cert: (id: string) => callAction(() => restoreMedicalCertificate(id)),
   card: (id: string) => callAction(() => restoreAffiliationCard(id)),
   enrollment: (id: string) => callAction(() => restoreEnrollment(id)),
+  stage: (id: string) => callAction(() => restoreStage(id)),
   showcase: (id: string) => callAction(() => restoreShowcase(id)),
   costume: (id: string) => callAction(() => restoreCostume(id)),
 } as const
@@ -246,6 +258,7 @@ export function CestinoClient({
   certs,
   cards,
   enrollments,
+  stages,
   showcases,
   costumes,
 }: Props) {
@@ -258,7 +271,11 @@ export function CestinoClient({
     const fn = RESTORE_FN[confirm.kind]
     const result = await fn(confirm.id)
     if (result.ok) {
-      toast.success(`${confirm.label} ripristinato`)
+      toast.success(`Ripristino riuscito: ${confirm.label}`)
+      // Resta a schermo finché non si chiude: c'è qualcosa da sistemare
+      if (result.data?.notice) {
+        toast.warning(result.data.notice, { duration: Infinity })
+      }
       setConfirm(null)
     } else {
       toast.error(result.error)
@@ -408,6 +425,24 @@ export function CestinoClient({
         ],
         label: `${fullName(e.athlete)} · ${e.course.name}`,
         kind: "enrollment",
+      })),
+    },
+    {
+      key: "stages",
+      label: "Stage",
+      count: counts.stages,
+      emptyTitle: "Nessuno stage nel cestino",
+      columns: ["Stage", "Data", "Iscritte", "Eliminato"],
+      rows: stages.map((s) => ({
+        id: s.id,
+        cells: [
+          s.title,
+          formatDateShort(new Date(s.date)),
+          String(s._count.enrollments),
+          daysAgo(s.deletedAt),
+        ],
+        label: s.title,
+        kind: "stage",
       })),
     },
     {

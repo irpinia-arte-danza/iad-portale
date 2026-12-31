@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
+import { countShowcasePayments } from "@/lib/events/paid-count"
 
 import { ResourceContent } from "../../_components/resource-content"
 import { ResourceHeader } from "../../_components/resource-header"
@@ -48,9 +49,10 @@ export default async function ShowcaseDetailPage({
       : "info"
   ) as TabKey
 
-  const [enrollableAthletes, costumes] = await Promise.all([
+  const [enrollableAthletes, costumes, paidCount] = await Promise.all([
     listShowcaseEnrollableAthletes(id),
     listShowcaseCostumes(id),
+    countShowcasePayments(id),
   ])
 
   const confirmedCount = showcase.participations.filter((p) => p.confirmed).length
@@ -96,7 +98,9 @@ export default async function ShowcaseDetailPage({
             ]}
           />
 
-          {activeTab === "info" && <ShowcaseInfoTab showcase={showcase} />}
+          {activeTab === "info" && (
+            <ShowcaseInfoTab showcase={showcase} paidCount={paidCount} />
+          )}
           {activeTab === "partecipanti" && (
             <ShowcaseRosterTab
               showcase={showcase}

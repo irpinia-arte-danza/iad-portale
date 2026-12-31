@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
+import { PaidEventWarning } from "@/components/paid-event-warning"
 import { Switch } from "@/components/ui/switch"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
@@ -29,9 +30,11 @@ import type { StageWithDetails } from "../../queries"
 
 type Props = {
   stage: StageWithDetails
+  // Pagamenti già registrati per questo stage
+  paidCount: number
 }
 
-export function StageInfoTab({ stage }: Props) {
+export function StageInfoTab({ stage, paidCount }: Props) {
   const router = useRouter()
   const [pendingToggle, startToggleTransition] = useActionPending()
   const [pendingDelete, startDeleteTransition] = useActionPending()
@@ -53,11 +56,12 @@ export function StageInfoTab({ stage }: Props) {
 
   function onDelete() {
     startDeleteTransition(async () => {
-      const res = await callAction(() => softDeleteStage(stage.id))
+      const res = await callAction(() => softDeleteStage(stage.id, paidCount))
       if (!res.ok) {
         toast.error(res.error)
+        router.refresh()
       } else {
-        toast.success("Stage cancellato")
+        toast.success("Stage spostato nel Cestino")
         router.push("/admin/stages")
         return "leaving"
       }
@@ -83,7 +87,6 @@ export function StageInfoTab({ stage }: Props) {
               location: stage.location ?? "",
               capacity: stage.capacity,
               feeEur: stage.feeCents / 100,
-              registrationOpen: stage.registrationOpen,
               registrationDeadline: stage.registrationDeadline,
             }}
           />
@@ -100,7 +103,7 @@ export function StageInfoTab({ stage }: Props) {
               <div className="flex flex-col gap-1">
                 <Label htmlFor="reg-open">Iscrizioni aperte</Label>
                 <p className="text-xs text-muted-foreground">
-                  Disattiva per congelare nuove iscrizioni
+                  Vale subito, senza salvare. Spento: nessuna può più iscriversi.
                 </p>
               </div>
               <Switch
@@ -145,13 +148,14 @@ export function StageInfoTab({ stage }: Props) {
                   <AlertDialogHeader>
                     <AlertDialogTitle>Cancellare lo stage?</AlertDialogTitle>
                     <AlertDialogDescription>
-                      Lo stage esce dagli elenchi e nessuna può più iscriversi. Le iscrizioni già fatte restano salvate. Dal portale non si può ripristinare.
+                      Lo stage va nel Cestino, da dove si può ripristinare con le sue iscrizioni. Finché è lì, le famiglie non vedono né lo stage né le rate da pagare.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
+                  <PaidEventWarning count={paidCount} />
                   <AlertDialogFooter>
                     <AlertDialogCancel>Annulla</AlertDialogCancel>
                     <AlertDialogAction onClick={onDelete}>
-                      Cancella
+                      {paidCount > 0 ? "Cancella lo stesso" : "Cancella"}
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>

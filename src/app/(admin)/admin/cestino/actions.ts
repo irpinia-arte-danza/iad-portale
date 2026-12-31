@@ -19,6 +19,7 @@ import {
   deleteAllMedicalCertFilesForAthlete,
   deleteMedicalCertFile,
 } from "@/lib/supabase/storage-medical-cert"
+import { overbookedStagesOf } from "@/lib/stages/full-stages"
 import { logError } from "@/lib/logging/log-error"
 import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
 
@@ -50,11 +51,12 @@ type EntityKind =
   | "cert"
   | "card"
   | "enrollment"
+  | "stage"
   | "showcase"
   | "costume"
 
 const REVALIDATE_PATHS: Record<EntityKind, string[]> = {
-  athlete: ["/admin/athletes"],
+  athlete: ["/admin/athletes", "/admin/stages", "/admin/showcase"],
   parent: ["/admin/parents"],
   teacher: ["/admin/teachers"],
   course: ["/admin/courses"],
@@ -62,6 +64,7 @@ const REVALIDATE_PATHS: Record<EntityKind, string[]> = {
   cert: [],
   card: ["/admin/tessere"],
   enrollment: ["/admin/scadenze"],
+  stage: ["/admin/stages", "/admin/scadenze"],
   showcase: ["/admin/showcase"],
   costume: ["/admin/showcase"],
 }
@@ -76,6 +79,7 @@ const AUDIT_ACTIONS: Record<
   | "RESTORE_CERT"
   | "RESTORE_CARD"
   | "RESTORE_ENROLLMENT"
+  | "RESTORE"
   | "RESTORE_SHOWCASE"
   | "RESTORE_COSTUME"
 > = {
@@ -87,6 +91,9 @@ const AUDIT_ACTIONS: Record<
   cert: "RESTORE_CERT",
   card: "RESTORE_CARD",
   enrollment: "RESTORE_ENROLLMENT",
+  // Senza un valore suo: aggiungerlo all'enum vorrebbe una migration, e
+  // entityType dice già che è uno stage
+  stage: "RESTORE",
   showcase: "RESTORE_SHOWCASE",
   costume: "RESTORE_COSTUME",
 }
@@ -100,6 +107,7 @@ const ENTITY_TYPE: Record<EntityKind, string> = {
   cert: "MedicalCertificate",
   card: "Affiliation",
   enrollment: "CourseEnrollment",
+  stage: "Stage",
   showcase: "Showcase",
   costume: "Costume",
 }
@@ -114,10 +122,13 @@ async function reactivateProfileUser(userId: string, role: UserRole) {
   })
 }
 
+// notice: qualcosa da sapere dopo il ripristino, che comunque è riuscito
+type RestoreResult = ActionResult<{ notice: string | null }>
+
 async function doRestore(
   kind: EntityKind,
   id: string,
-): Promise<ActionResult> {
+): Promise<RestoreResult> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -127,6 +138,7 @@ async function doRestore(
 
   try {
     let athleteIdForRevalidate: string | null = null
+    let notice: string | null = null
 
     switch (kind) {
       case "athlete": {
@@ -139,6 +151,7 @@ async function doRestore(
         if (athlete.userId) {
           await reactivateProfileUser(athlete.userId, UserRole.ATHLETE)
         }
+        notice = await overbookedStagesOf(idParsed.data)
         break
       }
       case "parent": {
@@ -230,6 +243,16 @@ async function doRestore(
         athleteIdForRevalidate = current.athleteId
         break
       }
+      case "stage":
+        // Iscrizioni e rate non sono mai state toccate: tornano con lui.
+        // Le iscrizioni restano chiuse, come le lascia la cancellazione.
+        await prisma.stage.update({
+          where: { id: idParsed.data },
+          data: { deletedAt: null },
+        })
+        notice =
+          "Le iscrizioni sono chiuse: se servono ancora, riaprile dalla scheda dello stage."
+        break
       case "showcase":
         await prisma.showcase.update({
           where: { id: idParsed.data },
@@ -261,53 +284,57 @@ async function doRestore(
       revalidatePath(`/admin/athletes/${athleteIdForRevalidate}`)
     }
 
-    return { ok: true }
+    return { ok: true, data: { notice } }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
   }
 }
 
-export async function restoreAthlete(id: string): Promise<ActionResult> {
+export async function restoreAthlete(id: string): Promise<RestoreResult> {
   return doRestore("athlete", id)
 }
 
-export async function restoreParent(id: string): Promise<ActionResult> {
+export async function restoreParent(id: string): Promise<RestoreResult> {
   return doRestore("parent", id)
 }
 
-export async function restoreTeacher(id: string): Promise<ActionResult> {
+export async function restoreTeacher(id: string): Promise<RestoreResult> {
   return doRestore("teacher", id)
 }
 
-export async function restoreCourse(id: string): Promise<ActionResult> {
+export async function restoreCourse(id: string): Promise<RestoreResult> {
   return doRestore("course", id)
 }
 
-export async function restoreExpense(id: string): Promise<ActionResult> {
+export async function restoreExpense(id: string): Promise<RestoreResult> {
   return doRestore("expense", id)
 }
 
 export async function restoreMedicalCertificate(
   id: string,
-): Promise<ActionResult> {
+): Promise<RestoreResult> {
   return doRestore("cert", id)
 }
 
 export async function restoreAffiliationCard(
   id: string,
-): Promise<ActionResult> {
+): Promise<RestoreResult> {
   return doRestore("card", id)
 }
 
-export async function restoreEnrollment(id: string): Promise<ActionResult> {
+export async function restoreEnrollment(id: string): Promise<RestoreResult> {
   return doRestore("enrollment", id)
 }
 
-export async function restoreShowcase(id: string): Promise<ActionResult> {
+export async function restoreStage(id: string): Promise<RestoreResult> {
+  return doRestore("stage", id)
+}
+
+export async function restoreShowcase(id: string): Promise<RestoreResult> {
   return doRestore("showcase", id)
 }
 
-export async function restoreCostume(id: string): Promise<ActionResult> {
+export async function restoreCostume(id: string): Promise<RestoreResult> {
   return doRestore("costume", id)
 }
 
@@ -416,10 +443,26 @@ export async function hardDeleteAthlete(
       return { ok: false, error: "Nome di conferma non corrisponde" }
     }
 
-    const paymentCount = await prisma.payment.count({
-      where: { athleteId: athlete.id },
-    })
-    if (paymentCount > 0) {
+    // Tutte le rate dell'allieva, di qualunque tipo
+    const ownSchedules = {
+      OR: [
+        { athleteId: athlete.id },
+        { courseEnrollment: { athleteId: athlete.id } },
+        { stageEnrollment: { athleteId: athlete.id } },
+        { showcaseParticipation: { athleteId: athlete.id } },
+        { costumeAssignment: { participation: { athleteId: athlete.id } } },
+      ],
+    } satisfies Prisma.PaymentScheduleWhereInput
+
+    // Contano anche le rate pagate: un incasso per due sorelle porta il nome
+    // di una sola
+    const [paymentCount, paidScheduleCount] = await Promise.all([
+      prisma.payment.count({ where: { athleteId: athlete.id } }),
+      prisma.paymentSchedule.count({
+        where: { AND: [ownSchedules, { paymentId: { not: null } }] },
+      }),
+    ])
+    if (paymentCount > 0 || paidScheduleCount > 0) {
       return { ok: false, error: COMPLIANCE_BLOCK_PAYMENT }
     }
 
@@ -441,20 +484,20 @@ export async function hardDeleteAthlete(
       prisma.medicalCertificate.deleteMany({
         where: { athleteId: athlete.id },
       }),
-      prisma.stageEnrollment.deleteMany({
-        where: { athleteId: athlete.id },
+      // Prima le rate, poi quello a cui sono legate. Le chiavi esterne delle
+      // rate sono ON DELETE SET NULL e il CHECK payment_schedules_one_event_chk
+      // pretende esattamente un collegamento: cancellare prima l'iscrizione
+      // azzera la colonna, viola il CHECK e fa saltare tutta la transazione.
+      // Nessun filtro su deletedAt: qui va via tutto, anche le rate annullate.
+      prisma.paymentSchedule.deleteMany({ where: ownSchedules }),
+      prisma.costumeAssignment.deleteMany({
+        where: { participation: { athleteId: athlete.id } },
       }),
       prisma.showcaseParticipation.deleteMany({
         where: { athleteId: athlete.id },
       }),
-      // Prima le rate, poi le iscrizioni. La FK course_enrollment_id è
-      // ON DELETE SET NULL e il CHECK payment_schedules_one_event_chk pretende
-      // esattamente un collegamento valorizzato: cancellare l'iscrizione senza
-      // le sue rate azzera la colonna e viola il CHECK, facendo saltare tutta
-      // la transazione. Nessun filtro su deletedAt: qui va via tutto, anche le
-      // rate annullate. (Il ramo del corso, sotto, fa già così.)
-      prisma.paymentSchedule.deleteMany({
-        where: { courseEnrollment: { athleteId: athlete.id } },
+      prisma.stageEnrollment.deleteMany({
+        where: { athleteId: athlete.id },
       }),
       prisma.courseEnrollment.deleteMany({
         where: { athleteId: athlete.id },

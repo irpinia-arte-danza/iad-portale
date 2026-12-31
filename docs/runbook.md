@@ -896,9 +896,17 @@ chiama**: si eseguono a mano, da Brain Digital, solo per una richiesta GDPR.
 2. Brain Digital, con la richiesta scritta di Giuseppina:
    - verifica cosa va conservato con `select count(*) from payments where
      athlete_id = …` e `… from receipts where payer_id = …`;
-   - se **non ci sono pagamenti**: esegue `hardDeleteAthlete` /
-     `hardDeleteParent` (cancellano righe e file dei bucket dei certificati e
-     delle tessere) e l'utente in `auth.users`;
+   - controlla anche le **rate pagate insieme a quelle di una sorella**: il
+     pagamento porta il nome di una sola, quindi la prima query non basta (il
+     passo 0 dell'SQL qui sotto le trova);
+   - se **non ci sono pagamenti**: segue la procedura di `hardDeleteAthlete` /
+     `hardDeleteParent` e cancella l'utente in `auth.users`. Per l'allieva
+     l'SQL equivalente è sotto. **L'ordine conta**: prima le rate (corsi,
+     contributo di iscrizione, stage, saggio, costumi), poi le assegnazioni
+     dei costumi, poi partecipazioni e iscrizioni, per ultima l'allieva;
+   - toglie i file: cartella con l'id dell'allieva nei bucket
+     `medical-certificates` e `affiliation-cards`, e i moduli dei consensi
+     (i percorsi li dà il passo 0) se nessun'altra riga di `consents` li usa;
    - se **ci sono pagamenti**: cancella solo ciò che si può (elenco sopra) e
      rende anonima l'anagrafica (nome e CF restano sulle ricevute, non
      altrove), lasciando la riga in `athletes` / `parents` con
@@ -907,6 +915,74 @@ chiama**: si eseguono a mano, da Brain Digital, solo per una richiesta GDPR.
      `UPDATE` con `changes` che dice cosa è stato anonimizzato).
 3. Giuseppina risponde alla persona elencando cosa è stato cancellato e cosa
    resta, con il motivo (obbligo fiscale decennale) e la data in cui scadrà.
+
+**SQL per l'allieva** (editor SQL di Supabase, dopo un backup: vedi sopra).
+Sostituire l'id in tutti e due i blocchi.
+
+```sql
+-- Passo 0: solo lettura. pagamenti e rate_pagate devono essere 0, nel_cestino vero
+with a as (select '00000000-0000-0000-0000-000000000000'::uuid as id),
+rate as (
+  select ps.* from payment_schedules ps, a
+  where ps.athlete_id = a.id
+     or ps.course_enrollment_id in (select id from course_enrollments where athlete_id = a.id)
+     or ps.stage_enrollment_id in (select id from stage_enrollments where athlete_id = a.id)
+     or ps.showcase_participation_id in (select id from showcase_participations where athlete_id = a.id)
+     or ps.costume_assignment_id in (
+          select ca.id from costume_assignments ca
+          join showcase_participations sp on sp.id = ca.participation_id
+          where sp.athlete_id = a.id)
+)
+select
+  (select deleted_at is not null from athletes, a where athletes.id = a.id) as nel_cestino,
+  (select count(*) from payments, a where athlete_id = a.id) as pagamenti,
+  (select count(*) from rate where payment_id is not null) as rate_pagate,
+  (select array_agg(file_path) from consents, a
+    where athlete_id = a.id and file_path is not null) as moduli_consensi;
+```
+
+```sql
+-- Passo 1: cancella tutto, o niente
+do $$
+declare
+  a uuid := '00000000-0000-0000-0000-000000000000';
+  rate uuid[];
+begin
+  select array_agg(ps.id) into rate from payment_schedules ps
+  where ps.athlete_id = a
+     or ps.course_enrollment_id in (select id from course_enrollments where athlete_id = a)
+     or ps.stage_enrollment_id in (select id from stage_enrollments where athlete_id = a)
+     or ps.showcase_participation_id in (select id from showcase_participations where athlete_id = a)
+     or ps.costume_assignment_id in (
+          select ca.id from costume_assignments ca
+          join showcase_participations sp on sp.id = ca.participation_id
+          where sp.athlete_id = a);
+
+  if not exists (select 1 from athletes where id = a and deleted_at is not null) then
+    raise exception 'Allieva non trovata nel Cestino';
+  end if;
+  if exists (select 1 from payments where athlete_id = a)
+     or exists (select 1 from payment_schedules where id = any(rate) and payment_id is not null) then
+    raise exception 'Ci sono pagamenti: si conservano dieci anni, anonimizzare';
+  end if;
+
+  delete from payment_schedules where id = any(rate);
+  delete from costume_assignments where participation_id in
+    (select id from showcase_participations where athlete_id = a);
+  delete from showcase_participations where athlete_id = a;
+  delete from stage_enrollments where athlete_id = a;
+  delete from course_enrollments where athlete_id = a;
+  delete from attendances where athlete_id = a;
+  delete from affiliations where athlete_id = a;
+  delete from insurances where athlete_id = a;
+  delete from consents where athlete_id = a;
+  delete from documents where athlete_id = a;
+  delete from athlete_status_history where athlete_id = a;
+  delete from medical_certificates where athlete_id = a;
+  delete from athlete_parents where athlete_id = a;
+  delete from athletes where id = a;
+end $$;
+```
 
 **Attenzione ai backup**: i backup notturni cifrati conservano i dati per la
 loro durata (vedi «Backup notturno»). Non si modificano: nella risposta alla

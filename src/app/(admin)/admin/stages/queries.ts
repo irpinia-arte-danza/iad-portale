@@ -1,6 +1,7 @@
 import "server-only"
 
 import { withFailureReason } from "@/lib/email/failure-reason"
+import { ACTIVE_PARTICIPANT } from "@/lib/events/active-participant"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
 
@@ -36,7 +37,7 @@ export async function listStages(options?: {
     orderBy: { date: "desc" },
     include: {
       academicYear: { select: { id: true, label: true } },
-      _count: { select: { enrollments: true } },
+      _count: { select: { enrollments: { where: ACTIVE_PARTICIPANT } } },
     },
   })
 
@@ -65,6 +66,7 @@ export async function getStageById(id: string) {
     include: {
       academicYear: { select: { id: true, label: true } },
       enrollments: {
+        where: ACTIVE_PARTICIPANT,
         include: {
           athlete: {
             select: {

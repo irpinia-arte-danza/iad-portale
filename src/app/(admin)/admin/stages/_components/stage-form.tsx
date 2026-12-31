@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -26,6 +27,12 @@ import {
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import { EuroInput } from "@/components/forms/euro-input"
+import { UnpaidRatesDialog } from "@/components/forms/unpaid-rates-dialog"
+import { updatedRatesText } from "@/lib/events/event-texts"
+import type {
+  UnpaidRatesChoice,
+  UnpaidRatesQuestion,
+} from "@/lib/fees/unpaid-rates"
 
 import { createStage, updateStage } from "../actions"
 
@@ -51,6 +58,7 @@ export function StageForm({
 }: StageFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useActionPending()
+  const [question, setQuestion] = useState<UnpaidRatesQuestion | null>(null)
 
   const form = useForm<StageCreateValues>({
     resolver: zodResolver(stageCreateSchema),
@@ -69,31 +77,44 @@ export function StageForm({
     },
   })
 
-  function onSubmit(values: StageCreateValues) {
+  function save(values: StageCreateValues, ratesChoice?: UnpaidRatesChoice) {
     startTransition(async () => {
-      const result =
-        mode === "edit" && stageId
-          ? await callAction(() => updateStage(stageId, values))
-          : await callAction(() => createStage(values))
-
-      if (result.ok) {
-        toast.success(mode === "edit" ? "Stage aggiornato" : "Stage creato")
-        if (mode === "create" && "data" in result && result.data) {
-          router.push(`/admin/stages/${result.data.id}`)
-        } else if (mode === "edit") {
-          router.refresh()
+      if (mode === "edit" && stageId) {
+        const result = await callAction(() =>
+          updateStage(stageId, values, ratesChoice),
+        )
+        if ("unpaidRates" in result) {
+          setQuestion(result.unpaidRates)
+          return
         }
+        setQuestion(null)
+        if (!result.ok) {
+          toast.error(result.error)
+          return
+        }
+        toast.success("Stage aggiornato", {
+          description: updatedRatesText(result.data?.updatedRates),
+        })
+        router.refresh()
         onSuccess?.()
-        if (mode === "create") return "leaving"
-      } else {
-        toast.error(result.error)
+        return
       }
+
+      const result = await callAction(() => createStage(values))
+      if (!result.ok) {
+        toast.error(result.error)
+        return
+      }
+      toast.success("Stage creato")
+      if (result.data) router.push(`/admin/stages/${result.data.id}`)
+      onSuccess?.()
+      return "leaving"
     })
   }
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+      <form onSubmit={form.handleSubmit((values) => save(values))} className="space-y-5">
         <FormField
           control={form.control}
           name="title"
@@ -273,26 +294,29 @@ export function StageForm({
           />
         </div>
 
-        <FormField
-          control={form.control}
-          name="registrationOpen"
-          render={({ field }) => (
-            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
-              <div className="space-y-0.5">
-                <FormLabel className="text-base">Iscrizioni aperte</FormLabel>
-                <FormDescription>
-                  Se disattivato, lo stage è visibile ma chiuso ad iscrizioni.
-                </FormDescription>
-              </div>
-              <FormControl>
-                <Switch
-                  checked={field.value}
-                  onCheckedChange={field.onChange}
-                />
-              </FormControl>
-            </FormItem>
-          )}
-        />
+        {/* In modifica no: c'è l'interruttore della scheda, che vale subito */}
+        {mode === "create" ? (
+          <FormField
+            control={form.control}
+            name="registrationOpen"
+            render={({ field }) => (
+              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
+                <div className="space-y-0.5">
+                  <FormLabel className="text-base">Iscrizioni aperte</FormLabel>
+                  <FormDescription>
+                    Se disattivato, lo stage è visibile ma chiuso ad iscrizioni.
+                  </FormDescription>
+                </div>
+                <FormControl>
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
+                </FormControl>
+              </FormItem>
+            )}
+          />
+        ) : null}
 
         <div className="flex sm:justify-end">
           <Button
@@ -313,6 +337,12 @@ export function StageForm({
           </Button>
         </div>
       </form>
+      <UnpaidRatesDialog
+        question={question}
+        onClose={() => setQuestion(null)}
+        onConfirm={(choice) => save(form.getValues(), choice)}
+        pending={isPending}
+      />
     </Form>
   )
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -27,6 +28,12 @@ import {
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending, type StartAction } from "@/lib/actions/use-action-pending"
 import { EuroInput } from "@/components/forms/euro-input"
+import { UnpaidRatesDialog } from "@/components/forms/unpaid-rates-dialog"
+import { updatedRatesText } from "@/lib/events/event-texts"
+import type {
+  UnpaidRatesChoice,
+  UnpaidRatesQuestion,
+} from "@/lib/fees/unpaid-rates"
 
 import { createShowcase, updateShowcase } from "../actions"
 
@@ -184,11 +191,22 @@ function ShowcaseFormEdit({
     defaultValues,
   })
 
-  function onSubmit(values: ShowcaseUpdateValues) {
+  const [question, setQuestion] = useState<UnpaidRatesQuestion | null>(null)
+
+  function save(values: ShowcaseUpdateValues, ratesChoice?: UnpaidRatesChoice) {
     startTransition(async () => {
-      const result = await callAction(() => updateShowcase(showcaseId, values))
+      const result = await callAction(() =>
+        updateShowcase(showcaseId, values, ratesChoice),
+      )
+      if ("unpaidRates" in result) {
+        setQuestion(result.unpaidRates)
+        return
+      }
+      setQuestion(null)
       if (result.ok) {
-        toast.success("Saggio aggiornato")
+        toast.success("Saggio aggiornato", {
+          description: updatedRatesText(result.data?.updatedRates),
+        })
         router.refresh()
         onSuccess?.()
       } else {
@@ -200,7 +218,7 @@ function ShowcaseFormEdit({
   return (
     <Form {...form}>
       <form
-        onSubmit={form.handleSubmit(onSubmit)}
+        onSubmit={form.handleSubmit((values) => save(values))}
         className="space-y-5"
       >
         <ShowcaseFormFields form={form} />
@@ -221,6 +239,12 @@ function ShowcaseFormEdit({
           </Button>
         </div>
       </form>
+      <UnpaidRatesDialog
+        question={question}
+        onClose={() => setQuestion(null)}
+        onConfirm={(choice) => save(form.getValues(), choice)}
+        pending={isPending}
+      />
     </Form>
   )
 }

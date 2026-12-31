@@ -3,6 +3,7 @@ import "server-only"
 import type { PortalScope } from "@/lib/auth/portal-scope"
 import { personalDataScopeWhere } from "@/lib/auth/portal-visibility"
 import { prisma } from "@/lib/prisma"
+import { ACTIVE_PARTICIPANT } from "@/lib/events/active-participant"
 
 function startOfUTCToday(): Date {
   const now = new Date()
@@ -54,7 +55,7 @@ export async function listStagesForPortal(
     },
     orderBy: { date: "asc" },
     include: {
-      _count: { select: { enrollments: true } },
+      _count: { select: { enrollments: { where: ACTIVE_PARTICIPANT } } },
     },
   })
 

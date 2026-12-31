@@ -4,6 +4,8 @@ import { FeeType, Prisma, ScheduleStatus } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
 import { logError } from "@/lib/logging/log-error"
+import { ACTIVE_PARTICIPANT } from "@/lib/events/active-participant"
+import { computeScheduleDueDate, startOfUTCDate } from "@/lib/stages/stage-due-date"
 import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
 
 // Iscrizione di un'allieva a uno stage (+ scadenza di pagamento + audit),
@@ -28,39 +30,6 @@ export type EnrollAthleteCoreParams = {
 export type EnrollAthleteCoreResult =
   | { ok: true; enrollmentId: string }
   | { ok: false; error: string }
-
-function startOfUTCToday(): Date {
-  const now = new Date()
-  return new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  )
-}
-
-function startOfUTCDate(d: Date): Date {
-  return new Date(
-    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()),
-  )
-}
-
-// dueDate = max(today, min(stage.date - 7gg, registrationDeadline))
-function computeScheduleDueDate(
-  stageDate: Date,
-  registrationDeadline: Date | null | undefined,
-): Date {
-  const stageMid = startOfUTCDate(stageDate)
-  const minusSeven = new Date(stageMid)
-  minusSeven.setUTCDate(minusSeven.getUTCDate() - 7)
-
-  let candidate = minusSeven
-  if (registrationDeadline) {
-    const reg = startOfUTCDate(registrationDeadline)
-    if (reg < candidate) candidate = reg
-  }
-
-  const today = startOfUTCToday()
-  if (candidate < today) candidate = today
-  return candidate
-}
 
 function mapPrismaError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -87,7 +56,7 @@ export async function enrollAthleteCore(
       registrationOpen: true,
       registrationDeadline: true,
       academicYearId: true,
-      _count: { select: { enrollments: true } },
+      _count: { select: { enrollments: { where: ACTIVE_PARTICIPANT } } },
     },
   })
   if (!stage) return { ok: false, error: "Stage non trovato" }
@@ -95,7 +64,7 @@ export async function enrollAthleteCore(
     return { ok: false, error: "Iscrizioni chiuse per questo stage" }
   }
 
-  const today = startOfUTCToday()
+  const today = startOfUTCDate(new Date())
   const stageMid = startOfUTCDate(stage.date)
   if (stageMid < today) {
     return { ok: false, error: "Stage già concluso" }
@@ -178,7 +147,7 @@ async function runEnrollment(
   return prisma.$transaction(
     async (tx) => {
       const taken = await tx.stageEnrollment.count({
-        where: { stageId: params.stageId },
+        where: { stageId: params.stageId, ...ACTIVE_PARTICIPANT },
       })
       if (taken >= stage.capacity) throw new EnrollRefused("Posti esauriti")
       const duplicate = await tx.stageEnrollment.findUnique({

@@ -81,6 +81,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.68 Accessi: tre contatori, due email da tenere uguali, l'invito già usato
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
+  - §17.71 Stage e saggio: rate con i valori vecchi, posti e Cestino, ordine della cancellazione
 
 > NOTA: §17.25-26 sono in `docs/email-system.md` (gotcha specifici sistema email).
 > §17.27 è duplicato qui e in email-system.md perché è regola general-purpose Next.js.
@@ -583,3 +584,11 @@ WHERE EXTRACT(MONTH FROM due_date) IN (7, 8)
 Se in futuro emergono altre policy stagionali (es. agosto aperto per campus, giugno ridotto per saggio), spostare `COURSE_SEASON_END_MONTH` in `BrandSettings` o in AcademicYear come colonna dedicata (`coursesEndMonth`) invece di hardcode. Scoperto: Sprint 2.C.5, 21 aprile 2026, test visivo auto-gen schedules mostrava luglio+agosto quote fantasma.
 
 Aggiornamento 14 settembre 2026: gli anni accademici finiscono il **30 giugno** (lezioni fino al saggio, luglio e agosto non si pagano): è il default del dialog e il dato in produzione. A luglio e agosto quindi nessun anno copre la data odierna, e il cron `academic-year-rollover` **non azzera più** il corrente: resta l'anno appena concluso finché non parte il successivo. Prima lo azzerava, e dal 1° al 14 settembre 2026 il portale è rimasto senza anno corrente. Il guard `COURSE_SEASON_END_MONTH` del generator resta valido.
+
+**§17.71 Stage e saggio: rate con i valori vecchi, posti e Cestino, ordine della cancellazione** (dicembre 2026, audit UX U16, tecnico M25, M37, M38, M40, B20, B22):
+1. Cambiare importi o date di stage, saggio o costume non tocca le rate già create: il salvataggio torna indietro con la domanda (`src/lib/events/rate-changes.ts`) e il riquadro la mostra; senza scelta non si salva. «Valore vecchio» = uguale a quello di prima: una rata ritoccata a mano non si aggiorna. Una rata del saggio a contributo unico vale caparra + saldo; la scadenza dei costumi è quella della caparra.
+2. Chi conta le iscritte a uno stage o le partecipanti al saggio usa `ACTIVE_PARTICIPANT` (`src/lib/events/active-participant.ts`): senza, un'allieva nel Cestino occupa un posto.
+3. `registrationOpen` lo scrivono solo la creazione e `toggleRegistrationOpen`: `stageUpdateSchema` non ce l'ha.
+4. La conferma del saggio passa da `updateMany where confirmed: false`: se scrive zero righe un'altra è arrivata prima, e le rate non si creano.
+5. Le chiavi esterne delle rate sono `ON DELETE SET NULL` con un CHECK che vuole un collegamento: **prima le rate, poi quello a cui sono legate**. Vale per ogni cancellazione vera.
+6. L'enum `AuditAction` non ha `RESTORE_STAGE`: il ripristino di uno stage è `RESTORE` con `entityType = Stage`.

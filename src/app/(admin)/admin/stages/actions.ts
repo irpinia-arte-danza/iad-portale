@@ -13,6 +13,20 @@ import { sendFailureReason } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { STAGE_INVITE_TEMPLATE_SLUG } from "@/lib/resend/template-usage"
 import { requireAdmin } from "@/lib/auth/require-admin"
+import { countStagePayments } from "@/lib/events/paid-count"
+import { deleteNeedsConfirm } from "@/lib/events/event-texts"
+import {
+  applyRateUpdates,
+  rateChangeQuestion,
+  stageDetails,
+  stageRateUpdates,
+} from "@/lib/events/rate-changes"
+import {
+  askAboutUnpaidRates,
+  unpaidRatesChoiceSchema,
+  type UnpaidRatesChoice,
+  type UnpaidRatesPending,
+} from "@/lib/fees/unpaid-rates"
 import { resolveCommunicationRecipient } from "@/lib/communications/recipient"
 import { renderTemplate } from "@/lib/resend/render-template"
 import { sendBatch, type BatchItem } from "@/lib/resend/send-batch"
@@ -137,7 +151,9 @@ export async function createStage(
 export async function updateStage(
   id: string,
   values: StageUpdateValues,
-): Promise<ActionResult> {
+  // Che cosa fare delle rate con i valori vecchi; senza, si ferma a chiedere
+  ratesChoice?: UnpaidRatesChoice,
+): Promise<ActionResult<{ updatedRates: number }> | UnpaidRatesPending> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -153,51 +169,73 @@ export async function updateStage(
     }
   }
 
+  const choice = unpaidRatesChoiceSchema.optional().safeParse(ratesChoice)
+  if (!choice.success) return { ok: false, error: "Dati non validi" }
+
   const existing = await prisma.stage.findFirst({
     where: { id: idParsed.data, deletedAt: null },
-    select: { id: true },
+    select: { id: true, feeCents: true, date: true, registrationDeadline: true },
   })
   if (!existing) return { ok: false, error: "Stage non trovato" }
 
-  try {
-    await prisma.stage.update({
-      where: { id: idParsed.data },
-      data: {
-        title: parsed.data.title,
-        description: emptyToNull(parsed.data.description),
-        date: toDateOnly(parsed.data.date),
-        startTime: parsed.data.startTime,
-        endTime: parsed.data.endTime,
-        location: emptyToNull(parsed.data.location),
-        capacity: parsed.data.capacity,
-        feeCents: Math.round(parsed.data.feeEur * 100),
-        registrationOpen: parsed.data.registrationOpen,
-        registrationDeadline: toDateOnlyOrNull(parsed.data.registrationDeadline),
-      },
-    })
+  const terms = {
+    date: toDateOnly(parsed.data.date),
+    feeCents: Math.round(parsed.data.feeEur * 100),
+    registrationDeadline: toDateOnlyOrNull(parsed.data.registrationDeadline),
+  }
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: "STAGE_UPDATE",
-        entityType: "Stage",
-        entityId: idParsed.data,
-        changes: {
+  try {
+    const oldRates = await stageRateUpdates(existing.id, existing, terms)
+    const question = rateChangeQuestion(oldRates, stageDetails(existing, terms))
+    if (question && !choice.data) return askAboutUnpaidRates(question)
+
+    const updatedRates = await prisma.$transaction(async (tx) => {
+      await tx.stage.update({
+        where: { id: existing.id },
+        data: {
           title: parsed.data.title,
-          date: parsed.data.date.toISOString(),
-        } satisfies Prisma.InputJsonValue,
-      },
+          description: emptyToNull(parsed.data.description),
+          startTime: parsed.data.startTime,
+          endTime: parsed.data.endTime,
+          location: emptyToNull(parsed.data.location),
+          capacity: parsed.data.capacity,
+          ...terms,
+        },
+      })
+      const ratesUpdated = await applyRateUpdates(tx, oldRates, choice.data)
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: "STAGE_UPDATE",
+          entityType: "Stage",
+          entityId: existing.id,
+          changes: {
+            title: parsed.data.title,
+            date: parsed.data.date.toISOString(),
+            feeCents: { from: existing.feeCents, to: terms.feeCents },
+            ratesUpdated,
+            ratesLeft: oldRates.length - ratesUpdated,
+          } satisfies Prisma.InputJsonValue,
+        },
+      })
+      return ratesUpdated
     })
 
     revalidatePath(STAGES_PATH)
     revalidatePath(`${STAGES_PATH}/${idParsed.data}`)
-    return { ok: true }
+    revalidatePath("/admin/scadenze")
+    return { ok: true, data: { updatedRates } }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
   }
 }
 
-export async function softDeleteStage(id: string): Promise<ActionResult> {
+export async function softDeleteStage(
+  id: string,
+  // Quanti pagamenti diceva l'avviso confermato
+  confirmedPaid?: number,
+): Promise<ActionResult> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -211,6 +249,10 @@ export async function softDeleteStage(id: string): Promise<ActionResult> {
   })
   if (!existing) return { ok: false, error: "Stage non trovato" }
 
+  const paid = await countStagePayments(existing.id)
+  const refusal = deleteNeedsConfirm(paid, confirmedPaid)
+  if (refusal) return { ok: false, error: refusal }
+
   try {
     await prisma.stage.update({
       where: { id: idParsed.data },
@@ -223,12 +265,13 @@ export async function softDeleteStage(id: string): Promise<ActionResult> {
         action: "STAGE_DELETE",
         entityType: "Stage",
         entityId: idParsed.data,
-        changes: { title: existing.title } satisfies Prisma.InputJsonValue,
+        changes: { title: existing.title, payments: paid } satisfies Prisma.InputJsonValue,
       },
     })
 
     revalidatePath(STAGES_PATH)
     revalidatePath(DASHBOARD_PATH)
+    revalidatePath("/admin/cestino")
     return { ok: true }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
