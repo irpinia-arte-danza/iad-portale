@@ -12,6 +12,7 @@ import {
   academicYearSchema,
   type AcademicYearValues,
 } from "@/lib/schemas/academic-year"
+import { UNUSED_ACADEMIC_YEAR } from "@/lib/academic-years/unused-year"
 import { toDateOnly } from "@/lib/utils/date-only"
 import { logError } from "@/lib/logging/log-error"
 import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
@@ -20,8 +21,10 @@ const AY_PATH = "/admin/academic-years"
 
 function mapPrismaError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2002") return "Anno con questo label già esistente"
+    if (error.code === "P2002") return "Questo anno accademico esiste già"
     if (error.code === "P2025") return "Anno accademico non trovato"
+    // Vincolo del database: qualcosa si è collegato all'anno nel frattempo
+    if (error.code === "P2003") return "Anno in uso: non si può eliminare"
   }
   logError("[academic-years action] error", error)
   return GENERIC_ERROR_MESSAGE
@@ -165,3 +168,52 @@ export async function setCurrentAcademicYear(
   }
 }
 
+// Un anno creato per sbaglio. Si cancella davvero (non c'è Cestino per gli
+// anni), quindi solo se non c'è collegato niente, Cestino compreso.
+export async function deleteAcademicYear(id: string): Promise<ActionResult> {
+  const { userId } = await requireAdmin()
+
+  const idParsed = uuidSchema.safeParse(id)
+  if (!idParsed.success) {
+    return { ok: false, error: "Identificativo non valido" }
+  }
+
+  try {
+    const year = await prisma.academicYear.findUnique({
+      where: { id: idParsed.data },
+      select: { label: true, isCurrent: true },
+    })
+    if (!year) return { ok: false, error: "Anno accademico non trovato" }
+    if (year.isCurrent) {
+      return {
+        ok: false,
+        error: "È l'anno corrente: prima imposta corrente un altro anno",
+      }
+    }
+
+    const deleted = await prisma.academicYear.deleteMany({
+      where: { id: idParsed.data, isCurrent: false, ...UNUSED_ACADEMIC_YEAR },
+    })
+    if (deleted.count === 0) {
+      return {
+        ok: false,
+        error: `Il ${year.label} ha già iscrizioni, rate o altri dati collegati (anche nel Cestino): non si può eliminare`,
+      }
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        userId,
+        action: "DELETE",
+        entityType: "AcademicYear",
+        entityId: idParsed.data,
+        changes: { label: year.label },
+      },
+    })
+
+    revalidatePath(AY_PATH)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: mapPrismaError(error) }
+  }
+}

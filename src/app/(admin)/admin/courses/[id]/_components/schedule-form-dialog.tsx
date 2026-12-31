@@ -26,15 +26,7 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
   courseScheduleSchema,
-  DAY_OF_WEEK_LABELS,
   type CourseScheduleValues,
 } from "@/lib/schemas/course-schedule"
 import { toDateInputValue } from "@/lib/utils/format"
@@ -45,6 +37,7 @@ import {
   createSchedule,
   updateSchedule,
 } from "../schedule-actions"
+import { ScheduleSlotFields } from "./schedule-slot-fields"
 
 type Mode = "create" | "edit"
 
@@ -68,7 +61,7 @@ export function ScheduleFormDialog({
   const today = new Date()
   const [busy, setBusy] = React.useState(false)
   const [endOfYear, setEndOfYear] = React.useState(
-    defaults?.validTo == null && mode === "create",
+    defaults?.validTo == null,
   )
 
   const form = useForm<CourseScheduleValues>({
@@ -99,12 +92,18 @@ export function ScheduleFormDialog({
         validFrom: defaults?.validFrom ?? today,
         validTo: defaults?.validTo ?? null,
       })
-      setEndOfYear(defaults?.validTo == null && mode === "create")
+      setEndOfYear(defaults?.validTo == null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, scheduleId])
 
   async function onSubmit(values: CourseScheduleValues) {
+    // Tolta la spunta e lasciata vuota la data, si salvava di nuovo «senza
+    // fine»: la fine va scelta
+    if (!endOfYear && !values.validTo) {
+      form.setError("validTo", { message: "Scegli l'ultimo giorno" })
+      return
+    }
     setBusy(true)
     const payload: CourseScheduleValues = {
       ...values,
@@ -131,10 +130,12 @@ export function ScheduleFormDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {mode === "create" ? "Nuovo orario" : "Modifica orario"}
+            {mode === "create" ? "Nuovo orario" : "Correggi un errore"}
           </DialogTitle>
           <DialogDescription>
-            Seleziona giorno, fascia oraria e periodo di validità.
+            {mode === "create"
+              ? "Seleziona giorno, fascia oraria e periodo di validità."
+              : "Riscrive l'orario anche per i giorni passati. Se cambia da un giorno in poi, usa «Cambia da una data…»."}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -144,80 +145,7 @@ export function ScheduleFormDialog({
             className="space-y-4"
             noValidate
           >
-            <FormField
-              control={form.control}
-              name="dayOfWeek"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Giorno</FormLabel>
-                  <Select
-                    value={String(field.value)}
-                    onValueChange={(v) => field.onChange(Number(v))}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {DAY_OF_WEEK_LABELS.map((label, idx) => (
-                        <SelectItem key={idx} value={String(idx)}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <div className="grid grid-cols-2 gap-3">
-              <FormField
-                control={form.control}
-                name="startTime"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Inizio</FormLabel>
-                    <FormControl>
-                      <Input type="time" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="endTime"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Fine</FormLabel>
-                    <FormControl>
-                      <Input type="time" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-
-            <FormField
-              control={form.control}
-              name="location"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Luogo (opzionale)</FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="es. Sala A"
-                      {...field}
-                      value={field.value ?? ""}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <ScheduleSlotFields />
 
             <FormField
               control={form.control}

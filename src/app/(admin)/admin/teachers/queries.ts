@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { nameSearchWhere } from "@/lib/search/person-search"
 import { requireAdmin } from "@/lib/auth/require-admin"
+import { ACTIVE_ENROLLMENT } from "@/lib/enrollments/active-enrollment"
 
 type ListFilters = {
   search?: string
@@ -58,7 +59,7 @@ const teacherWithRelations = Prisma.validator<Prisma.TeacherDefaultArgs>()({
         name: true,
         type: true,
         isActive: true,
-        _count: { select: { enrollments: { where: { deletedAt: null } } } },
+        _count: { select: { enrollments: { where: ACTIVE_ENROLLMENT } } },
       },
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
     },
@@ -71,7 +72,7 @@ const teacherWithRelations = Prisma.validator<Prisma.TeacherDefaultArgs>()({
             name: true,
             type: true,
             isActive: true,
-            _count: { select: { enrollments: { where: { deletedAt: null } } } },
+            _count: { select: { enrollments: { where: ACTIVE_ENROLLMENT } } },
           },
         },
       },

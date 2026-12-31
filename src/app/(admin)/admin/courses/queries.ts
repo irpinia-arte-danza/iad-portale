@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
+import { ACTIVE_ENROLLMENT } from "@/lib/enrollments/active-enrollment"
 
 export type CourseStatusFilter = "active" | "archived" | "all"
 
@@ -59,8 +60,7 @@ export async function listCourses(filters: ListFilters = {}) {
           },
         },
         _count: {
-          // Un'iscrizione annullata non è mai avvenuta: non va contata
-          select: { enrollments: { where: { deletedAt: null } } },
+          select: { enrollments: { where: ACTIVE_ENROLLMENT } },
         },
       },
       orderBy: [{ name: "asc" }],
@@ -89,7 +89,7 @@ const courseWithRelations = Prisma.validator<Prisma.CourseDefaultArgs>()({
       },
     },
     enrollments: {
-      where: { deletedAt: null },
+      where: { deletedAt: null, athlete: { deletedAt: null } },
       include: {
         athlete: {
           select: {
@@ -103,13 +103,15 @@ const courseWithRelations = Prisma.validator<Prisma.CourseDefaultArgs>()({
           select: { id: true, label: true, isCurrent: true },
         },
       },
+      // Per nome: in un elenco di allieve si cerca un cognome, non una data
       orderBy: [
+        { athlete: { lastName: "asc" } },
+        { athlete: { firstName: "asc" } },
         { academicYear: { label: "desc" } },
-        { enrollmentDate: "desc" },
       ],
     },
     schedules: {
-      orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
+      orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }, { validFrom: "asc" }],
     },
   },
 })

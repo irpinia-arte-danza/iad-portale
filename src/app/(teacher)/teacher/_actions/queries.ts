@@ -1,7 +1,10 @@
 import "server-only"
 
+import { ACTIVE_ENROLLMENT } from "@/lib/enrollments/active-enrollment"
 import { CURRENT_CERTIFICATE_ORDER } from "@/lib/medical-certificates/certificate-status"
 import { prisma } from "@/lib/prisma"
+import { notEndedOn, scheduleNote, validOn } from "@/lib/schedules/schedule-validity"
+import { todayDateOnly } from "@/lib/utils/date-only"
 
 // Tutte le query sono filtrate per teacherId tramite TeacherCourse M2M.
 // Insegnante vede SOLO i corsi assegnati (no fee, no finanze, no altri corsi).
@@ -27,6 +30,7 @@ export async function getTeacherProfile(teacherId: string) {
 export async function getMyCourses(teacherId: string) {
   // Corsi M2M dell'insegnante. Esclude monthlyFeeCents/trimesterFeeCents
   // (no finanze a teacher). Include count allieve attive AY corrente.
+  const today = todayDateOnly()
   const links = await prisma.teacherCourse.findMany({
     where: {
       teacher: { id: teacherId, deletedAt: null },
@@ -41,27 +45,22 @@ export async function getMyCourses(teacherId: string) {
           type: true,
           isActive: true,
           schedules: {
-            where: {
-              OR: [{ validTo: null }, { validTo: { gte: new Date() } }],
-            },
+            where: notEndedOn(today),
             select: {
               id: true,
               dayOfWeek: true,
               startTime: true,
               endTime: true,
               location: true,
+              validFrom: true,
+              validTo: true,
             },
             orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
           },
           _count: {
             select: {
               enrollments: {
-                where: {
-                  withdrawalDate: null,
-                  deletedAt: null,
-                  academicYear: { isCurrent: true },
-                  athlete: { deletedAt: null },
-                },
+                where: ACTIVE_ENROLLMENT,
               },
             },
           },
@@ -78,7 +77,11 @@ export async function getMyCourses(teacherId: string) {
       id: l.course.id,
       name: l.course.name,
       type: l.course.type,
-      schedules: l.course.schedules,
+      schedules: l.course.schedules.map((s) => ({
+        ...s,
+        // «dal 12/01»: due orari nella stessa riga, uno vale adesso e uno dopo
+        note: scheduleNote(s, l.course.schedules, today),
+      })),
       activeEnrollments: l.course._count.enrollments,
     }))
 }
@@ -143,13 +146,12 @@ export async function getTodaySchedules(teacherId: string) {
   // CourseSchedule che cadono oggi (dayOfWeek match) per i corsi del teacher,
   // validi alla data di oggi. Usato per mostrare "lezione di oggi" anche
   // quando Lesson non è ancora stata creata (insegnante deve aprirla).
-  const today = new Date()
-  const dow = today.getDay() // 0=Domenica
+  const today = todayDateOnly()
+  const dow = today.getUTCDay() // 0=Domenica
   return prisma.courseSchedule.findMany({
     where: {
       dayOfWeek: dow,
-      validFrom: { lte: today },
-      OR: [{ validTo: null }, { validTo: { gte: today } }],
+      ...validOn(today),
       course: {
         isActive: true,
         teacherCourses: { some: { teacherId } },
@@ -245,13 +247,7 @@ export type AttendanceStats = Awaited<
 // ha già verificato che il corso sia suo. Niente genitori, niente recapiti.
 export async function getCourseRoster(courseId: string) {
   return prisma.courseEnrollment.findMany({
-    where: {
-      courseId,
-      withdrawalDate: null,
-      deletedAt: null,
-      academicYear: { isCurrent: true },
-      athlete: { deletedAt: null },
-    },
+    where: { courseId, ...ACTIVE_ENROLLMENT },
     select: {
       athlete: {
         select: {

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { EmailStatus, EmailTrigger, UserRole } from "@prisma/client"
 
+import { isBackwardRollover } from "@/lib/academic-years/academic-year-plan"
 import { syncFiscalYears } from "@/lib/fiscal-years"
 import { prisma } from "@/lib/prisma"
 import { authorizeCron } from "@/lib/auth/cron-auth"
@@ -23,6 +24,8 @@ export const dynamic = "force-dynamic"
 //
 // 1. Anno accademico corrente
 //    - 1 AA copre oggi e non è corrente → diventa corrente (AY_AUTO_SET_CURRENT)
+//    - … ma solo in avanti: se è corrente un anno più nuovo, l'ha scelto
+//      l'admin e non si torna indietro
 //    - 0 AA coprono oggi (luglio-agosto, o anno nuovo non ancora creato) →
 //      il corrente NON si tocca: resta l'ultimo anno finché non parte il
 //      successivo. Solo warning nei log.
@@ -45,6 +48,11 @@ type AcademicYearStep =
   | {
       action: "skipped"
       reason: "no-academic-year-covers-today"
+      current: string | null
+    }
+  | {
+      action: "skipped"
+      reason: "newer-year-already-current"
       current: string | null
     }
   | { action: "skipped"; reason: "multiple-overlap"; candidates: string[] }
@@ -162,7 +170,7 @@ async function rolloverAcademicYear(
       startDate: { lte: today },
       endDate: { gte: today },
     },
-    select: { id: true, label: true, isCurrent: true },
+    select: { id: true, label: true, startDate: true, isCurrent: true },
     orderBy: { startDate: "desc" },
   })
 
@@ -204,8 +212,19 @@ async function rolloverAcademicYear(
 
   const previousCurrent = await prisma.academicYear.findFirst({
     where: { isCurrent: true, NOT: { id: target.id } },
-    select: { label: true },
+    select: { label: true, startDate: true },
   })
+
+  // A giugno l'admin può mettere corrente l'anno nuovo prima del tempo: il
+  // vecchio copre ancora oggi, ma tornare indietro disferebbe la sua scelta
+  // la notte stessa, senza dirlo
+  if (isBackwardRollover(previousCurrent, target)) {
+    return {
+      action: "skipped",
+      reason: "newer-year-already-current",
+      current: previousCurrent?.label ?? null,
+    }
+  }
 
   await prisma.$transaction([
     prisma.academicYear.updateMany({

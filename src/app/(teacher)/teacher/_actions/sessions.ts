@@ -7,9 +7,12 @@ import { z } from "zod"
 
 import { prisma } from "@/lib/prisma"
 import { attendanceEditCutoff } from "@/lib/attendance/edit-window"
+import { ACTIVE_ENROLLMENT } from "@/lib/enrollments/active-enrollment"
 import { requireTeacher } from "@/lib/auth/require-teacher"
 import type { ActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
+import { scheduleStateOn } from "@/lib/schedules/schedule-validity"
+import { todayDateOnly } from "@/lib/utils/date-only"
 import { logError } from "@/lib/logging/log-error"
 
 // ─────────────────────────────────────────────────────────────────────
@@ -64,15 +67,11 @@ export async function createOrFindTodayLesson(
   }
 
   // Validità schedule alla data di oggi
-  const today = new Date()
-  today.setUTCHours(0, 0, 0, 0)
-  if (
-    schedule.validFrom > today ||
-    (schedule.validTo && schedule.validTo < today)
-  ) {
+  const today = todayDateOnly()
+  if (scheduleStateOn(schedule, today) !== "current") {
     return { ok: false, error: "Orario non valido per oggi" }
   }
-  if (schedule.dayOfWeek !== new Date().getDay()) {
+  if (schedule.dayOfWeek !== today.getUTCDay()) {
     return { ok: false, error: "Orario non corrisponde al giorno corrente" }
   }
 
@@ -188,10 +187,7 @@ export async function saveAttendance(
     where: {
       courseId: lesson.schedule.courseId,
       athleteId: { in: athleteIds },
-      withdrawalDate: null,
-      deletedAt: null,
-      academicYear: { isCurrent: true },
-      athlete: { deletedAt: null },
+      ...ACTIVE_ENROLLMENT,
     },
     select: { athleteId: true },
   })
