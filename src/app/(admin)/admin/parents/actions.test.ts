@@ -12,22 +12,66 @@ const state = {
   existing: [] as Record<string, unknown>[],
 }
 
+// L'account con cui entra, come lo vedono Supabase e il database
+const account = {
+  email: "anna@example.it",
+  userEmail: "anna@example.it",
+  role: "PARENT",
+  taken: false,
+  failSave: false,
+}
+const audits: Record<string, unknown>[] = []
+
 vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@/lib/auth/access-emails", () => ({ sendAccessInviteCore: async () => ({}) }))
 vi.mock("@/lib/auth/require-admin", () => ({ requireAdmin: async () => ({ userId: "u-admin" }) }))
-vi.mock("@/lib/audit/log-audit", () => ({ logAudit: async () => {} }))
+vi.mock("@/lib/audit/log-audit", () => ({ logAudit: async (row: Record<string, unknown>) => void audits.push(row),
+}))
+vi.mock("@/lib/auth/auth-users", () => ({
+  getAuthUsersByIds: async () =>
+    new Map([["u-1", { id: "u-1", email: account.email, hasPassword: true }]]),
+  findAuthUserByEmail: async () => (account.taken ? { id: "altro" } : null),
+}))
+vi.mock("@/lib/supabase/admin-client", () => ({
+  createAdminClient: () => ({
+    auth: {
+      admin: {
+        updateUserById: async (_id: string, { email }: { email: string }) => {
+          account.email = email
+          return { error: null }
+        },
+      },
+    },
+  }),
+}))
 vi.mock("@/lib/prisma", () => {
   const write = async ({ data }: { data: Record<string, unknown> }) => {
     state.writes.push(data)
     return { id: ID }
   }
-  return {
-    prisma: { parent: { findUnique: async () => state.parent, findMany: async () => state.existing, create: write, update: write } },
+  const prisma = {
+    parent: {
+      findUnique: async () => state.parent,
+      findFirst: async () => state.parent,
+      findMany: async () => state.existing,
+      create: write,
+      update: write,
+    },
+    user: {
+      findFirst: async () => null,
+      findUnique: async () => ({ role: account.role }),
+      update: async ({ data }: { data: { email: string } }) => {
+        if (account.failSave) throw new Error("database giù")
+        account.userEmail = data.email
+      },
+    },
+    $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(prisma),
   }
+  return { prisma }
 })
 
-const { createParent, updateParent } = await import("./actions")
+const { alignParentLoginEmail, createParent, updateParent } = await import("./actions")
 
 const VALUES = {
   firstName: "Anna",
@@ -40,6 +84,13 @@ beforeEach(() => {
   state.parent = { id: ID, userId: null, email: null }
   state.writes = []
   state.existing = []
+  Object.assign(account, {
+    email: "anna@example.it",
+    userEmail: "anna@example.it",
+    role: "PARENT",
+    taken: false,
+    failSave: false,
+  })
 })
 
 describe("genitore senza email né telefono", () => {
@@ -66,7 +117,72 @@ describe("genitore senza email né telefono", () => {
       error: PARENT_EMAIL_WITH_ACCESS,
     })
     expect(state.writes).toEqual([])
-    expect(await updateParent(ID, { ...VALUES, email: "nuova@example.it" })).toEqual({ ok: true })
+    expect(
+      await updateParent(ID, { ...VALUES, email: "nuova@example.it" }, { loginEmailConfirmed: true }),
+    ).toEqual({ ok: true })
+  })
+})
+
+describe("cambio email di un genitore che ha già un accesso", () => {
+  const NEW = { ...VALUES, email: "Nuova@example.it" }
+  const yes = { loginEmailConfirmed: true }
+
+  beforeEach(() => {
+    state.parent = { id: ID, userId: "u-1", email: "anna@example.it" }
+  })
+
+  it("senza conferma non salva niente e dice con cosa entrerebbe", async () => {
+    expect(await updateParent(ID, NEW)).toMatchObject({
+      ok: false,
+      loginEmail: { from: "anna@example.it", to: "nuova@example.it", active: true },
+    })
+    expect(state.writes).toEqual([])
+    expect(account.email).toBe("anna@example.it")
+  })
+
+  it("con la conferma cambiano scheda, utente e accesso, e l'audit lo dice", async () => {
+    expect(await updateParent(ID, NEW, yes)).toEqual({ ok: true })
+    expect(account).toMatchObject({ email: "nuova@example.it", userEmail: "nuova@example.it" })
+    expect(state.writes[0]).toMatchObject({ email: "Nuova@example.it" })
+    expect(audits.at(-1)).toMatchObject({
+      action: "PARENT_UPDATE",
+      changes: { fields: expect.arrayContaining(["email", "loginEmail"]) },
+    })
+  })
+
+  it("già usata da un altro accesso: niente cambia", async () => {
+    account.taken = true
+    expect(await updateParent(ID, NEW, yes)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("già usata"),
+    })
+    expect([state.writes.length, account.email]).toEqual([0, "anna@example.it"])
+  })
+
+  it("il database non salva: l'accesso torna quello di prima", async () => {
+    account.failSave = true
+    expect(await updateParent(ID, NEW, yes)).toMatchObject({ ok: false })
+    expect(account.email).toBe("anna@example.it")
+  })
+
+  it("l'account è di un admin: dalla scheda genitore non si tocca", async () => {
+    account.role = "ADMIN"
+    expect(await updateParent(ID, NEW, yes)).toMatchObject({ ok: false })
+    expect(account.email).toBe("anna@example.it")
+  })
+
+  it("cambio solo il telefono: nessuna domanda, l'accesso non si tocca", async () => {
+    account.email = "vecchia@example.it"
+    expect(
+      await updateParent(ID, { ...VALUES, email: "anna@example.it", phone: "" }),
+    ).toEqual({ ok: true })
+    expect(account.email).toBe("vecchia@example.it")
+  })
+
+  it("erano già diverse: il tasto le rimette uguali", async () => {
+    account.email = "vecchia@example.it"
+    expect(await alignParentLoginEmail(ID)).toEqual({ ok: true })
+    expect(account.email).toBe("anna@example.it")
   })
 })
 
@@ -116,5 +232,15 @@ describe("genitore che c'è già", () => {
   it("in modifica il proprio codice fiscale va bene", async () => {
     state.existing = [{ ...rosa, id: ID }]
     expect(await updateParent(ID, { ...VALUES, fiscalCode: rosa.fiscalCode })).toEqual({ ok: true })
+  })
+  it("codice fiscale di un altro: l'email con cui entra non si tocca", async () => {
+    state.parent = { id: ID, userId: "u-1", email: "anna@example.it" }
+    state.existing = [rosa]
+    const values = { ...VALUES, email: "nuova@example.it", fiscalCode: rosa.fiscalCode }
+    expect(await updateParent(ID, values, { loginEmailConfirmed: true })).toMatchObject({
+      ok: false,
+      duplicates: [{ id: rosa.id }],
+    })
+    expect([account.email, state.writes.length]).toEqual(["anna@example.it", 0])
   })
 })

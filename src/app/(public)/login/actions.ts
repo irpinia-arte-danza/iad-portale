@@ -26,8 +26,8 @@ type LoginValues = {
 export async function login(
   values: LoginValues
 ): Promise<{ error: string } | void> {
-  // Dopo 5 tentativi falliti in 10 minuti (per email o per IP) si rifiuta
-  // per 15 minuti, prima ancora di chiedere a Supabase
+  // Troppi tentativi falliti (soglie in login-attempts.ts): si rifiuta per
+  // 15 minuti, prima ancora di chiedere a Supabase
   const key = {
     kind: "LOGIN" as const,
     email: attemptEmail(values.email),
@@ -54,7 +54,6 @@ export async function login(
     if (adminId) await recordAdminFailure(adminId, "WRONG_PASSWORD", hint);
     return { error: loginErrorMessage(error.message) };
   }
-  await recordLoginAttempt(key, true);
 
   // Credenziali valide ma account non utilizzabile (utente disattivato,
   // genitore/insegnante nel cestino, account senza profilo): logout e
@@ -72,13 +71,18 @@ export async function login(
 
   // Gli admin hanno il secondo fattore: la pagina decide se chiedere il
   // codice o far fare l'iscrizione. Gli altri ruoli entrano come sempre.
+  // Per loro l'accesso riuscito si registra lì: la sola password non deve
+  // azzerare il conto dei codici sbagliati (login-attempts.ts).
   if (account.role === "ADMIN") redirect(MFA_VERIFY_PATH);
 
+  await recordLoginAttempt(key, true);
   redirect(getDashboardPath(account.role));
 }
 
+// «Esci» chiude solo questo dispositivo: uscire dal Mac non deve buttare
+// fuori l'iPad. Le altre sessioni le chiude il cambio password.
 export async function logout() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }

@@ -11,6 +11,7 @@ import { sessionClaimsOf } from "@/lib/auth/mfa"
 import { SET_PASSWORD_PATH } from "@/lib/auth/password-gate"
 import { isRecentOtpSession } from "@/lib/auth/recent-otp"
 import { safeNextPath } from "@/lib/auth/safe-next"
+import { ALREADY_ACTIVE_LOGIN_PATH, inviteAlreadyUsed } from "@/lib/auth/used-invite"
 import { prisma } from "@/lib/prisma"
 import { createClient } from "@/lib/supabase/server"
 
@@ -35,6 +36,8 @@ const LINK_INVALID_PATH = "/password-dimenticata?motivo=link-non-valido"
 //        Token già consumato ma sessione nata da un link negli ultimi minuti
 //        (il secondo di due tap su «Attiva il mio accesso»): si prosegue
 //        verso /imposta-password invece di dire «link non valido».
+// Invito già usato e password già scelta (GET o POST): al login, con «Hai
+//        già attivato l'accesso» (used-invite.ts).
 function readParams(source: URLSearchParams | FormData) {
   const get = (key: string) => {
     const value = source.get(key)
@@ -48,12 +51,24 @@ function readParams(source: URLSearchParams | FormData) {
   }
 }
 
+// Un invito può viaggiare come «recovery» (account già confermato): lo dice
+// intent=access
+function isInvite(type: ConfirmType, intent: string | null): boolean {
+  return type === "invite" || intent === "access"
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl
   const params = readParams(searchParams)
 
   if (!params.tokenHash || !isConfirmType(params.type)) {
     return NextResponse.redirect(`${origin}${LINK_INVALID_PATH}`)
+  }
+
+  // Invito riaperto dopo averlo usato: si entra dal login (a chi è già
+  // dentro il proxy apre la sua area)
+  if (isInvite(params.type, params.intent) && (await inviteAlreadyUsed(params.tokenHash))) {
+    return NextResponse.redirect(`${origin}${ALREADY_ACTIVE_LOGIN_PATH}`)
   }
 
   const brand = await prisma.brandSettings.findUnique({
@@ -95,6 +110,9 @@ export async function POST(request: NextRequest) {
   })
 
   if (error || !data.session || !data.user) {
+    if (isInvite(type, params.intent) && (await inviteAlreadyUsed(params.tokenHash))) {
+      return NextResponse.redirect(`${origin}${ALREADY_ACTIVE_LOGIN_PATH}`, 303)
+    }
     // Il token non dice più di chi era (Supabase lo cancella quando lo
     // consuma): quello che si può verificare è che la sessione arrivata con
     // la richiesta sia nata da un link personale pochi minuti fa. È il caso
@@ -103,7 +121,7 @@ export async function POST(request: NextRequest) {
       data: { user: current },
     } = await supabase.auth.getUser()
     if (current && isRecentOtpSession(await sessionClaimsOf(supabase))) {
-      const tipo = type === "invite" || params.intent === "access" ? "benvenuto" : "recupero"
+      const tipo = isInvite(type, params.intent) ? "benvenuto" : "recupero"
       return NextResponse.redirect(`${origin}${SET_PASSWORD_PATH}?tipo=${tipo}`, 303)
     }
     console.error("[auth/confirm] verifyOtp failed", {
@@ -120,8 +138,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (type === "invite" || type === "recovery") {
-    const tipo =
-      type === "invite" || params.intent === "access" ? "benvenuto" : "recupero"
+    const tipo = isInvite(type, params.intent) ? "benvenuto" : "recupero"
     return NextResponse.redirect(`${origin}/imposta-password?tipo=${tipo}`, 303)
   }
 

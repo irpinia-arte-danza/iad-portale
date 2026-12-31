@@ -12,7 +12,9 @@ import { escapeHtml, substituteVariables } from "@/lib/resend/template-vars"
 import { createAdminClient } from "@/lib/supabase/admin-client"
 
 import { athleteAccessEligibility } from "./athlete-access"
+import { withLoginHint } from "./login-hint"
 import { withPrivacyFooter } from "./privacy-footer"
+import { inviteTrace } from "./used-invite"
 
 import { resolveAccountState, type AccountState } from "./account-state"
 import {
@@ -136,7 +138,7 @@ async function getBrandVars(): Promise<{ asd_nome: string; asd_email: string }> 
 // Le variabili dell'invito che non dipendono dal link: le stesse per
 // l'invio vero e per l'anteprima dell'invio di gruppo
 function accessInviteVars(
-  kind: AccessProfileKind | "CARD_MANAGER",
+  kind: AccessProfileKind | StaffRole,
   recipientName: string,
   appUrl: string,
 ): Record<string, string> {
@@ -149,7 +151,9 @@ function accessInviteVars(
           ? "area insegnanti"
           : kind === "CARD_MANAGER"
             ? "area del tesseramento ENDAS"
-            : "area riservata",
+            : kind === "ADMIN"
+              ? "area amministrativa"
+              : "area riservata",
     descrizione_area:
       kind === "PARENT"
         ? "consultare contributi, ricevute, presenze e orari delle tue figlie"
@@ -157,9 +161,12 @@ function accessInviteVars(
           ? "vedere le tue classi e segnare le presenze"
           : kind === "CARD_MANAGER"
             ? "vedere chi è da tesserare, scaricare l'elenco e caricare le tessere che ti manda l'ente: il tuo accesso per il tesseramento ENDAS"
-            : "consultare i tuoi contributi, le ricevute, le presenze e gli orari",
+            : kind === "ADMIN"
+              ? "gestire iscrizioni, contributi, ricevute e contabilità; dopo la password ti chiederemo di collegare l'app che dà il codice di sei numeri"
+              : "consultare i tuoi contributi, le ricevute, le presenze e gli orari",
     link_recupero: `${appUrl}/password-dimenticata`,
     link_privacy: privacyUrl(appUrl),
+    link_portale: appUrl,
   }
 }
 
@@ -228,16 +235,20 @@ async function renderPersonalEmail(
     },
   })
 
-  // L'invito porta sempre il link all'informativa privacy, in fondo, anche
-  // se il modello salvato non lo prevede (vedi privacy-footer.ts)
+  // L'invito dice sempre da dove si entra le volte dopo e porta il link
+  // all'informativa privacy, anche se il modello salvato non li prevede
+  // (vedi login-hint.ts e privacy-footer.ts)
   const finish = (
     templateSlug: string | null,
     rendered: ReturnType<typeof renderFrom>,
   ): RenderedEmail => {
-    if (slug !== ACCESS_TEMPLATE_SLUG || !vars.link_privacy) {
+    if (slug !== ACCESS_TEMPLATE_SLUG || !vars.link_privacy || !vars.link_portale) {
       return { templateSlug, ...rendered }
     }
-    const body = withPrivacyFooter(rendered, vars.link_privacy)
+    const body = withPrivacyFooter(
+      withLoginHint(rendered, link, vars.link_portale),
+      vars.link_privacy,
+    )
     return { templateSlug, subject: rendered.subject, ...body }
   }
 
@@ -767,10 +778,10 @@ async function sendAccessInviteUnsafe({
       entityId: profile.id,
       changes: {
         email,
-        authUserId,
         linkType: link.type,
         reinvite,
         emailLogId: delivery.logId,
+        ...inviteTrace(link.hashedToken, authUserId),
       },
     },
   })
@@ -778,33 +789,36 @@ async function sendAccessInviteUnsafe({
   return { ok: true, reinvite }
 }
 
-// ─── invito del referente tessere (admin) ────────────────────────────────
+// ─── invito di chi non ha una scheda: admin e referente tessere ──────────
 
-type CardManagerInviteParams = {
+type StaffRole = Extract<UserRole, "ADMIN" | "CARD_MANAGER">
+
+type StaffInviteParams = {
+  role: StaffRole
   email: string
   firstName: string
   lastName: string
   adminUserId: string
 }
 
-export type CardManagerInviteResult =
+export type StaffInviteResult =
   | { ok: true; userId: string; reinvite: boolean }
   | { ok: false; code: AccessInviteErrorCode; error: string }
 
 /**
- * Invito del referente tessere (CARD_MANAGER). Non ha un profilo come
- * genitori e insegnanti: l'account è l'utente stesso, con nome e cognome.
- * Stesso link personale, stesso modello di email (con il testo adattato),
- * stesso EmailLog. Un'email già usata da un admin, un genitore,
- * un'insegnante o un'allieva non si può riusare: un account, un ruolo.
+ * Invito di un amministratore o del referente tessere. Non hanno un profilo
+ * come genitori e insegnanti: l'account è l'utente stesso, con nome e
+ * cognome. Stesso link personale, stesso modello di email (con il testo
+ * adattato), stesso EmailLog. Ripetibile finché non è attivo. Un'email già
+ * usata con un altro ruolo non si può riusare: un account, un ruolo.
  */
-export async function sendCardManagerInviteCore(
-  params: CardManagerInviteParams,
-): Promise<CardManagerInviteResult> {
+export async function sendStaffInviteCore(
+  params: StaffInviteParams,
+): Promise<StaffInviteResult> {
   try {
-    return await sendCardManagerInviteUnsafe(params)
+    return await sendStaffInviteUnsafe(params)
   } catch (error) {
-    console.error("[card manager invite] unexpected error", {
+    console.error("[staff invite] unexpected error", {
       message: error instanceof Error ? error.message : "unknown",
     })
     return {
@@ -815,12 +829,44 @@ export async function sendCardManagerInviteCore(
   }
 }
 
-async function sendCardManagerInviteUnsafe({
+// Quello che per un admin si controlla in più: chi ha già quell'email nella
+// scheda, anche senza un accesso, e gli account che un invito non deve
+// riaprire in silenzio.
+async function adminInviteRefusal(
+  email: string,
+  authByEmail: AuthUserInfo | null,
+  candidates: { id: string; isActive: boolean; deletedAt: Date | null }[],
+): Promise<string | null> {
+  if (candidates.some((c) => !c.isActive || c.deletedAt)) {
+    return "Questo amministratore è stato disattivato: per riattivarlo contatta il responsabile tecnico."
+  }
+  if (authByEmail?.hasPassword && !candidates.some((c) => c.id === authByEmail.id)) {
+    return "Questa email è già usata da un altro account: usa un indirizzo diverso."
+  }
+  const where = { email: { equals: email, mode: "insensitive" as const }, deletedAt: null }
+  const select = { firstName: true, lastName: true }
+  const [parent, teacher, athlete] = await Promise.all([
+    prisma.parent.findFirst({ where, select }),
+    prisma.teacher.findFirst({ where, select }),
+    prisma.athlete.findFirst({ where, select }),
+  ])
+  const owner = parent
+    ? `del genitore ${parent.firstName} ${parent.lastName}`
+    : teacher
+      ? `dell'insegnante ${teacher.firstName} ${teacher.lastName}`
+      : athlete
+        ? `dell'allieva ${athlete.firstName} ${athlete.lastName}`
+        : null
+  return owner ? `Questa email è ${owner}: per un amministratore usa un indirizzo diverso.` : null
+}
+
+async function sendStaffInviteUnsafe({
+  role,
   email: rawEmail,
   firstName,
   lastName,
   adminUserId,
-}: CardManagerInviteParams): Promise<CardManagerInviteResult> {
+}: StaffInviteParams): Promise<StaffInviteResult> {
   const failWith = (code: AccessInviteErrorCode, error: string) =>
     ({ ok: false, code, error }) as const
 
@@ -828,14 +874,14 @@ async function sendCardManagerInviteUnsafe({
   if (!email) return failWith("NO_EMAIL", "Manca l'indirizzo email.")
   const appUrl = getAppUrl()
   if (!appUrl) {
-    console.error("[card manager invite] NEXT_PUBLIC_APP_URL missing")
+    console.error("[staff invite] NEXT_PUBLIC_APP_URL missing")
     return failWith(
       "CONFIG",
       "Configurazione del portale incompleta (indirizzo del sito mancante): contatta l'assistenza.",
     )
   }
 
-  // Account con la stessa email: si riusa solo se è già un referente
+  // Account con la stessa email: si riusa solo se ha già lo stesso ruolo
   const authByEmail = await findAuthUserByEmail(email)
   const candidates = await prisma.user.findMany({
     where: {
@@ -844,22 +890,36 @@ async function sendCardManagerInviteUnsafe({
         ...(authByEmail ? [{ id: authByEmail.id }] : []),
       ],
     },
-    select: USER_WITH_PROFILES_SELECT,
+    select: { ...USER_WITH_PROFILES_SELECT, isActive: true, deletedAt: true },
   })
   for (const candidate of candidates) {
-    if (candidate.role === UserRole.CARD_MANAGER) continue
+    if (candidate.role === role) continue
     const conflict =
       describeConflict(candidate, "PARENT", "—") ??
       "Questa email è già usata da un altro account del portale: usa un indirizzo diverso."
     return failWith("EMAIL_CONFLICT", conflict)
   }
-  if (authByEmail?.hasPassword && candidates.some((c) => c.id === authByEmail.id)) {
+  if (role === UserRole.ADMIN) {
+    const refusal = await adminInviteRefusal(email, authByEmail, candidates)
+    if (refusal) return failWith("EMAIL_CONFLICT", refusal)
+  }
+  // Utente dello stesso ruolo rimasto senza account in Supabase: si libera
+  // l'email, o la creazione qui sotto troverebbe il doppione. Se invece
+  // l'account c'è, con un'altra email, non si tocca
+  const candidateAuth = await getAuthUsersByIds(candidates.map((c) => c.id))
+  for (const candidate of candidates) {
+    if (candidate.id === authByEmail?.id) continue
+    if (candidateAuth.has(candidate.id)) {
+      return failWith(
+        "EMAIL_CONFLICT",
+        "Questa email è già usata da un altro account del portale: usa un indirizzo diverso.",
+      )
+    }
+    await retireStaleUser(candidate.id, adminUserId)
+  }
+  if (authByEmail?.hasPassword) {
     const existing = candidates.find((c) => c.id === authByEmail.id)
-    const active = await prisma.user.findUnique({
-      where: { id: authByEmail.id },
-      select: { isActive: true, deletedAt: true },
-    })
-    if (existing && active?.isActive && !active.deletedAt) {
+    if (existing?.isActive && !existing.deletedAt) {
       return failWith(
         "ALREADY_ACTIVE",
         "L'accesso è già attivo. Se la password è stata dimenticata si può usare «Password dimenticata» nella pagina di accesso.",
@@ -876,7 +936,7 @@ async function sendCardManagerInviteUnsafe({
         "Il servizio di autenticazione ha ricevuto troppe richieste: attendi qualche minuto e riprova.",
       )
     }
-    console.error("[card manager invite] generateLink failed", { code: link.code })
+    console.error("[staff invite] generateLink failed", { code: link.code })
     return failWith("LINK_FAILED", "Non è stato possibile generare il link di accesso: riprova tra qualche istante.")
   }
 
@@ -885,18 +945,18 @@ async function sendCardManagerInviteUnsafe({
     where: { id: authUserId },
     update: {
       email,
-      role: UserRole.CARD_MANAGER,
-      firstName,
-      lastName,
+      role,
+      firstName: firstName || null,
+      lastName: lastName || null,
       isActive: true,
       deletedAt: null,
     },
     create: {
       id: authUserId,
       email,
-      role: UserRole.CARD_MANAGER,
-      firstName,
-      lastName,
+      role,
+      firstName: firstName || null,
+      lastName: lastName || null,
       isActive: true,
     },
   })
@@ -912,12 +972,13 @@ async function sendCardManagerInviteUnsafe({
   })
   const reinvite = previousInvites > 0
 
-  const recipientName = `${firstName} ${lastName}`.trim()
+  // Nome e cognome di un admin sono facoltativi: senza, si saluta l'email
+  const recipientName = `${firstName} ${lastName}`.trim() || email
   const confirmLink = buildConfirmLink(appUrl, link.hashedToken, link.type, true)
   const rendered = await renderPersonalEmail(
     ACCESS_TEMPLATE_SLUG,
     {
-      ...accessInviteVars("CARD_MANAGER", recipientName, appUrl),
+      ...accessInviteVars(role, recipientName, appUrl),
       link_accesso: confirmLink,
       ...(await getBrandVars()),
     },
@@ -938,10 +999,16 @@ async function sendCardManagerInviteUnsafe({
   await prisma.auditLog.create({
     data: {
       userId: adminUserId,
-      action: "INVITE_CARD_MANAGER",
+      action: role === UserRole.ADMIN ? "INVITE_ADMIN" : "INVITE_CARD_MANAGER",
       entityType: "User",
       entityId: authUserId,
-      changes: { email, reinvite, linkType: link.type, emailLogId: delivery.logId },
+      changes: {
+        email,
+        reinvite,
+        linkType: link.type,
+        emailLogId: delivery.logId,
+        ...inviteTrace(link.hashedToken, authUserId),
+      },
     },
   })
 

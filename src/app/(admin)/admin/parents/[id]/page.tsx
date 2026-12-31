@@ -21,7 +21,8 @@ import { familyDefaults } from "@/lib/people/family-defaults"
 import { ParentAnagraficaDisplay } from "../_components/parent-anagrafica-display"
 import { ParentDetailHeader } from "../_components/parent-detail-header"
 import { ParentRelationEditButton } from "../_components/parent-relation-edit-button"
-import { getParentById } from "../queries"
+import { AlignLoginEmailButton } from "../_components/login-email-dialog"
+import { getDifferentLoginEmail, getParentById } from "../queries"
 import { AccessStatusCard } from "../../_components/access/access-status-card"
 import { getAccessStatus } from "@/lib/auth/access-status"
 
@@ -74,7 +75,10 @@ export default async function ParentDetailPage({
     notFound()
   }
 
-  const accessStatus = await getAccessStatus("PARENT", parent)
+  const [accessStatus, loginEmail] = await Promise.all([
+    getAccessStatus("PARENT", parent),
+    getDifferentLoginEmail(parent),
+  ])
   // Nome Cognome: nel titolo di una scheda si sta guardando una persona,
   // non la si sta cercando in un elenco ordinato per cognome
   const nome = fullName(parent)
@@ -98,6 +102,17 @@ export default async function ParentDetailPage({
           kind="PARENT"
           profileId={parent.id}
           status={accessStatus}
+          loginEmail={loginEmail}
+          loginEmailAction={
+            loginEmail && parent.email ? (
+              <AlignLoginEmailButton
+                parentId={parent.id}
+                from={loginEmail}
+                to={parent.email}
+                active={accessStatus.kind === "ACTIVE"}
+              />
+            ) : null
+          }
         />
 
         <div className="grid gap-6 md:grid-cols-2">

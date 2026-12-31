@@ -14,6 +14,7 @@ const LOGIN_ERRORS: Record<string, string> = {
 // Messaggi che non sono errori, via ?avviso=: anche qui solo codici noti
 const LOGIN_NOTICES: Record<string, string> = {
   "password-cambiata": "Password cambiata. Entra con quella nuova.",
+  "accesso-gia-attivo": "Hai già attivato l'accesso: entra con email e password.",
 };
 
 type PageProps = {

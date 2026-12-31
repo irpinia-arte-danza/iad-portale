@@ -20,6 +20,7 @@ import type { AuditLogRow } from "../queries"
 import { AdminInviteForm } from "./admin-invite-form"
 import { AuditLogList } from "./audit-log-list"
 import { CardManagerSection } from "./card-manager-section"
+import { ResendAdminInviteButton } from "./resend-admin-invite-button"
 import { ResetSecondFactorButton } from "./reset-second-factor-button"
 
 interface AdminRow {
@@ -29,6 +30,8 @@ interface AdminRow {
   lastName: string | null
   isActive: boolean
   createdAt: Date
+  // Link mandato, password non ancora scelta
+  invited: boolean
   hasSecondFactor: boolean
   recoveryCodesLeft: number
 }
@@ -45,7 +48,7 @@ export function AdminTab({ currentUserId, admins, cardManagers, auditRows }: Adm
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Amministratori attivi</CardTitle>
+          <CardTitle>Amministratori</CardTitle>
           <CardDescription>
             Utenti con accesso completo al pannello. Ogni amministratore entra
             con password e secondo fattore (i sei numeri dell&apos;app). Se
@@ -81,7 +84,9 @@ export function AdminTab({ currentUserId, admins, cardManagers, auditRows }: Adm
                         {a.email}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {a.hasSecondFactor
+                        {a.invited
+                          ? "Invito mandato, password non ancora scelta"
+                          : a.hasSecondFactor
                           ? `Secondo fattore attivo · ${a.recoveryCodesLeft} codici di recupero`
                           : "Secondo fattore non ancora collegato"}
                       </span>
@@ -90,6 +95,9 @@ export function AdminTab({ currentUserId, admins, cardManagers, auditRows }: Adm
                   <div className="flex flex-wrap items-center gap-2">
                     {!a.isActive ? (
                       <Badge variant="destructive">disattivato</Badge>
+                    ) : null}
+                    {a.invited && a.isActive ? (
+                      <ResendAdminInviteButton userId={a.id} email={a.email} />
                     ) : null}
                     {isMe && a.hasSecondFactor ? (
                       <Button asChild variant="outline" size="sm" className="min-h-11 sm:min-h-9">
@@ -111,7 +119,9 @@ export function AdminTab({ currentUserId, admins, cardManagers, auditRows }: Adm
         <CardHeader>
           <CardTitle>Invita un amministratore</CardTitle>
           <CardDescription>
-            Manda un&apos;email con un link personale. Al primo accesso si sceglie la password.
+            Manda un&apos;email con un link personale: si sceglie la password e poi si collega il
+            secondo fattore. L&apos;email non deve essere già di un genitore, di un&apos;insegnante o
+            del referente. Se il link scade, qui sopra compare «Reinvia invito».
           </CardDescription>
         </CardHeader>
         <CardContent>

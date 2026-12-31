@@ -78,6 +78,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.65 iPad: riquadri che chiedono conferma, campo euro, misure per il dito
   - §17.66 Ricevute: il lock sul pagamento, chi la riceve, il font dei PDF
   - §17.67 Doppioni: «C'è già», e i dati che mancano alla scheda
+  - §17.68 Accessi: tre contatori, due email da tenere uguali, l'invito già usato
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -550,6 +551,14 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Chi crea un genitore o un'allieva passa da `findParentDuplicates` / `findAthleteDuplicates`** (`src/lib/people`) prima di scrivere. La action risponde `duplicatesFound(…)` e il modulo apre `DuplicateDialog`; «Crea lo stesso» richiama la action con gli id già visti, quindi una scheda simile comparsa nel frattempo ferma di nuovo.
 - **Il Cestino conta**: il codice fiscale è unico anche per le schede eliminate, che cercandole non si trovano. Con il codice fiscale uguale non c'è «Crea lo stesso».
 - **I dati obbligatori per tessera e ricevuta stanno in `anagrafica-fields.ts`**, letto da «Da completare» e dalla coda di Tessere: un campo aggiunto solo da una parte fa dire «Scheda completa» a una scheda che Tessere segna incompleta.
+
+**§17.68 Accessi: tre contatori, due email da tenere uguali, l'invito già usato** (dicembre 2026, audit tecnico M3, M4, M6, B2):
+- **Tentativi** (`src/lib/auth/login-attempts.ts`, `LOGIN_LIMITS`): 5 su email + IP, 20 sulla sola email, 30 sul solo IP, in 10 minuti; blocco di 15. Con il limite stretto sulla sola email bastavano cinque errori di un estraneo per chiudere fuori l'admin. Contano solo gli errori dopo l'ultimo accesso riuscito **di quella email**: entrare con un account proprio non azzera, sul contatore dell'IP, gli errori fatti sulle email degli altri. «Password dimenticata» resta a 5 richieste per IP.
+- **Per un admin «riuscito» è l'accesso completo.** Il login con la password non registra il successo: lo fanno `verifica-2fa` e `imposta-2fa`. Se lo registrasse, chi conosce la password potrebbe azzerare il conto a ogni login e provare codici senza limite.
+- **L'email con cui si entra sta in `auth.users` e in `users`**; per un genitore c'è anche `parents.email`. Si cambiano insieme da `src/lib/auth/login-email.ts` (prima Supabase, poi il database, e se il database fallisce si torna indietro). `updateParent` senza `loginEmailConfirmed` non salva: risponde con `loginEmail: { from, to }` e il modulo chiede conferma. Le schede già diverse mostrano «Entra con: …» e il tasto per riallinearle. Insegnanti e allieve maggiorenni con accesso proprio non passano ancora da qui.
+- **Un account, un ruolo.** Admin e referente si invitano con `sendStaffInviteCore`: un'email già di un altro ruolo si rifiuta. Per un admin si guardano anche le schede senza accesso, e un admin disattivato non si riattiva con un invito.
+- **Invito già usato**: Supabase cancella il token quando lo consuma, e l'errore è lo stesso di un link scaduto. L'audit dell'invito conserva l'impronta SHA-256 del token e l'account (`used-invite.ts`): se da quell'invito in poi la persona è entrata e ha una password, il link porta a `/login?avviso=accesso-gia-attivo`. I link mandati prima di questa modifica non hanno l'impronta e mostrano ancora «link non valido».
+- **«Esci»** usa `signOut({ scope: "local" })`: senza argomento Supabase chiude tutte le sessioni dell'utente, su ogni dispositivo.
 
 ---
 
