@@ -35,8 +35,9 @@ export function hasErrorIn(errors: FieldErrors, fields: readonly string[]): bool
 export function useSectionWithErrors<T extends FieldValues>(
   control: Control<T>,
   fields: readonly string[],
+  defaultOpen = false,
 ): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const { errors, submitCount } = useFormState({ control })
   const [seenSubmit, setSeenSubmit] = useState(submitCount)
 

@@ -2,11 +2,18 @@ import {
   classifyCard,
   seasonYearFromAcademicYearStart,
 } from "@/lib/affiliations/card-status"
+import {
+  isBlank,
+  missingAnagrafica,
+  type AnagraficaFields,
+} from "@/lib/athletes/anagrafica-fields"
 import { hasGuardianGap, GUARDIAN_GAP_LOSSES } from "@/lib/athletes/guardian-gap"
 import {
   classifyCert,
   compareCurrentCertificate,
 } from "@/lib/medical-certificates/certificate-status"
+import { pickPayerRelation } from "@/lib/athletes/payer"
+import { fullName } from "@/lib/utils/person-name"
 import { compareCurrentFirst } from "@/lib/utils/expiry-status"
 import { formatDateShort } from "@/lib/utils/format"
 
@@ -25,6 +32,8 @@ import { formatDateShort } from "@/lib/utils/format"
 export type SetupStepId =
   | "guardian"
   | "email"
+  | "details"
+  | "parentDetails"
   | "course"
   | "certificate"
   | "card"
@@ -38,6 +47,20 @@ export type SetupStep = {
   // La stessa cosa in poche parole, per i posti stretti (la colonna della
   // panoramica, dove la riga non deve andare a capo tre volte)
   short: string
+  // Solo «parentDetails»: la scheda da aprire
+  parentId?: string
+}
+
+export type ChecklistParent = {
+  isPrimaryPayer: boolean
+  isPrimaryContact: boolean
+  parent: {
+    id: string
+    firstName: string
+    lastName: string
+    email: string | null
+    fiscalCode: string | null
+  }
 }
 
 export type ChecklistEnrollment = {
@@ -69,6 +92,9 @@ export type ChecklistAthlete = {
   email: string | null
   // Genitori collegati e non nel cestino
   linkedParents: number
+  parents: ChecklistParent[]
+  // Quello che va sulla tessera e sulla ricevuta
+  details: AnagraficaFields
   // Iscrizioni non filtrate: la funzione decide cosa conta
   enrollments: ChecklistEnrollment[]
   // Certificati non cestinati
@@ -127,9 +153,23 @@ export function athleteSetupChecklist(
     })
   }
 
+  // 3. Anagrafica — gli stessi dati che la pagina Tessere segna mancanti
+  const missing = missingAnagrafica(athlete.details)
+  if (missing.length > 0) {
+    steps.push({
+      id: "details",
+      label: "Completa l'anagrafica",
+      reason: `Manca: ${missing.join(", ")}. Servono per la tessera e per la ricevuta.`,
+      short: `Manca: ${missing.join(", ")}`,
+    })
+  }
+
+  const parentStep = parentDetailsStep(athlete)
+  if (parentStep) steps.push(parentStep)
+
   const year = context.currentAcademicYear
 
-  // 3. Corso — un'iscrizione ritirata conta come presente: a chi ha smesso
+  // 5. Corso — un'iscrizione ritirata conta come presente: a chi ha smesso
   // non si chiede di iscriversi di nuovo
   if (year) {
     const hasEnrollment = athlete.enrollments.some(
@@ -145,7 +185,7 @@ export function athleteSetupChecklist(
     }
   }
 
-  // 4. Privacy — l'informativa firmata, una volta: non dipende dall'anno.
+  // 6. Privacy — l'informativa firmata, una volta: non dipende dall'anno.
   // Ambra e non rosso: la lezione si fa, ma la firma va registrata
   if (!athlete.consents.some((c) => c.type === PRIVACY_CONSENT_TYPE)) {
     steps.push({
@@ -157,7 +197,7 @@ export function athleteSetupChecklist(
     })
   }
 
-  // 5. Certificato — corrente = emesso più di recente, come in lista allieve
+  // 7. Certificato — corrente = emesso più di recente, come in lista allieve
   const certificate = [...athlete.certificates].sort(
     compareCurrentCertificate,
   )[0]
@@ -174,7 +214,7 @@ export function athleteSetupChecklist(
     })
   }
 
-  // 6. Tessera — la tessera arriva dall'ente, non si fa sul momento: il passo
+  // 8. Tessera — la tessera arriva dall'ente, non si fa sul momento: il passo
   // dice la stessa cosa che dice l'elenco da mandare al referente, cioè che
   // per quell'anno sociale non risulta tesserata
   if (year) {
@@ -197,6 +237,41 @@ export function athleteSetupChecklist(
   }
 
   return steps
+}
+
+// 4. Dati del genitore — di chi paga email e codice fiscale (ricevuta), del
+// contatto principale l'email (tessera), che se manca è quella dell'allieva.
+// Uno alla volta: sistemato il primo, se serve compare il secondo.
+function parentDetailsStep(athlete: ChecklistAthlete): SetupStep | null {
+  const payer = pickPayerRelation(athlete.parents)?.parent
+  if (!payer) return null
+  const contact =
+    athlete.parents.find((r) => r.isPrimaryContact)?.parent ?? payer
+
+  const step = (
+    parent: ChecklistParent["parent"],
+    missing: string[],
+  ): SetupStep => ({
+    id: "parentDetails",
+    label: `Completa i dati di ${fullName(parent)}`,
+    reason: `Manca: ${missing.join(", ")}. ${
+      missing.includes("email")
+        ? "Senza email non riceve ricevute, solleciti né accesso."
+        : "Va sulla ricevuta, per la detrazione."
+    }`,
+    short: `Manca: ${missing.join(", ")}`,
+    parentId: parent.id,
+  })
+
+  const missing = [
+    ...(isBlank(payer.email) ? ["email"] : []),
+    ...(isBlank(payer.fiscalCode) ? ["codice fiscale"] : []),
+  ]
+  if (missing.length > 0) return step(payer, missing)
+  if (isBlank(contact.email) && isBlank(athlete.email)) {
+    return step(contact, ["email"])
+  }
+  return null
 }
 
 // Tessera corrente fra quelle dello stesso anno: scadenza più lontana, come

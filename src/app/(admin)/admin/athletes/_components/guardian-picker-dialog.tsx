@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { z } from "zod"
 import { ParentRelationship } from "@prisma/client"
 
+import { DuplicateDialog } from "@/components/forms/duplicate-dialog"
 import { MissingEmailNotice } from "@/components/forms/missing-email-notice"
 import { NoSearchMatch } from "@/components/lists/no-results"
 import { Button } from "@/components/ui/button"
@@ -38,6 +39,7 @@ import {
 } from "@/lib/schemas/guardian"
 import { isSearchable } from "@/lib/search/person-search"
 import { callAction } from "@/lib/actions/call-action"
+import type { PersonDuplicate } from "@/lib/people/duplicates"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import {
   linkExistingGuardian,
@@ -291,7 +293,8 @@ function ExistingParentForm({
               <div className="rounded-md border">
                 <NoSearchMatch query={search} onClear={() => setSearch("")} />
                 <p className="px-3 pb-4 text-center text-xs text-muted-foreground">
-                  Se non c&apos;è ancora, aggiungilo da «Nuovo».
+                  Ricontrolla com&apos;è scritto il nome, o cerca solo il
+                  cognome. Se non c&apos;è davvero, aggiungilo da «Nuovo».
                 </p>
               </div>
             )}
@@ -383,6 +386,7 @@ function NewParentForm({
   onSuccess: () => void
 }) {
   const [isPending, startTransition] = useActionPending()
+  const [duplicates, setDuplicates] = useState<PersonDuplicate[]>([])
   const form = useForm<LinkNewValues>({
     resolver: zodResolver(linkNewSchema),
     defaultValues: {
@@ -396,19 +400,39 @@ function NewParentForm({
   })
   const email = useWatch({ control: form.control, name: "email" })
 
-  function onSubmit(values: LinkNewValues) {
+  function done(message: string) {
+    toast.success(message)
+    setDuplicates([])
+    form.reset()
+    onSuccess()
+  }
+
+  // «Collega lei»: vale la scheda che c'è già, con la parentela scelta qui
+  function linkExisting(parentId: string) {
+    const relation = guardianRelationSchema.parse(form.getValues())
+    startTransition(async () => {
+      const result = await callAction(() =>
+        linkExistingGuardian(athleteId, parentId, relation),
+      )
+      if (result.ok) done("Genitore collegato")
+      else toast.error(result.error)
+    })
+  }
+
+  function save(values: LinkNewValues, acceptedDuplicates: string[]) {
     const { firstName, lastName, email, phone, fiscalCode, ...relation } =
       values
     startTransition(async () => {
       const result = await callAction(() => linkNewGuardian(
         athleteId,
         { firstName, lastName, email, phone, fiscalCode },
-        relation
+        relation,
+        acceptedDuplicates
       ))
       if (result.ok) {
-        toast.success("Genitore creato e collegato")
-        form.reset()
-        onSuccess()
+        done("Genitore creato e collegato")
+      } else if ("duplicates" in result) {
+        setDuplicates(result.duplicates)
       } else {
         toast.error(result.error)
       }
@@ -417,7 +441,7 @@ function NewParentForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+      <form onSubmit={form.handleSubmit((values) => save(values, []))} className="space-y-4">
         <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
           <FormField
             control={form.control}
@@ -526,6 +550,20 @@ function NewParentForm({
           </Button>
         </div>
       </form>
+      <DuplicateDialog
+        duplicates={duplicates}
+        onClose={() => setDuplicates([])}
+        createAnyway={{
+          label: "Crea lo stesso",
+          onClick: () =>
+            save(
+              form.getValues(),
+              duplicates.map((d) => d.id),
+            ),
+        }}
+        onLink={linkExisting}
+        pending={isPending}
+      />
     </Form>
   )
 }

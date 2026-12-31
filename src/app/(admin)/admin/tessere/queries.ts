@@ -2,6 +2,7 @@ import "server-only"
 
 import { AffiliationEntity, Prisma } from "@prisma/client"
 
+import { missingAnagrafica } from "@/lib/athletes/anagrafica-fields"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
@@ -147,19 +148,6 @@ export type TesseramentoRow = {
   missing: string[]
 }
 
-const REQUIRED_FIELDS: {
-  key: keyof TesseramentoRow
-  label: string
-}[] = [
-  { key: "fiscalCode", label: "codice fiscale" },
-  { key: "placeOfBirth", label: "luogo di nascita" },
-  { key: "provinceOfBirth", label: "provincia di nascita" },
-  { key: "residenceStreet", label: "via" },
-  { key: "residenceCity", label: "comune di residenza" },
-  { key: "residenceProvince", label: "provincia di residenza" },
-  { key: "residenceCap", label: "CAP" },
-]
-
 // Chi va tesserata: allieva attiva, nessuna tessera di quell'ente per
 // quell'anno sociale. Esportato perché il riquadro "Da tesserare" in
 // dashboard conti le righe di questo elenco e non una query simile.
@@ -241,10 +229,7 @@ export async function getTesseramentoQueue(
       contactPhone: parent?.phone ?? a.phone ?? null,
       missing: [],
     }
-    row.missing = REQUIRED_FIELDS.filter((f) => {
-      const value = row[f.key]
-      return typeof value !== "string" || value.trim().length === 0
-    }).map((f) => f.label)
+    row.missing = missingAnagrafica(row)
     if (!row.contactEmail) row.missing.push("email di contatto")
     return row
   })

@@ -26,6 +26,7 @@ import {
   CONSENT_KINDS,
   consentSchema,
   type ConsentKind,
+  type ConsentSigner,
   type ConsentValues,
 } from "@/lib/schemas/consent"
 import { toDateInputValue } from "@/lib/utils/format"
@@ -33,9 +34,6 @@ import { callAction } from "@/lib/actions/call-action"
 
 import { registerConsents } from "../consent-actions"
 import { useConsentFilePicker } from "./consent-file-picker"
-
-// Chi può aver firmato: i genitori collegati e, se maggiorenne, l'allieva
-export type ConsentSigner = { value: string; label: string }
 
 type Props = {
   open: boolean

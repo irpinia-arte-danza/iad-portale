@@ -9,6 +9,11 @@
 // riceve una frase fissa e il dettaglio va nei log (logError).
 // ─────────────────────────────────────────────────────────────────────────
 
+// Solo se due salvataggi arrivano insieme: di solito il doppione si riconosce
+// prima (src/lib/people)
+export const FISCAL_CODE_TAKEN =
+  "C'è già una scheda con questo codice fiscale: cercala, anche nel Cestino"
+
 export const GENERIC_ERROR_MESSAGE = "Operazione non riuscita. Riprova."
 // Rete assente o risposta mai arrivata: il salvataggio potrebbe esserci stato
 export const CONNECTION_ERROR_MESSAGE =

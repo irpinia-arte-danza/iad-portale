@@ -6,6 +6,7 @@ import {
   fiscalCodeSchema,
   nonEmptyStringSchema,
   phoneSchema,
+  uuidSchema,
 } from "./common"
 
 export const relationshipOptions = [
@@ -25,6 +26,14 @@ export const guardianRelationSchema = z.object({
 })
 
 export type GuardianRelationValues = z.infer<typeof guardianRelationSchema>
+
+// «Aggiungi figlia» dalla scheda del genitore: si chiede solo la parentela
+export const newDaughterGuardianSchema = z.object({
+  parentId: uuidSchema,
+  relationship: z.enum(ParentRelationship),
+})
+
+export type NewDaughterGuardian = z.infer<typeof newDaughterGuardianSchema>
 
 export const newGuardianParentSchema = z.object({
   firstName: nonEmptyStringSchema("Nome"),

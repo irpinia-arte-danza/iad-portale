@@ -13,8 +13,14 @@ import {
   type AthleteCreateValues,
   type AthleteUpdateValues,
 } from "@/lib/schemas/athlete"
+import {
+  newDaughterGuardianSchema,
+  type NewDaughterGuardian,
+} from "@/lib/schemas/guardian"
 import { logError } from "@/lib/logging/log-error"
-import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
+import { FISCAL_CODE_TAKEN, GENERIC_ERROR_MESSAGE } from "@/lib/errors"
+import { duplicatesFound, type DuplicatesFound } from "@/lib/people/duplicates"
+import { findAthleteDuplicates, fiscalCodeOwner } from "@/lib/people/find-duplicates"
 import { logAudit } from "@/lib/audit/log-audit"
 import { changedFields } from "@/lib/audit/changed-fields"
 
@@ -30,7 +36,7 @@ function cleanEmptyStrings<T extends Record<string, unknown>>(data: T): T {
 
 function mapPrismaError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2002") return "Codice fiscale già esistente"
+    if (error.code === "P2002") return FISCAL_CODE_TAKEN
     if (error.code === "P2025") return "Allieva non trovata"
     if (error.code === "P2003") return "Un dato collegato non esiste più: ricarica la pagina e riprova"
   }
@@ -39,8 +45,17 @@ function mapPrismaError(error: unknown): string {
 }
 
 export async function createAthlete(
-  values: AthleteCreateValues
-): Promise<ActionResult<{ id: string }>> {
+  values: AthleteCreateValues,
+  {
+    acceptedDuplicates = [],
+    guardian,
+  }: {
+    // Schede simili già viste: «È un'altra persona»
+    acceptedDuplicates?: string[]
+    // «Aggiungi figlia» dalla scheda del genitore: nasce già collegata
+    guardian?: NewDaughterGuardian
+  } = {}
+): Promise<ActionResult<{ id: string }> | DuplicatesFound> {
   const { userId } = await requireAdmin()
 
   const parsed = athleteCreateSchema.safeParse(values)
@@ -51,11 +66,51 @@ export async function createAthlete(
     }
   }
 
+  const guardianParsed = newDaughterGuardianSchema.optional().safeParse(guardian)
+  if (!guardianParsed.success) {
+    return { ok: false, error: "Scegli il grado di parentela" }
+  }
+  const link = guardianParsed.data
+
   try {
+    const duplicates = await findAthleteDuplicates(
+      parsed.data,
+      acceptedDuplicates
+    )
+    if (duplicates.length > 0) return duplicatesFound(duplicates)
+
+    if (link) {
+      const parent = await prisma.parent.findUnique({
+        where: { id: link.parentId, deletedAt: null },
+        select: { id: true },
+      })
+      if (!parent) {
+        return { ok: false, error: "Il genitore non c'è più: ricarica la pagina" }
+      }
+    }
+
     const cleaned = cleanEmptyStrings(parsed.data)
+    // Allieva e collegamento insieme: o tutti e due o nessuno. È il primo
+    // genitore, quindi è anche il contatto e chi paga
     const athlete = await prisma.athlete.create({
-      data: cleaned,
-      select: { id: true },
+      data: {
+        ...cleaned,
+        ...(link
+          ? {
+              parentRelations: {
+                create: {
+                  parentId: link.parentId,
+                  relationship: link.relationship,
+                  isPrimaryContact: true,
+                  isPrimaryPayer: true,
+                  isPickupAuthorized: true,
+                  hasParentalAuthority: true,
+                },
+              },
+            }
+          : {}),
+      },
+      select: { id: true, parentRelations: { select: { id: true } } },
     })
     await logAudit({
       userId,
@@ -64,6 +119,20 @@ export async function createAthlete(
       entityId: athlete.id,
       changes: { fields: Object.keys(cleaned) },
     })
+    if (link) {
+      await logAudit({
+        userId,
+        action: "GUARDIAN_LINK",
+        entityType: "AthleteParent",
+        entityId: athlete.parentRelations[0].id,
+        changes: {
+          athleteId: athlete.id,
+          parentId: link.parentId,
+          relationship: link.relationship,
+        },
+      })
+      revalidatePath(`/admin/parents/${link.parentId}`)
+    }
     revalidatePath(ATHLETES_PATH)
     return { ok: true, data: { id: athlete.id } }
   } catch (error) {
@@ -74,7 +143,7 @@ export async function createAthlete(
 export async function updateAthlete(
   id: string,
   values: AthleteUpdateValues
-): Promise<ActionResult> {
+): Promise<ActionResult | DuplicatesFound> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -92,6 +161,13 @@ export async function updateAthlete(
 
   try {
     const cleaned = cleanEmptyStrings(parsed.data)
+    const owners = await fiscalCodeOwner(
+      "athlete",
+      cleaned.fiscalCode,
+      idParsed.data
+    )
+    if (owners.length > 0) return duplicatesFound(owners)
+
     const before = await prisma.athlete.findUnique({
       where: { id: idParsed.data },
     })

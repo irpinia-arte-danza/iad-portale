@@ -6,6 +6,7 @@ import {
   athleteSetupChecklist,
   type ChecklistAthlete,
   type ChecklistContext,
+  type ChecklistParent,
 } from "./setup-checklist"
 
 const d = (iso: string) => new Date(`${iso}T00:00:00.000Z`)
@@ -21,6 +22,26 @@ const ANNO: ChecklistContext = {
   at: OGGI,
 }
 
+function madre(
+  parent: Partial<ChecklistParent["parent"]> = {},
+  flags: { isPrimaryPayer: boolean; isPrimaryContact: boolean } = {
+    isPrimaryPayer: true,
+    isPrimaryContact: true,
+  },
+): ChecklistParent {
+  return {
+    ...flags,
+    parent: {
+      id: "rosa",
+      firstName: "Rosa",
+      lastName: "Abate",
+      email: "rosa@example.com",
+      fiscalCode: "BTARSO80A41A509X",
+      ...parent,
+    },
+  }
+}
+
 // Allieva a posto: tutto presente, nessun passo
 function completa(overrides: Partial<ChecklistAthlete> = {}): ChecklistAthlete {
   return {
@@ -28,6 +49,16 @@ function completa(overrides: Partial<ChecklistAthlete> = {}): ChecklistAthlete {
     dateOfBirth: d("2014-03-01"),
     email: null,
     linkedParents: 1,
+    parents: [madre()],
+    details: {
+      fiscalCode: "BTABRC13L50A509X",
+      placeOfBirth: "Avellino",
+      provinceOfBirth: "AV",
+      residenceStreet: "Via Roma",
+      residenceCity: "Montella",
+      residenceProvince: "AV",
+      residenceCap: "83048",
+    },
     enrollments: [
       { academicYearId: "ay-2026", withdrawalDate: null, deletedAt: null },
     ],
@@ -55,6 +86,44 @@ describe("athleteSetupChecklist", () => {
 
   it("minorenne senza genitore → Genitore", () => {
     expect(ids(completa({ linkedParents: 0 }))).toEqual(["guardian"])
+  })
+
+  it("anagrafica a metà → dice cosa manca; completata, il passo sparisce", () => {
+    const a = completa()
+    const senza = { ...a, details: { ...a.details, fiscalCode: null, residenceStreet: " " } }
+    const [step, ...rest] = athleteSetupChecklist(senza, ANNO)
+    expect(rest).toEqual([])
+    expect(step).toMatchObject({ id: "details", label: "Completa l'anagrafica" })
+    expect(step.short).toBe("Manca: codice fiscale, via")
+    expect(ids(a)).toEqual([])
+  })
+
+  it("genitore che paga senza email né codice fiscale → apre la sua scheda", () => {
+    const [step] = athleteSetupChecklist(
+      completa({ parents: [madre({ email: "", fiscalCode: null })] }),
+      ANNO,
+    )
+    expect(step).toMatchObject({
+      id: "parentDetails",
+      label: "Completa i dati di Rosa Abate",
+      short: "Manca: email, codice fiscale",
+      parentId: "rosa",
+    })
+  })
+
+  it("paga il padre: della madre conta solo l'email, se è il contatto", () => {
+    const padre = madre(
+      { id: "ugo", firstName: "Ugo" },
+      { isPrimaryPayer: true, isPrimaryContact: false },
+    )
+    const contatto = (over: Partial<ChecklistParent["parent"]>) =>
+      madre(over, { isPrimaryPayer: false, isPrimaryContact: true })
+    expect(ids(completa({ parents: [padre, contatto({ fiscalCode: null })] }))).toEqual([])
+    const [step] = athleteSetupChecklist(
+      completa({ parents: [padre, contatto({ email: null })] }),
+      ANNO,
+    )
+    expect(step).toMatchObject({ parentId: "rosa", short: "Manca: email" })
   })
 
   it("nessun consenso registrato → Privacy, ambra", () => {

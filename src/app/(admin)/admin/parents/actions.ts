@@ -17,8 +17,10 @@ import {
   type ParentCreateValues,
   type ParentUpdateValues,
 } from "@/lib/schemas/parent"
+import { duplicatesFound, type DuplicatesFound } from "@/lib/people/duplicates"
+import { findParentDuplicates, fiscalCodeOwner } from "@/lib/people/find-duplicates"
 import { logError } from "@/lib/logging/log-error"
-import { GENERIC_ERROR_MESSAGE } from "@/lib/errors"
+import { FISCAL_CODE_TAKEN, GENERIC_ERROR_MESSAGE } from "@/lib/errors"
 import { logAudit } from "@/lib/audit/log-audit"
 import { changedFields } from "@/lib/audit/changed-fields"
 
@@ -36,7 +38,7 @@ function mapPrismaError(error: unknown): string {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
       const target = (error.meta?.target as string[] | undefined) ?? []
-      if (target.includes("fiscal_code")) return "Codice fiscale già esistente"
+      if (target.includes("fiscal_code")) return FISCAL_CODE_TAKEN
       if (target.includes("email")) return "Email già in uso"
       return "Valore duplicato"
     }
@@ -50,8 +52,10 @@ function mapPrismaError(error: unknown): string {
 // Creare un genitore NON invia nulla: l'accesso al portale è un'azione
 // esplicita e ripetibile (sendAccessInvite), da lanciare a dati completi.
 export async function createParent(
-  values: ParentCreateValues
-): Promise<ActionResult<{ id: string }>> {
+  values: ParentCreateValues,
+  // Schede simili già viste: «Crea lo stesso»
+  acceptedDuplicates: string[] = []
+): Promise<ActionResult<{ id: string }> | DuplicatesFound> {
   const { userId } = await requireAdmin()
 
   const parsed = parentCreateSchema.safeParse(values)
@@ -60,6 +64,11 @@ export async function createParent(
   }
 
   try {
+    const duplicates = await findParentDuplicates(parsed.data, {
+      acceptedIds: acceptedDuplicates,
+    })
+    if (duplicates.length > 0) return duplicatesFound(duplicates)
+
     const parent = await prisma.parent.create({
       data: cleanEmptyStrings(parsed.data),
       select: { id: true },
@@ -82,7 +91,7 @@ export async function createParent(
 export async function updateParent(
   id: string,
   values: ParentUpdateValues
-): Promise<ActionResult> {
+): Promise<ActionResult | DuplicatesFound> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -102,6 +111,12 @@ export async function updateParent(
     if (before?.userId && parsed.data.email === "") {
       return { ok: false, error: PARENT_EMAIL_WITH_ACCESS }
     }
+    const owners = await fiscalCodeOwner(
+      "parent",
+      parsed.data.fiscalCode,
+      idParsed.data
+    )
+    if (owners.length > 0) return duplicatesFound(owners)
     await prisma.parent.update({
       where: { id: idParsed.data, deletedAt: null },
       data: cleanEmptyStrings(parsed.data),

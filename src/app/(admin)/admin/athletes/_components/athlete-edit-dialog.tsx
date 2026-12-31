@@ -37,6 +37,7 @@ type Props = {
   onOpenChange: (open: boolean) => void
   athlete: EditableAthlete
   linkedParents: number
+  anagraficaOpen?: boolean
   onSaved?: () => void
 }
 
@@ -48,6 +49,7 @@ export function AthleteEditDialog({
   onOpenChange,
   athlete,
   linkedParents,
+  anagraficaOpen,
   onSaved,
 }: Props) {
   const router = useRouter()
@@ -65,6 +67,7 @@ export function AthleteEditDialog({
           mode="edit"
           athleteId={athlete.id}
           linkedParents={linkedParents}
+          anagraficaOpen={anagraficaOpen}
           defaultValues={{
             firstName: athlete.firstName,
             lastName: athlete.lastName,
