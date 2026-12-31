@@ -7,7 +7,10 @@ import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { createParent, updateParent } from "../actions"
-import { LoginEmailDialog, type PendingLoginEmail } from "./login-email-dialog"
+import {
+  LoginEmailDialog,
+  type PendingLoginEmail,
+} from "../../_components/access/login-email-dialog"
 import {
   parentFormSchema,
   type ParentCreateValues,
@@ -80,7 +83,7 @@ export function ParentForm({
 
   const email = useWatch({ control: form.control, name: "email" })
   const { formRef, onInvalid } = useFormErrorGuide(form.control)
-  const [loginEmail, setLoginEmail] = useState<PendingLoginEmail | null>(null)
+  const [loginEmail, setLoginEmail] = useState<PendingLoginEmail<ParentCreateValues> | null>(null)
 
   function onSubmit(values: ParentCreateValues) {
     save(values, [])

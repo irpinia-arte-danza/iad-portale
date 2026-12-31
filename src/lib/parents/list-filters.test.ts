@@ -37,6 +37,7 @@ describe("filtri dell'elenco genitori", () => {
       "senza-accesso": 2,
       invitati: 1,
       "con-accesso": 1,
+      "senza-email": 2,
     })
   })
 
@@ -50,11 +51,13 @@ describe("filtri dell'elenco genitori", () => {
     ).toBe(riquadro)
   })
 
-  it("chi è senza email sta solo in «Tutti»", () => {
-    const counts = parentsFilterCounts(IDS, STATUSES)
-    const neiTre =
-      counts["senza-accesso"] + counts.invitati + counts["con-accesso"]
-    expect(counts.tutti - neiTre).toBe(2)
+  it("«Senza email» trova chi non si può invitare, e i filtri si dividono l'elenco", () => {
+    expect(IDS.filter((id) => matchesParentsFilter(STATUSES[id], "senza-email"))).toEqual([
+      "senzaEmail",
+      "sconosciuto",
+    ])
+    const { tutti, ...filtri } = parentsFilterCounts(IDS, STATUSES)
+    expect(Object.values(filtri).reduce((a, b) => a + b)).toBe(tutti)
   })
 
   it("il valore del riquadro della dashboard resta valido", () => {

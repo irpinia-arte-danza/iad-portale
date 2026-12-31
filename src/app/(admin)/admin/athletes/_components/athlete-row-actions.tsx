@@ -44,6 +44,7 @@ interface AthleteRowActionsProps {
     dateOfBirth: Date
     gender: "F" | "M" | "OTHER"
     email: string | null
+    userId: string | null
     phone: string | null
     linkedParents: number
     fiscalCode: string | null
@@ -127,6 +128,7 @@ export function AthleteRowActions({
             mode="edit"
             athleteId={athlete.id}
             linkedParents={athlete.linkedParents}
+            hasAccess={athlete.userId !== null}
             defaultValues={{
               firstName: athlete.firstName,
               lastName: athlete.lastName,

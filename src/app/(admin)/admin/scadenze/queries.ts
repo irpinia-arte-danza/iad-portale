@@ -15,7 +15,7 @@ import { requireAdmin } from "@/lib/auth/require-admin"
 import { withActiveCourseOrAssociationScheduleFilter } from "@/lib/queries/active-schedule-filter"
 import type { ReminderSummary } from "@/lib/scadenze/reminder-trace"
 import { loadReminderSummaries } from "@/lib/scadenze/reminder-traces"
-import { daysOverdue } from "@/lib/scadenze/due-label"
+import { DUE_SOON_DAYS, daysOverdue } from "@/lib/scadenze/due-label"
 import { isMinorAt } from "@/lib/utils/age"
 import { compareScadenze, type ScadenzeSort } from "@/lib/scadenze/order"
 import { todayDateOnly } from "@/lib/utils/date-only"
@@ -176,7 +176,7 @@ export function scadenzeWhere(
   // fra quelle in ritardo
   const today = todayDateOnly()
   const in7days = new Date(today)
-  in7days.setUTCDate(in7days.getUTCDate() + 7)
+  in7days.setUTCDate(in7days.getUTCDate() + DUE_SOON_DAYS)
 
   const base: Prisma.PaymentScheduleWhereInput = {
     status: ScheduleStatus.DUE,

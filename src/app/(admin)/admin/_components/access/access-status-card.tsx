@@ -1,4 +1,3 @@
-import type { ReactNode } from "react"
 import { AlertTriangle } from "lucide-react"
 
 import {
@@ -14,6 +13,7 @@ import type {
 } from "@/lib/auth/access-status-types"
 
 import { AccessStatusBadge, formatAccessDate } from "./access-status-badge"
+import { LoginEmailNotice } from "./login-email-dialog"
 import { SendAccessButton } from "./send-access-button"
 
 type Props = {
@@ -21,9 +21,9 @@ type Props = {
   profileId: string
   status: AccessStatus
   // L'email con cui entra, solo se diversa da quella della scheda
-  loginEmail?: string | null
-  // Il tasto che la rimette uguale
-  loginEmailAction?: ReactNode
+  loginEmail: string | null
+  // Quella della scheda
+  email: string | null
 }
 
 function describe(kind: AccessProfileKind, status: AccessStatus): string {
@@ -53,8 +53,8 @@ export function AccessStatusCard({
   kind,
   profileId,
   status,
-  loginEmail = null,
-  loginEmailAction,
+  loginEmail,
+  email,
 }: Props) {
   return (
     <Card>
@@ -79,18 +79,13 @@ export function AccessStatusCard({
               l&apos;indirizzo sia corretto prima di reinviare.
             </p>
           ) : null}
-          {loginEmail ? (
-            <div className="space-y-2 rounded-md border p-3 text-sm">
-              <p className="break-words">
-                <span className="font-medium">Entra con: {loginEmail}</span>
-                <span className="text-muted-foreground">
-                  {" "}
-                  · è diversa dall&apos;email della scheda
-                </span>
-              </p>
-              {loginEmailAction}
-            </div>
-          ) : null}
+          <LoginEmailNotice
+            kind={kind}
+            profileId={profileId}
+            loginEmail={loginEmail}
+            email={email}
+            active={status.kind === "ACTIVE"}
+          />
         </div>
         <SendAccessButton
           kind={kind}

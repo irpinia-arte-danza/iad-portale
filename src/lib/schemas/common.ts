@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { toDateOnly, todayDateOnly } from "@/lib/utils/date-only"
+
 // UUIDs
 export const uuidSchema = z.string().uuid({
   message: "Identificativo non valido",
@@ -75,18 +77,11 @@ export type KeyedActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; existingId?: string }
 
-// Upper bound per Zod .max() su date da <Input type="date"> — evita il
-// border bug in cui il midnight UTC del picker viene rigettato come futuro.
-export function endOfToday(): Date {
-  const d = new Date()
-  d.setHours(23, 59, 59, 999)
-  return d
-}
-
-// "Non nel futuro" calcolato a ogni validazione, da usare con `.refine()`.
-// Con `.max(endOfToday())` il limite resta quello del giorno in cui il modulo
-// è stato caricato: un server acceso oltre la mezzanotte rifiuta la data di
-// oggi come futura (§17.18).
+// "Non nel futuro" per le date da <Input type="date">, da usare con
+// `.refine()`: calcolato a ogni validazione, sul giorno di Roma. Un limite
+// dentro `.max()` resta quello del giorno in cui il modulo è stato caricato, e
+// il giorno del server (UTC) fino alle 2 di notte è ancora ieri: in tutti e
+// due i casi la data di oggi risulta futura (§17.18).
 export function isNotInFuture(date: Date): boolean {
-  return date <= endOfToday()
+  return toDateOnly(date) <= todayDateOnly()
 }

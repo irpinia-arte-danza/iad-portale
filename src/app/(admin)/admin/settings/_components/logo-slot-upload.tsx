@@ -17,6 +17,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { LOGO_MIME_TYPES, unprintableLogoWarning } from "@/lib/brand/printable-logo"
+import { TONE_SURFACE } from "@/lib/status/tone"
 import { cn } from "@/lib/utils"
 import { BRAND_LOGO_MAX_BYTES, uploadSizeError } from "@/lib/uploads/upload-limits"
 
@@ -32,6 +34,8 @@ interface LogoSlotUploadProps {
   description: string
   hint?: string
   initialUrl: string | null
+  // Finisce nei PDF: se il formato non si stampa, lo si dice
+  printed?: boolean
   previewClassName?: string
 }
 
@@ -41,11 +45,14 @@ export function LogoSlotUpload({
   description,
   hint,
   initialUrl,
+  printed = false,
   previewClassName,
 }: LogoSlotUploadProps) {
   const [url, setUrl] = useState<string | null>(initialUrl)
   const [isPending, startTransition] = useActionPending()
   const inputRef = useRef<HTMLInputElement>(null)
+
+  const warning = printed ? unprintableLogoWarning(url) : null
 
   function openPicker() {
     inputRef.current?.click()
@@ -118,6 +125,11 @@ export function LogoSlotUpload({
         )}
       </div>
 
+      {warning ? (
+        <p className={cn("mt-2 rounded-md border p-2 text-xs", TONE_SURFACE.fix)}>
+          {warning}
+        </p>
+      ) : null}
       {hint ? (
         <p className="mt-2 text-[11px] text-muted-foreground">{hint}</p>
       ) : null}
@@ -172,7 +184,11 @@ export function LogoSlotUpload({
           ref={inputRef}
           type="file"
           className="hidden"
-          accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon"
+          accept={
+            slot === "favicon"
+              ? "image/png,image/x-icon,image/vnd.microsoft.icon"
+              : LOGO_MIME_TYPES.join(",")
+          }
           onChange={onFileChange}
         />
       </div>

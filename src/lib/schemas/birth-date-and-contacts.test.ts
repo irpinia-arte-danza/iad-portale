@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { athleteCreateSchema } from "./athlete"
+import { EMAIL_WITH_ACCESS } from "./email-with-access"
 import { newGuardianParentSchema } from "./guardian"
 import {
-  PARENT_EMAIL_WITH_ACCESS,
   parentCreateSchema,
   parentFormSchema,
   parentUpdateSchema,
@@ -66,8 +66,8 @@ describe("genitore senza email o telefono", () => {
     const schema = parentFormSchema({ hasAccess: true })
     const messages = (email?: string) =>
       schema.safeParse({ ...GENITORE, email }).error?.issues.map((i) => i.message)
-    expect(messages("")).toEqual([PARENT_EMAIL_WITH_ACCESS])
-    expect(messages(undefined)).toEqual([PARENT_EMAIL_WITH_ACCESS])
+    expect(messages("")).toEqual([EMAIL_WITH_ACCESS.PARENT])
+    expect(messages(undefined)).toEqual([EMAIL_WITH_ACCESS.PARENT])
     expect(messages("anna@example.it")).toBeUndefined()
     expect(parentFormSchema({ hasAccess: false }).safeParse(GENITORE).success).toBe(true)
   })

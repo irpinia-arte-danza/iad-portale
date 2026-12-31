@@ -22,7 +22,9 @@ describe("stato di una rata nell'elenco della scheda", () => {
     expect(computeScheduleDisplayStatus(rata("2026-10-05"), AT)).toBe("OVERDUE")
     expect(computeScheduleDisplayStatus(rata("2026-10-06"), AT)).toBe("DUE")
     expect(computeScheduleDisplayStatus(rata("2026-10-12"), AT)).toBe("DUE")
-    expect(computeScheduleDisplayStatus(rata("2026-10-13"), AT)).toBe("FUTURE")
+    // Sette giorni compresi, come il filtro di Scadenze
+    expect(computeScheduleDisplayStatus(rata("2026-10-13"), AT)).toBe("DUE")
+    expect(computeScheduleDisplayStatus(rata("2026-10-14"), AT)).toBe("FUTURE")
   })
 
   it("alle 00:30 di Roma il giorno è già quello nuovo", () => {

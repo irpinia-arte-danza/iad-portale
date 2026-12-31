@@ -281,6 +281,7 @@ export function AthletesTable({ athletes, empty }: AthletesTableProps) {
             dateOfBirth: athlete.dateOfBirth,
             gender: athlete.gender,
             email: athlete.email,
+            userId: athlete.userId,
             phone: athlete.phone,
             linkedParents: athlete.linkedParents,
             fiscalCode: athlete.fiscalCode,

@@ -40,7 +40,7 @@ import {
   type NewAthleteCertificate,
 } from "@/lib/medical-certificates/new-athlete-certificate"
 import {
-  athleteCreateSchema,
+  athleteFormSchema,
   genderOptions,
   type AthleteCreateValues,
 } from "@/lib/schemas/athlete"
@@ -51,6 +51,10 @@ import { useActionPending } from "@/lib/actions/use-action-pending"
 import { useFormErrorGuide } from "@/lib/forms/use-form-error-guide"
 import { UnsavedChanges } from "@/components/forms/unsaved-dialog-guard"
 
+import {
+  LoginEmailDialog,
+  type PendingLoginEmail,
+} from "../../_components/access/login-email-dialog"
 import { createMedicalCertificate } from "../[id]/medical-cert-actions"
 import { createAthlete, updateAthlete } from "../actions"
 import { AthleteContactFields } from "./athlete-contact-fields"
@@ -60,6 +64,8 @@ export interface AthleteFormProps {
   mode: "create" | "edit"
   defaultValues?: Partial<AthleteCreateValues>
   athleteId?: string
+  // L'allieva ha già un account suo: l'email non si può togliere
+  hasAccess?: boolean
   // Genitori collegati: decide se i contatti dell'allieva sono un dettaglio
   // o l'unico recapito. In creazione è sempre 0 — i genitori si collegano
   // dopo, dalla scheda dell'allieva — tranne con «Aggiungi figlia».
@@ -78,6 +84,7 @@ export function AthleteForm({
   mode,
   defaultValues,
   athleteId,
+  hasAccess = false,
   linkedParents = 0,
   guardian,
   anagraficaOpen = false,
@@ -100,7 +107,7 @@ export function AthleteForm({
   )
 
   const form = useForm<AthleteCreateValues>({
-    resolver: zodResolver(athleteCreateSchema),
+    resolver: zodResolver(athleteFormSchema({ hasAccess })),
     shouldFocusError: false,
     defaultValues: {
       firstName: "",
@@ -124,6 +131,9 @@ export function AthleteForm({
 
   const { formRef, onInvalid } = useFormErrorGuide(form.control)
 
+  const [loginEmail, setLoginEmail] =
+    useState<PendingLoginEmail<AthleteCreateValues> | null>(null)
+
   function onSubmit(values: AthleteCreateValues) {
     save(values, [])
   }
@@ -132,6 +142,10 @@ export function AthleteForm({
     if (mode === "edit") {
       startTransition(async () => {
         const result = await callAction(() => updateAthlete(athleteId!, values))
+        if ("loginEmail" in result) {
+          setLoginEmail({ change: result.loginEmail, values })
+          return
+        }
         if (result.ok) {
           toast.success("Modifiche salvate")
           onSuccess?.()
@@ -210,6 +224,26 @@ export function AthleteForm({
     })
   }
 
+  // Secondo passaggio: l'admin ha letto con quale email entrerà
+  function confirmLoginEmail() {
+    if (!loginEmail) return
+    const { values } = loginEmail
+    startTransition(async () => {
+      const result = await callAction(() =>
+        updateAthlete(athleteId!, values, { loginEmailConfirmed: true }),
+      )
+      setLoginEmail(null)
+      if (result.ok) {
+        toast.success("Modifiche salvate", {
+          description: `Da ora entra con ${values.email}.`,
+        })
+        onSuccess?.()
+      } else {
+        toast.error(result.error)
+      }
+    })
+  }
+
   const submitLabel =
     mode === "create" ? "Aggiungi allieva" : "Salva modifiche"
 
@@ -222,6 +256,12 @@ export function AthleteForm({
         className="space-y-6"
         noValidate
       >
+        <LoginEmailDialog
+          change={loginEmail?.change ?? null}
+          pending={isPending}
+          onConfirm={confirmLoginEmail}
+          onCancel={() => setLoginEmail(null)}
+        />
         {guardian ? (
           <div className="space-y-2">
             <Label htmlFor="guardian-relationship">
@@ -342,7 +382,10 @@ export function AthleteForm({
 
         <Separator />
 
-        <AthleteContactFields linkedParents={linkedParents} />
+        <AthleteContactFields
+          linkedParents={linkedParents}
+          hasAccess={hasAccess}
+        />
 
         <Separator />
 

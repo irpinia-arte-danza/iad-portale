@@ -8,18 +8,27 @@ import {
 import type { AccessStatus } from "@/lib/auth/access-status-types"
 
 import { AccessStatusBadge } from "../../../_components/access/access-status-badge"
+import { LoginEmailNotice } from "../../../_components/access/login-email-dialog"
 import { SendAccessButton } from "../../../_components/access/send-access-button"
 
 type Props = {
   athleteId: string
   status: AccessStatus
+  // L'email con cui entra, solo se diversa da quella della scheda
+  loginEmail: string | null
+  email: string | null
 }
 
 // Compare solo sulle allieve maggiorenni senza genitori collegati: per tutte
 // le altre l'accesso è quello del genitore, e questa sezione non ha senso.
 // Il gesto è lo stesso della scheda genitore: badge di stato a sinistra,
 // "Invia accesso" a destra.
-export function AthleteAccessSection({ athleteId, status }: Props) {
+export function AthleteAccessSection({
+  athleteId,
+  status,
+  loginEmail,
+  email,
+}: Props) {
   return (
     <Card>
       <CardHeader>
@@ -36,6 +45,13 @@ export function AthleteAccessSection({ athleteId, status }: Props) {
           kind="ATHLETE"
           profileId={athleteId}
           status={status}
+        />
+        <LoginEmailNotice
+          kind="ATHLETE"
+          profileId={athleteId}
+          loginEmail={loginEmail}
+          email={email}
+          active={status.kind === "ACTIVE"}
         />
       </CardContent>
     </Card>

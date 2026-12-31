@@ -15,7 +15,7 @@ import {
 // I chip dell'elenco genitori: lo stato dell'accesso, col numero.
 //
 // Prima c'era solo il filtro che arrivava dalla dashboard. Qui ci sono
-// tutti e tre gli stati su cui si lavora, e il numero è quello delle righe
+// tutti gli stati su cui si lavora, e il numero è quello delle righe
 // che apre (stessa fonte della colonna "Accesso" e del riquadro).
 // ─────────────────────────────────────────────────────────────────────────
 

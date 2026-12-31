@@ -1,5 +1,7 @@
 import { Image, StyleSheet, Text, View } from "@react-pdf/renderer"
 
+import { printableLogoUrl } from "@/lib/brand/printable-logo"
+
 import { PDF_FONT_BOLD } from "../fonts"
 import { pdfColors } from "../styles"
 
@@ -39,7 +41,8 @@ type IADHeaderMarkProps = {
   logoUrl?: string | null
 }
 
-export function IADHeaderMark({ logoUrl }: IADHeaderMarkProps = {}) {
+export function IADHeaderMark({ logoUrl: savedUrl }: IADHeaderMarkProps = {}) {
+  const logoUrl = printableLogoUrl(savedUrl)
   if (logoUrl) {
     return (
       <View style={styles.wrapper}>

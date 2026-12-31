@@ -6,16 +6,23 @@ import { logError } from "@/lib/logging/log-error"
 import { prisma } from "@/lib/prisma"
 import { createAdminClient } from "@/lib/supabase/admin-client"
 
-import { normalizeEmail } from "./access-status-types"
+import { EMAIL_WITH_ACCESS } from "@/lib/schemas/email-with-access"
+
+import { normalizeEmail, type AccessProfileKind } from "./access-status-types"
 import { findAuthUserByEmail, getAuthUsersByIds } from "./auth-users"
-import type { LoginEmailChange } from "./login-email-types"
+import {
+  loginEmailConfirmation,
+  type LoginEmailChange,
+  type LoginEmailConfirmation,
+} from "./login-email-types"
 
 // ─────────────────────────────────────────────────────────────────────────
 // L'email con cui si entra vive in due posti: auth.users (Supabase, quella
 // che conta al login) e users (Prisma, quella che usa «Password
-// dimenticata»). Per un genitore c'è anche quella della scheda. Cambiarne
-// una sola vuol dire un genitore che scrive l'email giusta e si sente dire
-// «Email o password non corretti»: si cambiano insieme, da qui.
+// dimenticata»). Genitori, insegnanti e allieve maggiorenni hanno anche
+// quella della scheda. Cambiarne una sola vuol dire una persona che scrive
+// l'email giusta e si sente dire «Email o password non corretti»: si cambiano
+// insieme, da qui.
 //
 // Ordine: prima Supabase, che può rifiutare, poi il database; se il
 // database non salva, in Supabase torna quella di prima.
@@ -48,8 +55,14 @@ export const LOGIN_EMAIL_TAKEN =
   "Questa email è già usata da un altro accesso al portale: scegline un'altra. Non è stato salvato niente."
 const LOGIN_EMAIL_FAILED =
   "Non è stato possibile cambiare l'email con cui entra: non è stato salvato niente. Riprova."
-const NOT_A_PARENT_ACCOUNT =
-  "L'accesso collegato a questa scheda non è di un genitore: l'email non si cambia da qui."
+const OTHER_ACCOUNT: Record<AccessProfileKind, string> = {
+  PARENT:
+    "L'accesso collegato a questa scheda non è di un genitore: l'email non si cambia da qui.",
+  TEACHER:
+    "L'accesso collegato a questa scheda non è di un'insegnante: l'email non si cambia da qui.",
+  ATHLETE:
+    "L'accesso collegato a questa scheda non è di un'allieva: l'email non si cambia da qui.",
+}
 
 /** L'email con cui entra oggi l'account, o null se in Supabase non c'è. */
 export async function currentLoginEmail(
@@ -61,10 +74,11 @@ export async function currentLoginEmail(
 }
 
 /**
- * Cosa comporta dare a un genitore questa email. `change` null = l'accesso
+ * Cosa comporta dare a questa persona questa email. `change` null = l'accesso
  * non cambia (nessun account in Supabase, o entra già con questa).
  */
-export async function planParentLoginEmail(
+async function planLoginEmail(
+  kind: AccessProfileKind,
   userId: string,
   rawEmail: string,
 ): Promise<{ ok: true; change: LoginEmailChange | null } | { ok: false; error: string }> {
@@ -73,7 +87,7 @@ export async function planParentLoginEmail(
   if (!to || !current || current.email === to) return { ok: true, change: null }
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } })
-  if (user?.role !== UserRole.PARENT) return { ok: false, error: NOT_A_PARENT_ACCOUNT }
+  if (user?.role !== UserRole[kind]) return { ok: false, error: OTHER_ACCOUNT[kind] }
   if (await loginEmailTaken(userId, to)) return { ok: false, error: LOGIN_EMAIL_TAKEN }
   return { ok: true, change: { from: current.email, to, active: current.active } }
 }
@@ -82,7 +96,7 @@ export async function planParentLoginEmail(
  * Cambia l'accesso e salva, tutto o niente. `save` gira nella stessa
  * transazione che aggiorna l'utente. Ritorna il messaggio d'errore, o null.
  */
-export async function applyLoginEmail(
+async function applyLoginEmail(
   userId: string,
   change: LoginEmailChange,
   save: (tx: Prisma.TransactionClient) => Promise<unknown>,
@@ -101,4 +115,57 @@ export async function applyLoginEmail(
     }
     throw error
   }
+}
+
+/**
+ * Salva una scheda e, se ha un accesso e l'email cambia, anche l'email con cui
+ * si entra. Senza `confirmed` non salva: risponde con il cambio da confermare.
+ */
+export async function saveWithLoginEmail(params: {
+  kind: AccessProfileKind
+  accountId: string | null
+  // L'email della scheda prima e dopo. `after` undefined = non toccata
+  before: string | null
+  after: string | undefined
+  confirmed: boolean
+  save: (tx: Prisma.TransactionClient) => Promise<unknown>
+}): Promise<
+  | { ok: true; loginChanged: boolean }
+  | { ok: false; error: string }
+  | LoginEmailConfirmation
+> {
+  const { kind, accountId, after, save } = params
+  if (accountId && after === "") return { ok: false, error: EMAIL_WITH_ACCESS[kind] }
+
+  const email = normalizeEmail(after)
+  if (accountId && email && email !== normalizeEmail(params.before)) {
+    const login = await planLoginEmail(kind, accountId, email)
+    if (!login.ok) return login
+    if (login.change) {
+      if (!params.confirmed) return loginEmailConfirmation(login.change)
+      const failure = await applyLoginEmail(accountId, login.change, save)
+      return failure ? { ok: false, error: failure } : { ok: true, loginChanged: true }
+    }
+  }
+  await save(prisma)
+  return { ok: true, loginChanged: false }
+}
+
+/**
+ * Schede in cui le due email erano già diverse: si entra con quella della
+ * scheda. La conferma la chiede il tasto, che le mostra entrambe.
+ */
+export async function alignLoginEmail(
+  kind: AccessProfileKind,
+  accountId: string,
+  email: string,
+) {
+  return saveWithLoginEmail({
+    kind,
+    accountId,
+    before: null,
+    after: email,
+    confirmed: true,
+    save: async () => {},
+  })
 }

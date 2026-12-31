@@ -20,6 +20,8 @@ export type EditableAthlete = {
   dateOfBirth: Date
   gender: "F" | "M" | "OTHER"
   email: string | null
+  // L'account, se ha un accesso suo
+  userId: string | null
   phone: string | null
   fiscalCode: string | null
   placeOfBirth: string | null
@@ -67,6 +69,7 @@ export function AthleteEditDialog({
           mode="edit"
           athleteId={athlete.id}
           linkedParents={linkedParents}
+          hasAccess={athlete.userId !== null}
           anagraficaOpen={anagraficaOpen}
           defaultValues={{
             firstName: athlete.firstName,

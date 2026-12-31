@@ -23,6 +23,7 @@ type TeacherRow = {
   firstName: string
   lastName: string
   email: string | null
+  userId: string | null
   phone: string | null
   fiscalCode: string | null
   qualifications: string | null

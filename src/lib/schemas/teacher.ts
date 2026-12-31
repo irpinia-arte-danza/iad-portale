@@ -6,6 +6,7 @@ import {
   nonEmptyStringSchema,
   phoneSchema,
 } from "./common"
+import { emailWithAccessSchema } from "./email-with-access"
 
 export const teacherCreateSchema = z.object({
   firstName: nonEmptyStringSchema("Nome"),
@@ -15,6 +16,11 @@ export const teacherCreateSchema = z.object({
   fiscalCode: fiscalCodeSchema,
   qualifications: z.string().trim().max(500).optional(),
 })
+
+export function teacherFormSchema({ hasAccess }: { hasAccess: boolean }) {
+  if (!hasAccess) return teacherCreateSchema
+  return teacherCreateSchema.extend({ email: emailWithAccessSchema("TEACHER") })
+}
 
 export const teacherUpdateSchema = teacherCreateSchema.partial()
 

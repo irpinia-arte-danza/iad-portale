@@ -25,6 +25,9 @@ export type DueLabel = {
   days: number
 }
 
+// «In scadenza» = da oggi a sette giorni compresi, ovunque
+export const DUE_SOON_DAYS = 7
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 export function daysOverdue(dueDate: Date, at: Date): number {

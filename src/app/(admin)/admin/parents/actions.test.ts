@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { PARENT_EMAIL_WITH_ACCESS } from "@/lib/schemas/parent"
+import { EMAIL_WITH_ACCESS } from "@/lib/schemas/email-with-access"
 
 // Creazione e modifica di un genitore con un Prisma finto: email e telefono
 // vuoti diventano null, e chi ha già un accesso l'email non la perde.
@@ -114,7 +114,7 @@ describe("genitore senza email né telefono", () => {
     state.parent = { id: ID, userId: "u-1", email: "anna@example.it" }
     expect(await updateParent(ID, { ...VALUES, email: "" })).toEqual({
       ok: false,
-      error: PARENT_EMAIL_WITH_ACCESS,
+      error: EMAIL_WITH_ACCESS.PARENT,
     })
     expect(state.writes).toEqual([])
     expect(
