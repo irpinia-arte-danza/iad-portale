@@ -249,20 +249,7 @@ function ShowcaseFormEdit({
   )
 }
 
-type FormShape = {
-  title: string
-  description?: string | undefined
-  date: Date
-  location?: string | undefined
-  rehearsalDate?: Date | null | undefined
-  firstInstallmentEur: number
-  secondInstallmentEur: number
-  firstDeadline: Date
-  secondDeadline: Date
-}
-
 function ShowcaseFormFields({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   form,
 }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

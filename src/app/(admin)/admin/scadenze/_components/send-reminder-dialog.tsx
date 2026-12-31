@@ -74,14 +74,21 @@ export function SendReminderDialog({
   // in un toast: si legge tornando da WhatsApp, e non copre i tasti
   const [doNotSend, setDoNotSend] = useState<string | null>(null)
 
-  useEffect(() => {
+  // Chiudendo si dimentica tutto: la prossima apertura non mostra la famiglia
+  // di prima
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (!open) {
       setSetup(null)
       setSetupError(null)
       setEditedText(null)
       setDoNotSend(null)
-      return
     }
+  }
+
+  useEffect(() => {
+    if (!open) return
 
     startLoadingTemplates(async () => {
       const loaded = await callAction(async () => ({

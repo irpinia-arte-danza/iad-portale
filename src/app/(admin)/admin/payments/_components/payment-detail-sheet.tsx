@@ -72,14 +72,24 @@ export function PaymentDetailSheet({
   const [reloadToken, setReloadToken] = useState(0)
   const issueReceipt = useIssueReceipt()
 
+  // Ogni apertura e ogni «ricarica» parte dallo scheletro, mai dai dati del
+  // pagamento di prima
+  const requestKey = open && paymentId ? `${paymentId}:${reloadToken}` : null
+  const [lastRequestKey, setLastRequestKey] = useState<string | null>(null)
+  if (requestKey !== lastRequestKey) {
+    setLastRequestKey(requestKey)
+    if (requestKey !== null) {
+      setIsLoading(true)
+      setPayment(null)
+    }
+  }
+
   useEffect(() => {
     if (!open || !paymentId) {
       return
     }
 
     let cancelled = false
-    setIsLoading(true)
-    setPayment(null)
 
     callAction(() => getPaymentDetail(paymentId))
       .then((result) => {

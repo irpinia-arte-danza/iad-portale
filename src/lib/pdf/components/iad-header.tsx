@@ -43,6 +43,8 @@ export function IADHeaderMark({ logoUrl }: IADHeaderMarkProps = {}) {
   if (logoUrl) {
     return (
       <View style={styles.wrapper}>
+        {/* L'Image di @react-pdf non ha `alt`: non è un <img> */}
+        {/* eslint-disable-next-line jsx-a11y/alt-text */}
         <Image src={logoUrl} style={styles.logoImage} />
       </View>
     )

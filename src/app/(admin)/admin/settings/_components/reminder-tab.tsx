@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
   BellRing,
@@ -75,7 +75,7 @@ export function ReminderTab({
     onDirtyChange(isDirty)
   }, [isDirty, onDirtyChange])
 
-  const enabled = form.watch("enabled")
+  const enabled = useWatch({ control: form.control, name: "enabled" })
 
   function onSubmit(values: ReminderConfigValues) {
     startTransition(async () => {

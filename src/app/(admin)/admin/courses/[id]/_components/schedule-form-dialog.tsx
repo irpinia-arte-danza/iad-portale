@@ -80,6 +80,14 @@ export function ScheduleFormDialog({
 
   const { formRef, onInvalid } = useFormErrorGuide(form.control)
 
+  // La spunta «fino a fine anno» riparte dall'orario che si apre
+  const openKey = open ? (scheduleId ?? "new") : null
+  const [lastOpenKey, setLastOpenKey] = React.useState(openKey)
+  if (openKey !== lastOpenKey) {
+    setLastOpenKey(openKey)
+    if (openKey !== null) setEndOfYear(defaults?.validTo == null)
+  }
+
   // Reset form quando il dialog si riapre con defaults diversi (edit row diversa)
   React.useEffect(() => {
     if (open) {
@@ -92,7 +100,6 @@ export function ScheduleFormDialog({
         validFrom: defaults?.validFrom ?? today,
         validTo: defaults?.validTo ?? null,
       })
-      setEndOfYear(defaults?.validTo == null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, scheduleId])

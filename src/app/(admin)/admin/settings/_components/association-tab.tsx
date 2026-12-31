@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ChevronDown } from "lucide-react"
 import { toast } from "sonner"
@@ -61,7 +61,7 @@ export function AssociationTab({ initial, onDirtyChange }: AssociationTabProps) 
     onDirtyChange(isDirty)
   }, [isDirty, onDirtyChange])
 
-  const gymSame = form.watch("gymSameAsLegal")
+  const gymSame = useWatch({ control: form.control, name: "gymSameAsLegal" })
 
   // Dati fiscali facoltativi: chiusi di default. Un errore di validazione
   // lì dentro li apre da solo — un campo sbagliato che non si vede non si
@@ -71,11 +71,10 @@ export function AssociationTab({ initial, onDirtyChange }: AssociationTabProps) 
   const fiscalHasError = Boolean(
     errors.asdVatNumber || errors.asdPec || errors.asdSdiCode,
   )
-  const [vatValue, pecValue, sdiValue] = form.watch([
-    "asdVatNumber",
-    "asdPec",
-    "asdSdiCode",
-  ])
+  const [vatValue, pecValue, sdiValue] = useWatch({
+    control: form.control,
+    name: ["asdVatNumber", "asdPec", "asdSdiCode"],
+  })
   const fiscalFilled = [vatValue, pecValue, sdiValue].some(
     (v) => typeof v === "string" && v.trim().length > 0,
   )

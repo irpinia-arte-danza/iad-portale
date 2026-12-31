@@ -94,7 +94,6 @@ type Props = {
 
 type CostumeRow = CostumeWithAssignments
 type AssignmentRow = CostumeRow["assignments"][number]
-type ParticipationRow = ShowcaseWithDetails["participations"][number]
 
 export function ShowcaseCostumesTab({
   showcaseId,

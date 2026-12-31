@@ -133,14 +133,24 @@ export function MedicalCertFormDialog({
   // come non memoizzabile
   const issueDate = useWatch({ control: form.control, name: "issueDate" })
 
-  React.useEffect(() => {
-    if (open) {
-      form.reset(initialValues(defaults))
-      lastIssue.current = ""
+  // Ogni apertura (o un altro certificato) riparte da capo. Lo stato si azzera
+  // durante il render, prima che si veda; il modulo e il ref nell'effetto.
+  const openKey = open ? (certId ?? "new") : null
+  const [lastOpenKey, setLastOpenKey] = React.useState(openKey)
+  if (openKey !== lastOpenKey) {
+    setLastOpenKey(openKey)
+    if (openKey !== null) {
       setFile(null)
       setFileError(null)
       setResized(false)
       setSubmitError(null)
+    }
+  }
+
+  React.useEffect(() => {
+    if (open) {
+      form.reset(initialValues(defaults))
+      lastIssue.current = ""
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, certId])
