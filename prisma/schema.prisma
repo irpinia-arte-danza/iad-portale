@@ -482,6 +482,8 @@ model Lesson {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  // Una lezione sola per orario e data (§17.72)
+  @@unique([scheduleId, date])
   @@index([date, status])
   @@map("lessons")
 }
@@ -820,6 +822,8 @@ model PaymentSchedule {
   // Un solo contributo di iscrizione attivo per allieva e anno: anche questo è
   // un indice unico PARZIALE nella migration (… WHERE deleted_at IS NULL), così
   // dopo un annullamento il contributo può tornare.
+  // Allo stesso modo una sola rata attiva per partecipazione al saggio e tipo:
+  // payment_schedules_active_showcase_rate_key (§17.72).
   @@map("payment_schedules")
 }
 
