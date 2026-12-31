@@ -57,6 +57,7 @@ type Props = {
   suggestedStart: Date
   suggestedEnd: Date
   suggestedFeeEur: number
+  suggestedRenewalDay: number
 }
 
 export function StartNewYearDialog({
@@ -67,6 +68,7 @@ export function StartNewYearDialog({
   suggestedStart,
   suggestedEnd,
   suggestedFeeEur,
+  suggestedRenewalDay,
 }: Props) {
   const [busy, setBusy] = React.useState(false)
 
@@ -77,7 +79,7 @@ export function StartNewYearDialog({
       startDate: suggestedStart,
       endDate: suggestedEnd,
       associationFeeEur: suggestedFeeEur,
-      monthlyRenewalDay: 10,
+      monthlyRenewalDay: suggestedRenewalDay,
     },
   })
 
@@ -88,7 +90,7 @@ export function StartNewYearDialog({
         startDate: suggestedStart,
         endDate: suggestedEnd,
         associationFeeEur: suggestedFeeEur,
-        monthlyRenewalDay: 10,
+        monthlyRenewalDay: suggestedRenewalDay,
       })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

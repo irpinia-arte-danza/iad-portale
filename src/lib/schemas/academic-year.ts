@@ -31,9 +31,29 @@ export const academicYearSchema = z
       return end === start + 1
     },
     {
-      message: "Anni nel label devono essere consecutivi (es. 2025-2026)",
+      message: "I due anni devono essere consecutivi (es. 2025-2026)",
       path: ["label"],
     },
   )
+  // «2027-2028» con le date del 2026 nasceva senza una parola: l'anno
+  // diventava corrente nel momento sbagliato
+  .superRefine((d, ctx) => {
+    const [start, end] = d.label.split("-").map(Number)
+    if (end !== start + 1) return
+    if (d.startDate.getUTCFullYear() !== start) {
+      ctx.addIssue({
+        code: "custom",
+        message: `L'anno ${d.label} deve iniziare nel ${start}`,
+        path: ["startDate"],
+      })
+    }
+    if (d.endDate.getUTCFullYear() !== end) {
+      ctx.addIssue({
+        code: "custom",
+        message: `L'anno ${d.label} deve finire nel ${end}`,
+        path: ["endDate"],
+      })
+    }
+  })
 
 export type AcademicYearValues = z.infer<typeof academicYearSchema>

@@ -79,6 +79,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
   - §17.66 Ricevute: il lock sul pagamento, chi la riceve, il font dei PDF
   - §17.67 Doppioni: «C'è già», e i dati che mancano alla scheda
   - §17.68 Accessi: tre contatori, due email da tenere uguali, l'invito già usato
+  - §17.69 Orari, iscritte, rate vecchie, anni: una regola sola per ciascuno
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
 
@@ -559,6 +560,14 @@ Pattern applicato in `src/app/ricevute/[receiptId]/route.ts` (pagine distinte 40
 - **Un account, un ruolo.** Admin e referente si invitano con `sendStaffInviteCore`: un'email già di un altro ruolo si rifiuta. Per un admin si guardano anche le schede senza accesso, e un admin disattivato non si riattiva con un invito.
 - **Invito già usato**: Supabase cancella il token quando lo consuma, e l'errore è lo stesso di un link scaduto. L'audit dell'invito conserva l'impronta SHA-256 del token e l'account (`used-invite.ts`): se da quell'invito in poi la persona è entrata e ha una password, il link porta a `/login?avviso=accesso-gia-attivo`. I link mandati prima di questa modifica non hanno l'impronta e mostrano ancora «link non valido».
 - **«Esci»** usa `signOut({ scope: "local" })`: senza argomento Supabase chiude tutte le sessioni dell'utente, su ogni dispositivo.
+
+**§17.69 Orari, iscritte, rate vecchie, anni: una regola sola per ciascuno** (dicembre 2026, audit UX U9, U23, tecnico M34, M36):
+- **Un orario che cambia sono due righe** (`changeScheduleFrom`): la vecchia chiusa al giorno prima, la nuova da quel giorno. Chi legge usa `validOn(todayDateOnly())` o `notEndedOn` (`src/lib/schedules/schedule-validity.ts`), mai `new Date()`: `validTo` è un giorno a mezzanotte UTC, e confrontato con l'ora di adesso l'ultimo giorno risulta già finito. Il giorno della settimana è `getUTCDay()` di quel giorno, non `getDay()` del server.
+- **«Correggi un errore» riscrive anche il passato**: serve per uno sbaglio di battitura, non per un cambio di orario.
+- **Iscritta** = `ACTIVE_ENROLLMENT` (`src/lib/enrollments/active-enrollment.ts`): anno corrente, non ritirata, non annullata, allieva non nel Cestino.
+- **Un importo cambiato non segue le rate già create**: il salvataggio risponde con `unpaidRates` e il modulo apre `UnpaidRatesDialog`; la seconda chiamata porta la scelta. Predefinito: non toccarle. Contano solo le rate all'importo **vecchio del corso**, così una riduzione fatta a mano resta.
+- **Il cron del cambio anno va solo in avanti** (`isBackwardRollover`). Il contrario vale ancora: impostando a mano un anno più vecchio di quello che copre oggi, la notte si torna avanti, e la conferma lo dice.
+- **Un anno si elimina solo se è vuoto davvero** (`UNUSED_ACADEMIC_YEAR`), Cestino compreso: la cancellazione è definitiva.
 
 ---
 

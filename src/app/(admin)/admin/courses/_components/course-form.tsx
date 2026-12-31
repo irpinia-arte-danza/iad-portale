@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
@@ -33,6 +34,11 @@ import {
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import { EuroInput } from "@/components/forms/euro-input"
+import { UnpaidRatesDialog } from "@/components/forms/unpaid-rates-dialog"
+import type {
+  UnpaidRatesChoice,
+  UnpaidRatesQuestion,
+} from "@/lib/fees/unpaid-rates"
 
 import { createCourse, updateCourse } from "../actions"
 
@@ -77,22 +83,49 @@ export function CourseForm({
     },
   })
 
-  function onSubmit(values: CourseCreateValues) {
-    startTransition(async () => {
-      const result =
-        mode === "create"
-          ? await callAction(() => createCourse(values))
-          : await callAction(() => updateCourse(courseId!, values))
+  // Contributo cambiato con rate già create: il server chiede cosa farne
+  const [question, setQuestion] = useState<UnpaidRatesQuestion | null>(null)
 
-      if (result.ok) {
-        toast.success(
-          mode === "create" ? "Corso aggiunto" : "Modifiche salvate",
-        )
-        if (mode === "create") form.reset()
+  function onSubmit(values: CourseCreateValues) {
+    save(values)
+  }
+
+  function save(values: CourseCreateValues, ratesChoice?: UnpaidRatesChoice) {
+    startTransition(async () => {
+      if (mode === "create") {
+        const result = await callAction(() => createCourse(values))
+        if (!result.ok) {
+          toast.error(result.error)
+          return
+        }
+        toast.success("Corso aggiunto")
+        form.reset()
         onSuccess?.()
-      } else {
-        toast.error(result.error)
+        return
       }
+
+      const result = await callAction(() =>
+        updateCourse(courseId!, values, ratesChoice),
+      )
+      if ("unpaidRates" in result) {
+        setQuestion(result.unpaidRates)
+        return
+      }
+      setQuestion(null)
+      if (!result.ok) {
+        toast.error(result.error)
+        return
+      }
+      const updated = result.data?.updatedRates ?? 0
+      toast.success("Modifiche salvate", {
+        description:
+          updated === 0
+            ? undefined
+            : updated === 1
+              ? "1 rata aggiornata al nuovo contributo."
+              : `${updated} rate aggiornate al nuovo contributo.`,
+      })
+      onSuccess?.()
     })
   }
 
@@ -407,6 +440,12 @@ export function CourseForm({
           </Button>
         </div>
       </form>
+      <UnpaidRatesDialog
+        question={question}
+        onClose={() => setQuestion(null)}
+        onConfirm={(choice) => save(form.getValues(), choice)}
+        pending={isPending}
+      />
     </Form>
   )
 }

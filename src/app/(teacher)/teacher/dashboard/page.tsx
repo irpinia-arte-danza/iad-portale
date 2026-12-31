@@ -262,7 +262,7 @@ export default async function TeacherDashboardPage({ searchParams }: PageProps) 
                             : c.schedules
                                 .map(
                                   (s) =>
-                                    `${DAY_OF_WEEK_LABELS[s.dayOfWeek].slice(0, 3)} ${s.startTime}`,
+                                    `${DAY_OF_WEEK_LABELS[s.dayOfWeek].slice(0, 3)} ${s.startTime}${s.note ? ` (${s.note})` : ""}`,
                                 )
                                 .join(" · ")}
                         </p>

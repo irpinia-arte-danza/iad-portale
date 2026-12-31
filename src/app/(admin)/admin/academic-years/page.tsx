@@ -36,7 +36,7 @@ export default async function AcademicYearsPage() {
         description="Periodi e contributo di iscrizione di ogni anno."
       />
       <ResourceContent>
-        <AcademicYearsClient years={years} prepareNext={prepareNext} />
+        <AcademicYearsClient years={years} prepareNext={prepareNext} today={today} />
       </ResourceContent>
     </>
   )

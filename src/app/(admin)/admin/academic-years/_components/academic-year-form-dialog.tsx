@@ -28,7 +28,6 @@ import {
   academicYearSchema,
   type AcademicYearValues,
 } from "@/lib/schemas/academic-year"
-import { dateOnly } from "@/lib/utils/date-only"
 import { toDateInputValue } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import { EuroInput } from "@/components/forms/euro-input"
@@ -42,17 +41,8 @@ type Props = {
   onOpenChange: (open: boolean) => void
   mode: Mode
   yearId?: string
-  defaults?: Partial<AcademicYearValues>
-}
-
-// Default 1° settembre → 30 giugno, come date di calendario UTC: con
-// `new Date(y, m, d)` (mezzanotte locale) l'anno veniva salvato dal 31/08
-function defaultStartDate(): Date {
-  return dateOnly(new Date().getFullYear(), 8, 1)
-}
-
-function defaultEndDate(): Date {
-  return dateOnly(new Date().getFullYear() + 1, 5, 30)
+  // L'anno da modificare, o quello proposto (suggestAcademicYear)
+  defaults: AcademicYearValues
 }
 
 export function AcademicYearFormDialog({
@@ -66,24 +56,12 @@ export function AcademicYearFormDialog({
 
   const form = useForm<AcademicYearValues>({
     resolver: zodResolver(academicYearSchema),
-    defaultValues: {
-      label: defaults?.label ?? "",
-      startDate: defaults?.startDate ?? defaultStartDate(),
-      endDate: defaults?.endDate ?? defaultEndDate(),
-      associationFeeEur: defaults?.associationFeeEur ?? 0,
-      monthlyRenewalDay: defaults?.monthlyRenewalDay ?? 10,
-    },
+    defaultValues: defaults,
   })
 
   React.useEffect(() => {
     if (open) {
-      form.reset({
-        label: defaults?.label ?? "",
-        startDate: defaults?.startDate ?? defaultStartDate(),
-        endDate: defaults?.endDate ?? defaultEndDate(),
-        associationFeeEur: defaults?.associationFeeEur ?? 0,
-        monthlyRenewalDay: defaults?.monthlyRenewalDay ?? 10,
-      })
+      form.reset(defaults)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, yearId])
@@ -113,7 +91,7 @@ export function AcademicYearFormDialog({
               : "Modifica anno accademico"}
           </DialogTitle>
           <DialogDescription>
-            Periodo da settembre a giugno/agosto. Contributo di iscrizione annuale e
+            Dal 1° settembre al 30 giugno. Contributo di iscrizione annuale e
             giorno di scadenza mensile.
           </DialogDescription>
         </DialogHeader>

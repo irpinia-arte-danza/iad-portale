@@ -13,6 +13,8 @@ import { loadReminderSummaries } from "@/lib/scadenze/reminder-traces"
 import { consentSigners } from "@/lib/schemas/consent"
 import { DAY_OF_WEEK_LABELS } from "@/lib/schemas/course-schedule"
 import { computeAge } from "@/lib/utils/date-helpers"
+import { scheduleNote, scheduleStateOn } from "@/lib/schedules/schedule-validity"
+import { todayDateOnly } from "@/lib/utils/date-only"
 import { formatDateShort } from "@/lib/utils/format"
 
 import { EmailLogTable } from "../../../_components/email-log/table"
@@ -250,6 +252,7 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
     />
   )
 
+  const today = todayDateOnly()
   const coursesOfTheYear =
     currentEnrollments.length === 0 ? (
       <p className="text-sm text-muted-foreground">
@@ -257,21 +260,27 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
       </p>
     ) : (
       <ul className="space-y-2">
-        {currentEnrollments.map((e) => (
-          <li key={e.id} className="rounded-md border p-3">
-            <p className="text-sm font-medium">{e.course.name}</p>
-            <p className="text-xs text-muted-foreground">
-              {e.course.schedules.length > 0
-                ? e.course.schedules
-                    .map(
-                      (sch) =>
-                        `${DAY_OF_WEEK_LABELS[sch.dayOfWeek] ?? "—"} ${sch.startTime}–${sch.endTime}${sch.location ? ` · ${sch.location}` : ""}`,
-                    )
-                    .join(" · ")
-                : "Orario non impostato"}
-            </p>
-          </li>
-        ))}
+        {currentEnrollments.map((e) => {
+          // Quelli già finiti no: il corso ha cambiato orario
+          const schedules = e.course.schedules.filter(
+            (sch) => scheduleStateOn(sch, today) !== "ended",
+          )
+          return (
+            <li key={e.id} className="rounded-md border p-3">
+              <p className="text-sm font-medium">{e.course.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {schedules.length > 0
+                  ? schedules
+                      .map((sch) => {
+                        const note = scheduleNote(sch, schedules, today)
+                        return `${DAY_OF_WEEK_LABELS[sch.dayOfWeek] ?? "—"} ${sch.startTime}–${sch.endTime}${note ? ` (${note})` : ""}${sch.location ? ` · ${sch.location}` : ""}`
+                      })
+                      .join(" · ")
+                  : "Orario non impostato"}
+              </p>
+            </li>
+          )
+        })}
       </ul>
     )
 
