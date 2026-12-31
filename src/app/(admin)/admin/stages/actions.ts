@@ -15,6 +15,7 @@ import { STAGE_INVITE_TEMPLATE_SLUG } from "@/lib/resend/template-usage"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { resolveCommunicationRecipient } from "@/lib/communications/recipient"
 import { renderTemplate } from "@/lib/resend/render-template"
+import { emailQuotaBlock } from "@/lib/resend/send-quota"
 import { sendBatch, type BatchItem } from "@/lib/resend/send-batch"
 import { enrollAthleteCore } from "@/lib/stages/enroll-athlete"
 import type { ActionResult } from "@/lib/schemas/common"
@@ -667,8 +668,19 @@ export async function sendStageInvites(
       })
     } catch (err) {
       logError("[stage invite] render failed", err)
+      return {
+        ok: false,
+        error:
+          "Il testo dell'invito manca, è disattivato o ha una variabile sbagliata: controllalo in Testi delle email.",
+      }
     }
   }
+
+  const quotaError = await emailQuotaBlock(sendable.length, {
+    // L'invito va a tutte: non c'è una selezione da ridurre
+    selectable: false,
+  })
+  if (quotaError) return { ok: false, error: quotaError }
 
   let sent = 0
   let failed = 0

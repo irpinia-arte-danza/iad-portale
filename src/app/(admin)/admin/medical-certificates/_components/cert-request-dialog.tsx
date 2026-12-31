@@ -24,7 +24,7 @@ import type { AthleteCertRow } from "../queries"
 // "Chiedi al genitore": la richiesta del certificato, a una famiglia o a più.
 //
 // Stesso dialog a due canali dei solleciti dei contributi. Il testo non si
-// sceglie: lo decide lo stato del certificato (mancante, oppure scaduto / in
+// sceglie: lo decide lo stato del certificato (mancante, scaduto o in
 // scadenza). Con una allieva si può mandare su WhatsApp o per email; con più
 // d'una solo per email, una per famiglia per i mancanti.
 //
@@ -125,6 +125,10 @@ export function CertRequestDialog({
       const response = await callAction(() => sendCertRequests(ids))
       if ("failure" in response) {
         toast.error(response.error)
+        return
+      }
+      if (response.quotaError) {
+        toast.error(response.quotaError, { duration: 15_000 })
         return
       }
       const { sent, failed, skipped: skippedCount } = response.summary

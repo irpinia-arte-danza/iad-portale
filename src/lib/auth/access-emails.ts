@@ -8,6 +8,9 @@ import {
   ACCESS_TEMPLATE_SLUG,
   PASSWORD_RESET_TEMPLATE_SLUG,
 } from "@/lib/resend/template-usage"
+import { emailQuotaBlock } from "@/lib/resend/send-quota"
+import { templateProblem } from "@/lib/resend/template-catalog"
+import { TEMPLATE_ORIGINALS } from "@/lib/resend/template-originals"
 import { escapeHtml, substituteVariables } from "@/lib/resend/template-vars"
 import { createAdminClient } from "@/lib/supabase/admin-client"
 
@@ -56,52 +59,12 @@ const PASSWORD_RESET_MIN_INTERVAL_MS = 60_000
 
 type LinkType = "invite" | "recovery"
 
-type TemplateContent = {
-  subject: string
-  bodyHtml: string
-  bodyText: string
-}
-
-// Identici al seed della migration 20260915090100_onboarding_access_email_templates.
-// Usati se il template manca, è disattivato o non contiene più il link:
-// l'accesso non deve bloccarsi per una modifica al template.
-const DEFAULT_TEMPLATES: Record<string, TemplateContent> = {
-  [ACCESS_TEMPLATE_SLUG]: {
-    subject: "Il tuo accesso all'{area_nome} — {asd_nome}",
-    bodyHtml: `<p>Gentile {destinatario_nome},</p>
-<p>è pronto il tuo accesso all'<strong>{area_nome}</strong> di {asd_nome}, dove potrai {descrizione_area}.</p>
-<p>Per attivarlo clicca sul pulsante qui sotto e scegli la tua password:</p>
-<p><a href="{link_accesso}" style="display:inline-block;padding:12px 20px;background-color:#171717;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">Attiva il mio accesso</a></p>
-<p>Il link è personale e resta valido per un tempo limitato. Se non funziona più, apri <a href="{link_recupero}">{link_recupero}</a> e inserisci questo indirizzo email: ne riceverai uno nuovo.</p>
-<p>Per informazioni: <a href="mailto:{asd_email}">{asd_email}</a></p>
-<hr>
-<p><small>{asd_nome}</small></p>`,
-    bodyText: `Gentile {destinatario_nome},
-è pronto il tuo accesso all'{area_nome} di {asd_nome}, dove potrai {descrizione_area}.
-Per attivarlo apri questo link e scegli la tua password:
-{link_accesso}
-Il link è personale e resta valido per un tempo limitato. Se non funziona più, apri {link_recupero} e inserisci questo indirizzo email: ne riceverai uno nuovo.
-Per informazioni: {asd_email}
-{asd_nome}`,
-  },
-  [PASSWORD_RESET_TEMPLATE_SLUG]: {
-    subject: "Imposta una nuova password — {asd_nome}",
-    bodyHtml: `<p>Gentile {destinatario_nome},</p>
-<p>abbiamo ricevuto una richiesta per impostare una nuova password per il tuo accesso all'area riservata di {asd_nome}.</p>
-<p><a href="{link_accesso}" style="display:inline-block;padding:12px 20px;background-color:#171717;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">Scegli una nuova password</a></p>
-<p>Il link è personale e resta valido per un tempo limitato. Se è scaduto puoi richiederne un altro da <a href="{link_recupero}">{link_recupero}</a>.</p>
-<p>Se non hai fatto tu questa richiesta puoi ignorare questa email: la password attuale resta valida.</p>
-<hr>
-<p><small>{asd_nome} · <a href="mailto:{asd_email}">{asd_email}</a></small></p>`,
-    bodyText: `Gentile {destinatario_nome},
-abbiamo ricevuto una richiesta per impostare una nuova password per il tuo accesso all'area riservata di {asd_nome}.
-Scegli una nuova password da questo link:
-{link_accesso}
-Il link è personale e resta valido per un tempo limitato. Se è scaduto puoi richiederne un altro da {link_recupero}.
-Se non hai fatto tu questa richiesta puoi ignorare questa email: la password attuale resta valida.
-{asd_nome} · {asd_email}`,
-  },
-}
+// Usati se il testo salvato manca, è disattivato o non si può usare (niente
+// link, una variabile che non esiste): l'accesso non deve bloccarsi per una
+// modifica al testo.
+type PersonalTemplateSlug =
+  | typeof ACCESS_TEMPLATE_SLUG
+  | typeof PASSWORD_RESET_TEMPLATE_SLUG
 
 // ─── helpers ─────────────────────────────────────────────────────────────
 
@@ -210,15 +173,15 @@ type RenderedEmail = {
 }
 
 async function renderPersonalEmail(
-  slug: string,
+  slug: PersonalTemplateSlug,
   vars: Record<string, string>,
   link: string,
 ): Promise<RenderedEmail> {
-  const fallback = DEFAULT_TEMPLATES[slug]
+  const fallback = TEMPLATE_ORIGINALS[slug]
   const htmlVars = Object.fromEntries(
     Object.entries(vars).map(([key, value]) => [key, escapeHtml(value)]),
   )
-  const renderFrom = (source: TemplateContent) => ({
+  const renderFrom = (source: { subject: string; bodyHtml: string; bodyText: string }) => ({
     subject: substituteVariables(source.subject, vars),
     html: substituteVariables(source.bodyHtml, htmlVars),
     text: substituteVariables(source.bodyText, vars),
@@ -232,6 +195,7 @@ async function renderPersonalEmail(
       bodyHtml: true,
       bodyText: true,
       isActive: true,
+      category: true,
     },
   })
 
@@ -258,10 +222,14 @@ async function renderPersonalEmail(
       bodyHtml: template.bodyHtml,
       bodyText: template.bodyText ?? fallback.bodyText,
     })
-    if (rendered.html.includes(escapeHtml(link)) && rendered.text.includes(link)) {
+    if (
+      rendered.html.includes(escapeHtml(link)) &&
+      rendered.text.includes(link) &&
+      !templateProblem(template, template)
+    ) {
       return finish(template.slug, rendered)
     }
-    console.warn("[access email] template without link, using default", { slug })
+    console.warn("[access email] template not usable, using default", { slug })
   }
 
   return finish(null, renderFrom(fallback))
@@ -647,6 +615,10 @@ async function sendAccessInviteUnsafe({
     }
   }
 
+  // Prima del link: generarlo annulla quello già mandato
+  const quotaError = await emailQuotaBlock(1)
+  if (quotaError) return fail("RATE_LIMIT", quotaError)
+
   // Account mai confermato → link di invito (sostituisce il token precedente).
   // Account già confermato ma senza password → link di recupero.
   let link = await generateAuthLink(target?.emailConfirmedAt ? "recovery" : "invite", email)
@@ -926,6 +898,10 @@ async function sendStaffInviteUnsafe({
       )
     }
   }
+
+  // Prima del link: generarlo annulla quello già mandato
+  const quotaError = await emailQuotaBlock(1)
+  if (quotaError) return failWith("RATE_LIMIT", quotaError)
 
   let link = await generateAuthLink(authByEmail?.emailConfirmedAt ? "recovery" : "invite", email)
   if (!link.ok && link.code === "email_exists") link = await generateAuthLink("recovery", email)

@@ -27,6 +27,8 @@ vi.mock("@/lib/resend/render-template", () => ({
   getActiveTemplate: async () => TEMPLATE,
 }))
 vi.mock("@/lib/resend/send-batch", () => ({ sendBatch }))
+const emailQuotaBlock = vi.hoisted(() => vi.fn<(count: number) => Promise<string | null>>(async () => null))
+vi.mock("@/lib/resend/send-quota", () => ({ emailQuotaBlock }))
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     paymentSchedule: {
@@ -350,6 +352,19 @@ describe("chi resta fuori dal gruppo", () => {
     expect(sendBatch.mock.calls[0][0][0].text).toBe(
       composeReminder(TEMPLATE, recipientName, rates).bodyText,
     )
+  })
+
+  it("oltre il limite di invii: non parte niente e non resta traccia", async () => {
+    db.schedules = [schedule(ID, "DUE"), schedule(ID3, "DUE")]
+    emailQuotaBlock.mockResolvedValueOnce("Oggi resta 1 email")
+    expect(await sendReminderBatch([ID, ID3], "t")).toMatchObject({
+      quotaError: "Oggi resta 1 email",
+      emails: { sent: 0, failed: 0 },
+    })
+    // Una per famiglia, non una per rata
+    expect(emailQuotaBlock).toHaveBeenLastCalledWith(2)
+    expect(sendBatch).not.toHaveBeenCalled()
+    expect(db.logs).toEqual([])
   })
 
   it("invio non riuscito: il nome della famiglia", async () => {

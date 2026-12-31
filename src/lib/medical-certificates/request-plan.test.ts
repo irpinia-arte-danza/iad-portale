@@ -24,7 +24,7 @@ describe("certRequestTemplate", () => {
   })
 
   it("scaduto e in scadenza usano il promemoria con tipo e data", () => {
-    expect(certRequestTemplate("expired")).toBe("cert-reminder")
+    expect(certRequestTemplate("expired")).toBe("certificato-scaduto")
     expect(certRequestTemplate("expiring")).toBe("cert-reminder")
   })
 

@@ -14,10 +14,11 @@ Chiuso 22 aprile 2026, 9 fasi, commit range `fd17f49..b2aabd6`.
 
 ### Template editor (runtime, senza deploy)
 - UI `/admin/email-templates` — Giuseppina edita `subject`, `bodyHtml`, `bodyText`, `isActive`
-- Panel variabili inserimento at-cursor (`{{genitore_nome}}`, `{{allieva_nome}}`, `{{importo}}`, `{{data_scadenza}}`, `{{mese}}`, `{{corso_nome}}`, `{{tipo_quota}}`)
-- Live preview con sostituzione variabili
+- Le due versioni si chiamano **Email** (`subject` + `bodyHtml`) e **WhatsApp** (`bodyText`). Cambiandone una sola l'editor avvisa. Vuoto = si usa il testo dell'email. Invito stage, ricevuta, accesso e recupero password non vanno su WhatsApp: per loro `bodyText` è la versione senza grafica, e la pagina lo dice
+- **Variabili per testo** in `src/lib/resend/template-catalog.ts`: elenco accanto al testo, esempi dell'anteprima, controllo al salvataggio (`templateProblem`) e prima dell'invio leggono da lì. Una variabile nuova in un invio va aggiunta anche lì, o il testo che la usa non si salva
+- **Testi di partenza** in `src/lib/resend/template-originals.ts`: «Torna al testo originale», riserva degli inviti e seed. Una migration che cambia un testo salvato cambia anche quel file
 - Seed iniziale 4 template: `sollecito-scadenza`, `promemoria-scadenza`, `benvenuto-iscrizione`, `conferma-pagamento`
-- Template aggiunti via migration: `cert-reminder` (Fase 1.C), `stage-invite` (Sprint 6.A), `accesso-portale` e `recupero-password` (Sprint onboarding, vedi sezione dedicata sotto)
+- Template aggiunti via migration: `cert-reminder` (Fase 1.C, solo in scadenza), `certificato-mancante`, `certificato-scaduto`, `stage-invite` (Sprint 6.A), `accesso-portale` e `recupero-password` (Sprint onboarding, vedi sezione dedicata sotto)
 - Categorie (`EmailCategory`): `SOLLECITO`, `PROMEMORIA`, `BENVENUTO`, `CONFERMA`, `COMUNICAZIONE`
 
 ### Invio manuale bulk
@@ -43,7 +44,7 @@ Chiuso 22 aprile 2026, 9 fasi, commit range `fd17f49..b2aabd6`.
 
 ### Webhook delivery (svix HMAC)
 - Endpoint `/api/webhooks/resend` con `svix` signature verify (env `RESEND_WEBHOOK_SECRET`)
-- 5 eventi gestiti: `email.delivered`, `email.opened`, `email.bounced`, `email.complained`, `email.delivery_delayed`
+- 7 eventi gestiti: `email.delivered`, `email.opened`, `email.bounced`, `email.complained`, `email.delivery_delayed`, `email.failed` (→ `FAILED`), `email.suppressed` (→ `BOUNCED`). Gli ultimi due vanno **attivati anche nel webhook sulla dashboard di Resend**, o non arrivano
 - Status progression `EmailLog`: `SENT → DELIVERED → OPENED` (`BOUNCED` / `COMPLAINED` override)
 - Timestamps granulari: `deliveredAt`, `openedAt`, `bouncedAt`, `complainedAt`
 - `email_id` sconosciuto → 200 skip (no retry storm); DB update fail → 500 (Resend retry)
@@ -100,7 +101,9 @@ Scelta del tipo di link: account Supabase mai confermato → `invite` (sovrascri
 
 ### Limiti di invio (Resend)
 - **10 richieste/secondo** per team
-- **Quota giornaliera sul piano Free** (100 email/giorno, 3.000/mese): invii massivi di accessi + solleciti cron dello stesso giorno contano insieme
+- **Limiti del piano Free** (100 email al giorno, 3.000 al mese): controllo unico `emailQuotaBlock(n)` in `src/lib/resend/send-quota.ts`, da chiamare prima di ogni invio. Un gruppo che non ci sta tutto non parte, e il messaggio dice quante ne restano. Un test ferma chi manda email senza passarci (`quota-message.test.ts`). Fuori: recupero password, avvisi di sicurezza, avviso del nuovo anno
+  - Il giorno di Resend è **UTC**: riparte all'una di notte (alle due d'estate), non a mezzanotte
+  - Si contano i `providerId` distinti (un sollecito con tre rate è una email). Per Resend contano anche le email **ricevute**: il numero vero può essere più basso
 - Invio multiplo accessi (`bulk-access-invite-dialog.tsx`): sequenziale lato client, ~1 invio/secondo. Su `rate_limit_exceeded` / `daily_quota_exceeded` / `monthly_quota_exceeded` si ferma con messaggio esplicito. Nessuna coda né retry: chi non riceve l'email resta nello stato precedente e si rilancia l'invio sui restanti.
 
 ### Anti-abuso "Password dimenticata"

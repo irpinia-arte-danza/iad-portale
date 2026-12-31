@@ -186,6 +186,10 @@ export function SendReminderDialog({
         toast.error(response.error)
         return
       }
+      if (response.quotaError) {
+        toast.error(response.quotaError, { duration: 15_000 })
+        return
+      }
       const { sent, failed } = response.emails
       const { skipped } = response.summary
 
