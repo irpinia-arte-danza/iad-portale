@@ -15,6 +15,13 @@ import {
 } from "@/components/ui/dialog"
 import { callAction } from "@/lib/actions/call-action"
 
+import {
+  quotaMessage,
+  remainingLabel,
+  type EmailQuota,
+} from "@/lib/resend/quota-message"
+
+import { checkEmailQuota } from "../../_components/email-quota/actions"
 import { sendReceiptByEmail } from "../actions"
 
 // Invio sequenziale con pausa, come per gli inviti di accesso: il servizio
@@ -34,8 +41,8 @@ type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   targets: Target[]
-  // Quante email sono già partite oggi e quante restano sulle 100 del piano
-  quota: { sentToday: number; remaining: number; limit: number }
+  // Quante ne restano, a pagina caricata: prima di partire si ricontrolla
+  quota: EmailQuota
   onFinished: () => void
 }
 
@@ -60,11 +67,23 @@ export function BulkSendReceiptsDialog({
   // da «Da consegnare» e la selezione dietro si svuota («9 di 0 inviate»)
   const [batch, setBatch] = useState<Target[] | null>(null)
 
+  // Limite di invii: perché il gruppo non è partito
+  const [blocked, setBlocked] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
   const total = (batch ?? targets).length
   const percent = total === 0 ? 0 : Math.round((processed / total) * 100)
-  const overQuota = total > quota.remaining
+  const message = blocked ?? quotaMessage(total, quota)
 
   async function run() {
+    // Un invio che non ci sta tutto non comincia: metà gruppo avvisato e metà
+    // no è peggio di niente
+    setChecking(true)
+    const check = await callAction(() => checkEmailQuota(targets.length))
+    setChecking(false)
+    if (!check.ok) {
+      setBlocked(check.error)
+      return
+    }
     setBatch(targets)
     setPhase("running")
     let sent = 0
@@ -137,21 +156,16 @@ export function BulkSendReceiptsDialog({
               </DialogDescription>
             </DialogHeader>
 
-            {overQuota ? (
-              <p className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>
-                  Oggi sono già partite {quota.sentToday} email delle{" "}
-                  {quota.limit} giornaliere: ne restano{" "}
-                  <strong>{quota.remaining}</strong>, meno delle {total}{" "}
-                  selezionate. Le ultime verranno rifiutate: puoi partire lo
-                  stesso e riprendere domani, oppure ridurre la selezione.
-                </span>
+            {message ? (
+              <p
+                role="alert"
+                className="rounded-md border border-status-fix-border bg-status-fix-bg p-3 text-sm text-status-fix"
+              >
+                {message}
               </p>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Oggi sono partite {quota.sentToday} email delle {quota.limit}{" "}
-                giornaliere: ne restano {quota.remaining}.
+                {remainingLabel(quota)}
               </p>
             )}
 
@@ -163,7 +177,10 @@ export function BulkSendReceiptsDialog({
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
                 Annulla
               </Button>
-              <Button onClick={run} disabled={total === 0}>
+              <Button
+                onClick={run}
+                disabled={total === 0 || message !== null || checking}
+              >
                 <Mail className="h-4 w-4" />
                 Invia
               </Button>

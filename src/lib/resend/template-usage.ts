@@ -14,6 +14,8 @@ import type { EmailCategory } from "@prisma/client"
 // Slug dei modelli inviati da un punto preciso del portale
 export const STAGE_INVITE_TEMPLATE_SLUG = "stage-invite"
 export const CERT_REMINDER_TEMPLATE_SLUG = "cert-reminder"
+// Già scaduto: «scade il …, prima della scadenza» non si può più scrivere
+export const CERT_EXPIRED_TEMPLATE_SLUG = "certificato-scaduto"
 // Il certificato che non c'è proprio: un testo suo, perché quello sopra
 // parla di una scadenza che qui non esiste
 export const CERT_MISSING_TEMPLATE_SLUG = "certificato-mancante"
@@ -22,6 +24,7 @@ export const CERT_MISSING_TEMPLATE_SLUG = "certificato-mancante"
 // "Sollecita" in Scadenze non li deve proporre
 export const CERT_TEMPLATE_SLUGS = [
   CERT_REMINDER_TEMPLATE_SLUG,
+  CERT_EXPIRED_TEMPLATE_SLUG,
   CERT_MISSING_TEMPLATE_SLUG,
 ]
 export const RECEIPT_EMAIL_TEMPLATE_SLUG = "ricevuta-emessa"
@@ -38,11 +41,25 @@ export const REMINDER_TEMPLATE_CATEGORIES: EmailCategory[] = [
 const USAGE_BY_SLUG: Record<string, string> = {
   [STAGE_INVITE_TEMPLATE_SLUG]: "Stage › Invita allieve",
   [CERT_REMINDER_TEMPLATE_SLUG]:
-    "Certificati › Chiedi al genitore (in scadenza o scaduto)",
+    "Certificati › Chiedi al genitore (in scadenza)",
+  [CERT_EXPIRED_TEMPLATE_SLUG]: "Certificati › Chiedi al genitore (scaduto)",
   [CERT_MISSING_TEMPLATE_SLUG]: "Certificati › Chiedi al genitore (mancante)",
   [RECEIPT_EMAIL_TEMPLATE_SLUG]: "Ricevute › Consegna",
   [ACCESS_TEMPLATE_SLUG]: "Genitori e Insegnanti › Invia accesso",
   [PASSWORD_RESET_TEMPLATE_SLUG]: "Pagina «Password dimenticata»",
+}
+
+// Quelli che si mandano anche su WhatsApp. Gli altri partono solo per email:
+// la seconda versione la legge chi ha la posta senza grafica
+export function sentOnWhatsapp(template: {
+  slug: string
+  category: EmailCategory
+}): boolean {
+  return (
+    CERT_TEMPLATE_SLUGS.includes(template.slug) ||
+    (!USAGE_BY_SLUG[template.slug] &&
+      REMINDER_TEMPLATE_CATEGORIES.includes(template.category))
+  )
 }
 
 /**

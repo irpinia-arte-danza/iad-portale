@@ -1,5 +1,7 @@
 import { CourseType, EmailCategory, PrismaClient, UserRole } from "@prisma/client";
 
+import { TEMPLATE_ORIGINALS } from "../src/lib/resend/template-originals";
+
 const prisma = new PrismaClient();
 
 async function main() {
@@ -164,6 +166,7 @@ async function main() {
     },
   ];
 
+  // I testi stanno in template-originals.ts, uguali a quelli delle migration
   const emailTemplates: Array<{
     slug: string
     name: string
@@ -171,109 +174,59 @@ async function main() {
     category: EmailCategory
     subject: string
     bodyHtml: string
-    bodyText?: string
+    bodyText: string | null
   }> = [
     {
       slug: "sollecito-scadenza",
       name: "Sollecito scadenza pagamento",
       description: "Email per contributi scaduti non pagati",
       category: EmailCategory.SOLLECITO,
-      subject: "Promemoria: contributo di {mese} - {allieva_nome}",
-      bodyHtml: `<p>Gentile {genitore_nome},</p>
-<p>le ricordiamo che il contributo di <strong>{mese}</strong> per {allieva_nome} risulta ancora da saldare.</p>
-<ul>
-  <li><strong>Importo</strong>: {importo}</li>
-  <li><strong>Scadenza</strong>: {data_scadenza}</li>
-</ul>
-<p>La preghiamo di regolarizzare quanto prima.</p>
-<p>Per informazioni: <a href="mailto:info@irpiniaartedanza.it">info@irpiniaartedanza.it</a></p>
-<hr>
-<p><small>Email automatica, non rispondere.<br>
-A.S.D. IAD Irpinia Arte Danza</small></p>`,
-      bodyText: `Gentile {genitore_nome},
-il contributo di {mese} per {allieva_nome} è da saldare.
-Importo: {importo}
-Scadenza: {data_scadenza}
-Info: info@irpiniaartedanza.it
-A.S.D. IAD Irpinia Arte Danza`,
+      ...TEMPLATE_ORIGINALS["sollecito-scadenza"],
     },
     {
       slug: "promemoria-scadenza",
       name: "Promemoria scadenza in arrivo",
       description: "Avviso anticipato 7gg prima scadenza",
       category: EmailCategory.PROMEMORIA,
-      subject: "Scadenza in arrivo - contributo di {mese}",
-      bodyHtml: `<p>Gentile {genitore_nome},</p>
-<p>il contributo di {mese} per {allieva_nome} scade il <strong>{data_scadenza}</strong>.</p>
-<p>Importo: <strong>{importo}</strong></p>
-<p>Grazie per il pagamento puntuale.</p>
-<hr>
-<p><small>A.S.D. IAD Irpinia Arte Danza</small></p>`,
+      ...TEMPLATE_ORIGINALS["promemoria-scadenza"],
     },
     {
       slug: "benvenuto-iscrizione",
       name: "Benvenuto nuova allieva",
       description: "Email dopo nuova iscrizione",
       category: EmailCategory.BENVENUTO,
-      subject: "Benvenuta in A.S.D. IAD - {allieva_nome}",
-      bodyHtml: `<p>Gentile {genitore_nome},</p>
-<p>siamo felici di accogliere <strong>{allieva_nome}</strong> nel corso di {corso_nome}.</p>
-<p>Per informazioni: info@irpiniaartedanza.it</p>
-<hr>
-<p><small>A.S.D. IAD Irpinia Arte Danza</small></p>`,
+      ...TEMPLATE_ORIGINALS["benvenuto-iscrizione"],
     },
     {
-      // Stesso testo della migration 20261007090000_cert_missing_email_template
       slug: "certificato-mancante",
       name: "Certificato medico mancante",
       description:
         "Richiesta alla famiglia quando per l'allieva non c'è nessun certificato medico",
       category: EmailCategory.PROMEMORIA,
-      subject: "Certificato medico di {allieva_nome}",
-      bodyHtml: `<p>Gentile {genitore_nome},</p>
-<p>per <strong>{allieva_nome}</strong> non abbiamo ancora il certificato medico.</p>
-<p>Senza certificato non può fare lezione: può portarlo in sala o inviarcelo.</p>
-<p>Grazie,<br>IAD Irpinia Arte Danza</p>`,
-      bodyText: `Gentile {genitore_nome}, per {allieva_nome} non abbiamo ancora il certificato medico. Senza certificato non può fare lezione: può portarlo in sala o inviarcelo. Grazie, IAD Irpinia Arte Danza`,
+      ...TEMPLATE_ORIGINALS["certificato-mancante"],
+    },
+    {
+      slug: "certificato-scaduto",
+      name: "Certificato medico scaduto",
+      description:
+        "Richiesta alla famiglia quando il certificato medico dell'allieva è già scaduto",
+      category: EmailCategory.PROMEMORIA,
+      ...TEMPLATE_ORIGINALS["certificato-scaduto"],
     },
     {
       slug: "cert-reminder",
       name: "Promemoria certificato medico",
       description:
-        "Avviso al genitore quando il certificato medico è in scadenza o scaduto",
+        "Avviso al genitore quando il certificato medico è in scadenza",
       category: EmailCategory.PROMEMORIA,
-      subject:
-        "Certificato medico {tipo_certificato} di {allieva_nome} — scadenza {data_scadenza}",
-      bodyHtml: `<p>Gentile {genitore_nome},</p>
-<p>le ricordiamo che il certificato medico <strong>{tipo_certificato}</strong> di <strong>{allieva_nome}</strong> scade il <strong>{data_scadenza}</strong> ({giorni_scadenza} giorni).</p>
-<p>Per consentire la prosecuzione delle attività in palestra, le chiediamo di provvedere al rinnovo prima della scadenza.</p>
-<p>Una volta effettuata la visita medica, può consegnare il nuovo certificato in segreteria oppure inviarlo via email a <a href="mailto:info@irpiniaartedanza.it">info@irpiniaartedanza.it</a>.</p>
-<p>Grazie per la collaborazione.</p>
-<hr>
-<p><small>A.S.D. IAD Irpinia Arte Danza</small></p>`,
-      bodyText: `Gentile {genitore_nome},
-il certificato medico {tipo_certificato} di {allieva_nome} scade il {data_scadenza} ({giorni_scadenza} giorni).
-Per la prosecuzione delle attività, è necessario il rinnovo prima della scadenza.
-Consegna in segreteria o via email a info@irpiniaartedanza.it.
-A.S.D. IAD Irpinia Arte Danza`,
+      ...TEMPLATE_ORIGINALS["cert-reminder"],
     },
     {
       slug: "conferma-pagamento",
       name: "Conferma pagamento ricevuto",
       description: "Email dopo registrazione pagamento",
       category: EmailCategory.CONFERMA,
-      subject: "Pagamento ricevuto - {allieva_nome}",
-      bodyHtml: `<p>Gentile {genitore_nome},</p>
-<p>confermiamo il ricevimento del pagamento per {allieva_nome}:</p>
-<ul>
-  <li>Importo: <strong>{importo}</strong></li>
-  <li>Causale: {tipo_quota}</li>
-  <li>Data: {data_pagamento}</li>
-  <li>Metodo: {metodo}</li>
-</ul>
-<p>La ricevuta PDF può essere richiesta a info@irpiniaartedanza.it</p>
-<hr>
-<p><small>A.S.D. IAD Irpinia Arte Danza</small></p>`,
+      ...TEMPLATE_ORIGINALS["conferma-pagamento"],
     },
   ]
 

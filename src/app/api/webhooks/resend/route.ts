@@ -17,6 +17,8 @@ type ResendEventType =
   | "email.bounced"
   | "email.complained"
   | "email.delivery_delayed"
+  | "email.failed"
+  | "email.suppressed"
 
 type ResendWebhookPayload = {
   type: ResendEventType
@@ -27,6 +29,8 @@ type ResendWebhookPayload = {
     to?: string[]
     subject?: string
     bounce?: { type?: string; subType?: string; message?: string }
+    failed?: { reason?: string }
+    suppressed?: { type?: string; message?: string }
   }
 }
 
@@ -123,6 +127,33 @@ export async function POST(request: NextRequest) {
       update = {
         status: EmailStatus.COMPLAINED,
         complainedAt: now,
+      }
+      break
+
+    // Accettata da Resend e poi mai partita (limite raggiunto, dominio…).
+    // Un evento in ritardo non cancella una consegna già avvenuta
+    case "email.failed":
+      if (emailLog.status === EmailStatus.SENT) {
+        update = {
+          status: EmailStatus.FAILED,
+          errorMessage: data.failed?.reason ?? "failed: no detail",
+        }
+      }
+      break
+
+    // L'indirizzo aveva già respinto un'email: Resend non ci riprova. Per la
+    // famiglia è come una casella che non riceve
+    case "email.suppressed":
+      if (emailLog.status === EmailStatus.SENT) {
+        update = {
+          status: EmailStatus.BOUNCED,
+          bouncedAt: now,
+          errorMessage: bounceLogMessage({
+            type: "Permanent",
+            subType: "Suppressed",
+            message: data.suppressed?.message,
+          }),
+        }
       }
       break
 

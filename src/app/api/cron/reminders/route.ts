@@ -11,6 +11,7 @@ import { authorizeCron } from "@/lib/auth/cron-auth"
 import { prisma } from "@/lib/prisma"
 import { resolveCommunicationRecipient } from "@/lib/communications/recipient"
 import { renderTemplate } from "@/lib/resend/render-template"
+import { emailQuotaBlock } from "@/lib/resend/send-quota"
 import { sendBatch, type BatchItem } from "@/lib/resend/send-batch"
 import { FEE_TYPE_LABELS } from "@/lib/schemas/payment"
 import { formatEuro, formatMeseIt } from "@/lib/utils/format"
@@ -251,6 +252,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         mese: formatMeseIt(sched.dueDate),
         corso_nome: sched.courseEnrollment.course?.name ?? "",
         tipo_quota: FEE_TYPE_LABELS[sched.feeType] ?? "",
+        elenco_rate: `${athlete.firstName} ${athlete.lastName} • ${formatMeseIt(sched.dueDate)}: ${formatEuro(sched.amountCents)}`,
       }
 
       try {
@@ -275,6 +277,17 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     }
 
     if (sendable.length === 0) {
+      stats.push(s)
+      continue
+    }
+
+    const overQuota = await emailQuotaBlock(sendable.length)
+    if (overQuota) {
+      console.warn("[cron/reminders] quota", {
+        milestone: m.key,
+        reason: overQuota,
+      })
+      s.failed += sendable.length
       stats.push(s)
       continue
     }

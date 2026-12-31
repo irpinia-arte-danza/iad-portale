@@ -10,6 +10,7 @@ import { sendFailureReason } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { sendReceiptEmailCore } from "@/lib/receipts/send-receipt-email"
 import { RECEIPT_EMAIL_TEMPLATE_SLUG } from "@/lib/resend/template-usage"
+import { emailQuotaBlock } from "@/lib/resend/send-quota"
 import { sendEmail } from "@/lib/resend/send-email"
 import { reminderBlocker } from "@/lib/scadenze/still-due"
 
@@ -90,6 +91,9 @@ export async function resendFromLog(
       }
     }
   }
+
+  const quotaError = await emailQuotaBlock(1)
+  if (quotaError) return { ok: false, error: quotaError }
 
   const result = await sendEmail({
     to: log.recipientEmail,

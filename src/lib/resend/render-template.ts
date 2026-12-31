@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { templateProblem } from "./template-catalog";
+import { originalTemplate } from "./template-originals";
 import {
   substituteVariables,
   substituteVariablesHtml,
@@ -19,11 +21,22 @@ export async function getActiveTemplate(slug: string) {
   });
 
   if (!template) {
+    // Il testo arriva con una migration: se il codice è in linea da prima,
+    // si usa quello di partenza
+    const original = originalTemplate(slug);
+    if (original) return { slug, ...original };
     throw new Error(`EmailTemplate not found: ${slug}`);
   }
 
   if (!template.isActive) {
     throw new Error(`EmailTemplate is not active: ${slug}`);
+  }
+
+  // Un testo salvato prima del controllo al salvataggio: meglio fermarsi che
+  // mandare alle famiglie il codice fra parentesi
+  const problem = templateProblem(template, template);
+  if (problem) {
+    throw new Error(`EmailTemplate not usable: ${slug}. ${problem}`);
   }
 
   return template;

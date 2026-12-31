@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { EmailTemplate } from "@prisma/client"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -23,9 +23,14 @@ import { Textarea } from "@/components/ui/textarea"
 import { UnsavedChangesGuard } from "@/components/forms/unsaved-changes-guard"
 import { useBeforeUnloadGuard } from "@/lib/hooks/use-dirty-form"
 import {
-  MOCK_TEMPLATE_VARS,
-  TEMPLATE_VAR_GROUPS,
-} from "@/lib/resend/mock-vars"
+  exampleVars,
+  markUnknownPlaceholders,
+  templateProblem,
+  templateVariables,
+} from "@/lib/resend/template-catalog"
+import { originalTemplate } from "@/lib/resend/template-originals"
+import { sentOnWhatsapp } from "@/lib/resend/template-usage"
+import { htmlToPlainText } from "@/lib/scadenze/reminder-text"
 import {
   substituteVariables,
   substituteVariablesHtml,
@@ -96,17 +101,46 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
 
   useBeforeUnloadGuard(isDirty)
 
-  const preview = useMemo(
-    () => ({
-      subject: substituteVariables(subject, MOCK_TEMPLATE_VARS),
+  const variables = useMemo(() => templateVariables(template), [template])
+  const original = originalTemplate(template.slug)
+  const onWhatsapp = sentOnWhatsapp(template)
+
+  const preview = useMemo(() => {
+    const vars = exampleVars(template)
+    const html = substituteVariablesHtml(
+      markUnknownPlaceholders(bodyHtml, template),
+      vars,
+    )
+    return {
+      subject: substituteVariables(markUnknownPlaceholders(subject, template), vars),
       // Stessa sostituzione dell'invio vero: i valori passano per l'escape
-      bodyHtml: substituteVariablesHtml(bodyHtml, MOCK_TEMPLATE_VARS),
-      bodyText: bodyText
-        ? substituteVariables(bodyText, MOCK_TEMPLATE_VARS)
-        : "",
-    }),
-    [subject, bodyHtml, bodyText],
-  )
+      bodyHtml: html,
+      // Vuoto: su WhatsApp va il testo dell'email, come nell'invio vero
+      bodyText: bodyText.trim()
+        ? substituteVariables(markUnknownPlaceholders(bodyText, template), vars)
+        : htmlToPlainText(html),
+    }
+  }, [template, subject, bodyHtml, bodyText])
+
+  const problem = templateProblem({ subject, bodyHtml, bodyText }, template)
+
+  // Le due versioni sono due testi: cambiarne una lascia l'altra com'era. Se
+  // WhatsApp è vuoto segue l'email, e non c'è niente da avvisare.
+  const emailChanged = subject !== initial.subject || bodyHtml !== initial.bodyHtml
+  const whatsappChanged = bodyText !== initial.bodyText
+  // Tornate tutte e due al testo di partenza: dicono la stessa cosa
+  const bothOriginal =
+    original !== null &&
+    subject === original.subject &&
+    bodyHtml === original.bodyHtml &&
+    bodyText === (original.bodyText ?? "")
+  const onlyOneChanged = bothOriginal
+    ? null
+    : emailChanged && !whatsappChanged && bodyText.trim()
+      ? "Hai cambiato solo l'email. Il messaggio WhatsApp è ancora quello di prima."
+      : whatsappChanged && !emailChanged
+        ? "Hai cambiato solo il messaggio WhatsApp. L'email è ancora quella di prima."
+        : null
 
   const insertVariable = useCallback(
     (varName: string) => {
@@ -162,7 +196,10 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
         isActive,
       }))
       if (result.ok) {
-        toast.success("Testo aggiornato")
+        toast.success("Testo aggiornato", {
+          description: onlyOneChanged ?? undefined,
+          duration: onlyOneChanged ? 10_000 : undefined,
+        })
         router.refresh()
       } else {
         toast.error(result.error)
@@ -195,7 +232,7 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
         ) : null}
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
+      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_230px] lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between rounded-md border p-3">
             <div className="flex flex-col">
@@ -225,17 +262,17 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
               placeholder="Oggetto email"
             />
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Puoi inserire segnaposto come {"{allieva_nome}"}.</span>
+              <span>Fa parte dell&apos;email: su WhatsApp non c&apos;è.</span>
               <span>{subject.length}/200</span>
             </div>
           </div>
 
           <Tabs defaultValue="html" className="w-full">
             <TabsList>
-              <TabsTrigger value="html">Email (HTML)</TabsTrigger>
-              <TabsTrigger value="text">Solo testo (facoltativo)</TabsTrigger>
+              <TabsTrigger value="html">Email</TabsTrigger>
+              <TabsTrigger value="text">WhatsApp</TabsTrigger>
             </TabsList>
-            <TabsContent value="html" className="mt-3">
+            <TabsContent value="html" className="mt-3 space-y-2">
               <Textarea
                 ref={htmlRef}
                 value={bodyHtml}
@@ -244,18 +281,66 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
                 placeholder="<p>Gentile {genitore_nome}, ...</p>"
                 className="min-h-[360px] font-mono text-xs"
               />
+              {original ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={
+                    subject === original.subject && bodyHtml === original.bodyHtml
+                  }
+                  onClick={() => {
+                    setSubject(original.subject)
+                    setBodyHtml(original.bodyHtml)
+                  }}
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Torna al testo originale
+                </Button>
+              ) : null}
             </TabsContent>
-            <TabsContent value="text" className="mt-3">
+            <TabsContent value="text" className="mt-3 space-y-2">
+              {onWhatsapp ? null : (
+                <p className="text-sm text-muted-foreground">
+                  Questo testo oggi parte solo per email: qui c&apos;è la
+                  versione senza grafica, per chi legge la posta in solo testo.
+                </p>
+              )}
               <Textarea
                 ref={textRef}
                 value={bodyText}
                 onChange={(e) => setBodyText(e.target.value)}
                 onFocus={() => setActiveField("text")}
-                placeholder="Facoltativo: lo vede chi legge le email senza grafica."
+                placeholder="Se lo lasci vuoto si usa il testo dell'email, senza grafica."
                 className="min-h-[360px] font-mono text-xs"
               />
+              {original ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={bodyText === (original.bodyText ?? "")}
+                  onClick={() => setBodyText(original.bodyText ?? "")}
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Torna al testo originale
+                </Button>
+              ) : null}
             </TabsContent>
           </Tabs>
+
+          <div aria-live="polite" className="space-y-2 empty:hidden">
+            {problem ? (
+              <p className="rounded-md border border-status-block-border bg-status-block-bg p-3 text-sm text-status-block">
+                {problem}
+              </p>
+            ) : null}
+            {onlyOneChanged ? (
+              <p className="rounded-md border border-status-fix-border bg-status-fix-bg p-3 text-sm text-status-fix">
+                {onlyOneChanged}
+              </p>
+            ) : null}
+          </div>
 
           <div className="space-y-2">
             <Label>Anteprima con dati di esempio</Label>
@@ -272,7 +357,7 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
               {preview.bodyText ? (
                 <div>
                   <div className="mb-1 text-xs font-medium text-muted-foreground">
-                    Versione solo testo
+                    WhatsApp
                   </div>
                   <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded border bg-muted/30 p-3 font-mono text-xs">
                     {preview.bodyText}
@@ -283,39 +368,31 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
           </div>
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+        <aside className="space-y-4 md:sticky md:top-20 md:max-h-[calc(100dvh-11rem)] md:self-start md:overflow-y-auto">
           <div className="rounded-md border p-3">
-            <div className="mb-1 text-sm font-medium">Segnaposto disponibili</div>
+            <div className="mb-1 text-sm font-medium">Variabili di questo testo</div>
             <p className="text-xs text-muted-foreground">
-              Toccane uno per inserirlo nel campo in uso ({activeFieldLabel(activeField)}).
+              Toccane una per inserirla nel campo in uso ({activeFieldLabel(activeField)}).
             </p>
           </div>
-          {TEMPLATE_VAR_GROUPS.map((group) => (
-            <div key={group.label} className="space-y-2">
-              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {group.label}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                {group.vars.map((v) => (
-                  <Button
-                    key={v.key}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-auto justify-start px-2 py-1.5 text-left"
-                    onClick={() => insertVariable(v.key)}
-                  >
-                    <div className="flex flex-col items-start gap-0.5">
-                      <code className="font-mono text-xs">{`{${v.key}}`}</code>
-                      <span className="text-[10px] text-muted-foreground">
-                        {v.description}
-                      </span>
-                    </div>
-                  </Button>
-                ))}
-              </div>
-            </div>
-          ))}
+          <div className="flex flex-col gap-1.5">
+            {variables.map((v) => (
+              <Button
+                key={v.key}
+                type="button"
+                variant="outline"
+                className="h-auto min-h-11 justify-start px-2 py-1.5 text-left whitespace-normal"
+                onClick={() => insertVariable(v.key)}
+              >
+                <span className="flex flex-col items-start gap-0.5">
+                  <code className="font-mono text-xs">{`{${v.key}}`}</code>
+                  <span className="text-xs text-muted-foreground">
+                    {v.description}
+                  </span>
+                </span>
+              </Button>
+            ))}
+          </div>
         </aside>
       </div>
 
@@ -333,5 +410,5 @@ export function TemplateEditor({ template }: TemplateEditorProps) {
 function activeFieldLabel(field: ActiveField): string {
   if (field === "subject") return "Oggetto"
   if (field === "html") return "Email"
-  return "Solo testo"
+  return "WhatsApp"
 }

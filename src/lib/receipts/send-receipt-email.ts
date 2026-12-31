@@ -5,6 +5,7 @@ import { AuditAction, EmailStatus, EmailTrigger } from "@prisma/client"
 import { sendFailureReason } from "@/lib/email/failure-reason"
 import { prisma } from "@/lib/prisma"
 import { renderTemplate } from "@/lib/resend/render-template"
+import { emailQuotaBlock } from "@/lib/resend/send-quota"
 import { sendEmail } from "@/lib/resend/send-email"
 import { formatDateShort, formatEuro } from "@/lib/utils/format"
 
@@ -49,14 +50,16 @@ export type SendReceiptEmailResult =
 // Codici del provider che non riguardano la singola email: con questi non ha
 // senso proseguire su un elenco, si ferma e si riprende più tardi.
 function providerCode(code: string | undefined): SendReceiptEmailCode {
-  if (code === "daily_quota_exceeded") return "QUOTA"
+  if (code === "daily_quota_exceeded" || code === "monthly_quota_exceeded") {
+    return "QUOTA"
+  }
   if (code === "rate_limit_exceeded") return "RATE_LIMIT"
   return "SEND_FAILED"
 }
 
 function providerMessage(code: SendReceiptEmailCode, fallback: string): string {
   if (code === "QUOTA") {
-    return "Il limite giornaliero di email è esaurito (100 al giorno sul piano Free): riprendi domani con le ricevute rimaste."
+    return "Il servizio email ha raggiunto il limite di invii: riprendi domani con le ricevute rimaste."
   }
   if (code === "RATE_LIMIT") {
     return "Il servizio email ha ricevuto troppe richieste di seguito: attendi qualche minuto e riprendi con le ricevute rimaste."
@@ -79,6 +82,9 @@ export async function sendReceiptEmailCore(params: {
     recipientEmail: email,
   })
   if (blocker) return { ok: false, code: "BLOCKED", error: blocker }
+
+  const quotaError = await emailQuotaBlock(1)
+  if (quotaError) return { ok: false, code: "QUOTA", error: quotaError }
 
   // receiptEmailBlocker ha già escluso il caso senza email
   const recipient = email!

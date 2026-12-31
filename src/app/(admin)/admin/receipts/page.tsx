@@ -5,7 +5,7 @@ import { YearNotice } from "@/components/year-notice"
 import { YearSelector } from "@/components/year-selector"
 import { todayInRome } from "@/lib/receipts/numbering"
 import { isSearchable } from "@/lib/search/person-search"
-import { getDailyEmailQuota } from "@/lib/resend/daily-quota"
+import { getEmailQuota } from "@/lib/resend/send-quota"
 import { formatEuro } from "@/lib/utils/format"
 
 import {
@@ -64,7 +64,7 @@ export default async function ReceiptsPage({ searchParams }: PageProps) {
   const [{ items, totalCount, totalPages, counts, summary }, years, quota] = await Promise.all([
     listReceipts({ year, stato, search, page }),
     listReceiptYears(),
-    getDailyEmailQuota(),
+    getEmailQuota(),
   ])
 
   // Parametri da conservare nei link di pagina
