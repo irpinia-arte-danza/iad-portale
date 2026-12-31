@@ -6,17 +6,16 @@ import { Prisma, UserRole } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
 import { sendAccessInviteCore } from "@/lib/auth/access-emails"
-import { normalizeEmail, type AccessInviteResult } from "@/lib/auth/access-status-types"
-import { applyLoginEmail, planParentLoginEmail } from "@/lib/auth/login-email"
+import type { AccessInviteResult } from "@/lib/auth/access-status-types"
+import { alignLoginEmail, saveWithLoginEmail } from "@/lib/auth/login-email"
 import {
-  loginEmailConfirmation,
+  LOGIN_EMAIL_FIELD,
   type LoginEmailConfirmation,
 } from "@/lib/auth/login-email-types"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import type { ActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
 import {
-  PARENT_EMAIL_WITH_ACCESS,
   parentCreateSchema,
   parentUpdateSchema,
   type ParentCreateValues,
@@ -30,8 +29,6 @@ import { logAudit } from "@/lib/audit/log-audit"
 import { changedFields } from "@/lib/audit/changed-fields"
 
 const PARENTS_PATH = "/admin/parents"
-// Nell'audit: è cambiata anche l'email con cui entra
-const LOGIN_EMAIL_FIELD = "loginEmail"
 
 function cleanEmptyStrings<T extends Record<string, unknown>>(data: T): T {
   const cleaned: Record<string, unknown> = {}
@@ -114,12 +111,10 @@ export async function updateParent(
   }
 
   try {
+    const cleaned = cleanEmptyStrings(parsed.data)
     const before = await prisma.parent.findUnique({
       where: { id: idParsed.data },
     })
-    if (before?.userId && parsed.data.email === "") {
-      return { ok: false, error: PARENT_EMAIL_WITH_ACCESS }
-    }
     const owners = await fiscalCodeOwner(
       "parent",
       parsed.data.fiscalCode,
@@ -128,28 +123,19 @@ export async function updateParent(
     if (owners.length > 0) return duplicatesFound(owners)
     // Con un accesso, l'email della scheda è anche quella con cui si entra:
     // cambiano insieme, dopo un sì esplicito (login-email.ts)
-    const accountId = before?.userId ?? null
-    const newEmail = normalizeEmail(parsed.data.email)
-    const login =
-      accountId && newEmail && newEmail !== normalizeEmail(before?.email)
-        ? await planParentLoginEmail(accountId, newEmail)
-        : null
-    if (login && !login.ok) return login
-    const loginChange = login?.change ?? null
-    if (loginChange && options.loginEmailConfirmed !== true) {
-      return loginEmailConfirmation(loginChange)
-    }
-    const save = (tx: Prisma.TransactionClient) =>
-      tx.parent.update({
-        where: { id: idParsed.data, deletedAt: null },
-        data: cleanEmptyStrings(parsed.data),
-      })
-    if (accountId && loginChange) {
-      const failure = await applyLoginEmail(accountId, loginChange, save)
-      if (failure) return { ok: false, error: failure }
-    } else {
-      await save(prisma)
-    }
+    const saved = await saveWithLoginEmail({
+      kind: "PARENT",
+      accountId: before?.userId ?? null,
+      before: before?.email ?? null,
+      after: parsed.data.email,
+      confirmed: options.loginEmailConfirmed === true,
+      save: (tx) =>
+        tx.parent.update({
+          where: { id: idParsed.data, deletedAt: null },
+          data: cleaned,
+        }),
+    })
+    if (!saved.ok) return saved
     await logAudit({
       userId,
       action: "PARENT_UPDATE",
@@ -157,8 +143,8 @@ export async function updateParent(
       entityId: idParsed.data,
       changes: {
         fields: [
-          ...changedFields(before, cleanEmptyStrings(parsed.data)),
-          ...(loginChange ? [LOGIN_EMAIL_FIELD] : []),
+          ...changedFields(before, cleaned),
+          ...(saved.loginChanged ? [LOGIN_EMAIL_FIELD] : []),
         ],
       },
     })
@@ -188,11 +174,9 @@ export async function alignParentLoginEmail(id: string): Promise<ActionResult> {
     if (!parent?.userId || !parent.email) {
       return { ok: false, error: "Genitore non trovato" }
     }
-    const login = await planParentLoginEmail(parent.userId, parent.email)
+    const login = await alignLoginEmail("PARENT", parent.userId, parent.email)
     if (!login.ok) return login
-    if (login.change) {
-      const failure = await applyLoginEmail(parent.userId, login.change, async () => {})
-      if (failure) return { ok: false, error: failure }
+    if (login.loginChanged) {
       await logAudit({
         userId,
         action: "PARENT_UPDATE",

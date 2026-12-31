@@ -19,6 +19,7 @@ export const PARENTS_FILTERS = {
   [PARENTS_WITHOUT_ACCESS_FILTER]: "NEVER_INVITED",
   invitati: "INVITED",
   "con-accesso": "ACTIVE",
+  "senza-email": "NO_EMAIL",
 } as const satisfies Record<string, AccessStatus["kind"]>
 
 export type ParentsFilter = keyof typeof PARENTS_FILTERS
@@ -27,6 +28,7 @@ export const PARENTS_FILTER_LABELS: Record<ParentsFilter, string> = {
   [PARENTS_WITHOUT_ACCESS_FILTER]: "Mai invitati",
   invitati: "Invitati, in attesa",
   "con-accesso": "Con accesso",
+  "senza-email": "Senza email",
 }
 
 export function parseParentsFilter(
@@ -48,8 +50,7 @@ export type ParentsFilterCounts = Record<ParentsFilter, number> & {
   tutti: number
 }
 
-// "Tutti" è più della somma dei tre: chi è senza email non è né invitato né
-// invitabile, e sta solo lì
+// I quattro filtri si dividono l'elenco: la loro somma è "Tutti"
 export function parentsFilterCounts(
   ids: string[],
   statuses: Record<string, AccessStatus>,
@@ -59,6 +60,7 @@ export function parentsFilterCounts(
     [PARENTS_WITHOUT_ACCESS_FILTER]: 0,
     invitati: 0,
     "con-accesso": 0,
+    "senza-email": 0,
   }
   for (const id of ids) {
     for (const filter of Object.keys(PARENTS_FILTERS) as ParentsFilter[]) {

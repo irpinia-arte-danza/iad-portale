@@ -414,6 +414,15 @@ export async function countAthleteSteps(): Promise<AthleteStepCounts> {
   return counts
 }
 
+// Per le rate pagate: quando, come e con quale ricevuta
+const SCHEDULE_PAYMENT = {
+  select: {
+    paymentDate: true,
+    method: true,
+    receipt: { select: { id: true, receiptNumber: true, status: true } },
+  },
+} satisfies Prisma.PaymentSchedule$paymentArgs
+
 const athleteWithRelations = Prisma.validator<Prisma.AthleteDefaultArgs>()({
   include: {
     parentRelations: {
@@ -460,6 +469,7 @@ const athleteWithRelations = Prisma.validator<Prisma.AthleteDefaultArgs>()({
         paymentSchedules: {
           where: { deletedAt: null },
           orderBy: { dueDate: "asc" },
+          include: { payment: SCHEDULE_PAYMENT },
         },
       },
       orderBy: [{ enrollmentDate: "desc" }],
@@ -469,7 +479,10 @@ const athleteWithRelations = Prisma.validator<Prisma.AthleteDefaultArgs>()({
       where: { feeType: "ASSOCIATION", deletedAt: null },
       orderBy: { dueDate: "desc" },
       // Serve alla dicitura del contributo ("… 2026/2027")
-      include: { academicYear: { select: { label: true } } },
+      include: {
+        academicYear: { select: { label: true } },
+        payment: SCHEDULE_PAYMENT,
+      },
     },
     // Sprint 1.B: certificati medici (corrente + storico). Filtra non-deleted.
     medicalCertificates: {

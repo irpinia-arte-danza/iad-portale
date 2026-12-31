@@ -7,6 +7,11 @@ import { Prisma, UserRole } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
 import { sendAccessInviteCore } from "@/lib/auth/access-emails"
 import type { AccessInviteResult } from "@/lib/auth/access-status-types"
+import { alignLoginEmail, saveWithLoginEmail } from "@/lib/auth/login-email"
+import {
+  LOGIN_EMAIL_FIELD,
+  type LoginEmailConfirmation,
+} from "@/lib/auth/login-email-types"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import type { ActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
@@ -36,6 +41,7 @@ function mapPrismaError(error: unknown): string {
     if (error.code === "P2002") {
       const target = (error.meta?.target as string[] | undefined) ?? []
       if (target.includes("fiscal_code")) return "Codice fiscale già esistente"
+      if (target.includes("email")) return "Email già in uso"
       if (target.includes("user_id")) return "Utente già collegato a un altro insegnante"
       return "Valore duplicato"
     }
@@ -84,7 +90,9 @@ export async function createTeacher(
 export async function updateTeacher(
   id: string,
   values: TeacherUpdateValues,
-): Promise<ActionResult> {
+  // L'admin ha visto con quale email entrerà e ha detto sì
+  options: { loginEmailConfirmed?: boolean } = {},
+): Promise<ActionResult | LoginEmailConfirmation> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -101,21 +109,74 @@ export async function updateTeacher(
   }
 
   try {
+    const cleaned = cleanEmptyStrings(parsed.data)
     const before = await prisma.teacher.findUnique({
       where: { id: idParsed.data },
     })
-    await prisma.teacher.update({
-      where: { id: idParsed.data, deletedAt: null },
-      data: cleanEmptyStrings(parsed.data),
+    // Con un accesso, l'email della scheda è anche quella con cui si entra:
+    // cambiano insieme, dopo un sì esplicito (login-email.ts)
+    const saved = await saveWithLoginEmail({
+      kind: "TEACHER",
+      accountId: before?.userId ?? null,
+      before: before?.email ?? null,
+      after: parsed.data.email,
+      confirmed: options.loginEmailConfirmed === true,
+      save: (tx) =>
+        tx.teacher.update({
+          where: { id: idParsed.data, deletedAt: null },
+          data: cleaned,
+        }),
     })
+    if (!saved.ok) return saved
     await logAudit({
       userId,
       action: "TEACHER_UPDATE",
       entityType: "Teacher",
       entityId: idParsed.data,
-      changes: { fields: changedFields(before, cleanEmptyStrings(parsed.data)) },
+      changes: {
+        fields: [
+          ...changedFields(before, cleaned),
+          ...(saved.loginChanged ? [LOGIN_EMAIL_FIELD] : []),
+        ],
+      },
     })
     revalidatePath(TEACHERS_PATH)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: mapPrismaError(error) }
+  }
+}
+
+// Schede in cui le due email erano già diverse (vedi alignParentLoginEmail)
+export async function alignTeacherLoginEmail(id: string): Promise<ActionResult> {
+  const { userId } = await requireAdmin()
+
+  const idParsed = uuidSchema.safeParse(id)
+  if (!idParsed.success) {
+    return { ok: false, error: "Identificativo non valido" }
+  }
+
+  try {
+    const teacher = await prisma.teacher.findFirst({
+      where: { id: idParsed.data, deletedAt: null },
+      select: { userId: true, email: true },
+    })
+    if (!teacher?.userId || !teacher.email) {
+      return { ok: false, error: "Insegnante non trovato" }
+    }
+    const login = await alignLoginEmail("TEACHER", teacher.userId, teacher.email)
+    if (!login.ok) return login
+    if (login.loginChanged) {
+      await logAudit({
+        userId,
+        action: "TEACHER_UPDATE",
+        entityType: "Teacher",
+        entityId: idParsed.data,
+        changes: { fields: [LOGIN_EMAIL_FIELD] },
+      })
+    }
+    revalidatePath(TEACHERS_PATH)
+    revalidatePath(`${TEACHERS_PATH}/${idParsed.data}`)
     return { ok: true }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }

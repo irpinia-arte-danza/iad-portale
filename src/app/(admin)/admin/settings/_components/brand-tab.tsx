@@ -12,7 +12,6 @@ interface BrandTabProps {
   initialLogos: {
     logoUrl: string | null
     logoDarkUrl: string | null
-    logoSvgUrl: string | null
     faviconUrl: string | null
   }
 }
@@ -32,28 +31,22 @@ export function BrandTab({ initialLogos }: BrandTabProps) {
           slot="logo-light"
           title="Logo principale (tema chiaro)"
           description="In alto nel portale e nelle ricevute"
-          hint="PNG/JPG/WebP/SVG · Sfondo chiaro consigliato"
+          hint="PNG o JPEG · Sfondo chiaro consigliato"
+          printed
           initialUrl={initialLogos.logoUrl}
         />
         <LogoSlotUpload
           slot="logo-dark"
           title="Logo alternativo (tema scuro)"
           description="Si vede quando il tema è scuro"
-          hint="PNG/JPG/WebP/SVG · Ottimizzato per sfondi scuri"
+          hint="PNG o JPEG · Ottimizzato per sfondi scuri"
           initialUrl={initialLogos.logoDarkUrl}
-        />
-        <LogoSlotUpload
-          slot="logo-svg"
-          title="Logo vettoriale (PDF)"
-          description="Versione ad alta risoluzione per ricevute PDF"
-          hint="SVG vettoriale consigliato"
-          initialUrl={initialLogos.logoSvgUrl}
         />
         <LogoSlotUpload
           slot="favicon"
           title="Icona del sito"
           description="La piccola icona nella scheda del browser"
-          hint="PNG/SVG/ICO 32×32 o 64×64"
+          hint="PNG o ICO · 32×32 o 64×64"
           initialUrl={initialLogos.faviconUrl}
           previewClassName="h-24"
         />

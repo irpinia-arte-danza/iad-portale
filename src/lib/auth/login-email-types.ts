@@ -1,5 +1,8 @@
 // Tipi condivisi fra server e modulo. Nessun import server-only qui.
 
+// Nell'audit: è cambiata anche l'email con cui entra
+export const LOGIN_EMAIL_FIELD = "loginEmail"
+
 export type LoginEmailChange = {
   from: string
   to: string
@@ -8,7 +11,7 @@ export type LoginEmailChange = {
 }
 
 // Il salvataggio si è fermato: serve un sì, perché cambia l'email con cui
-// il genitore entra
+// la persona entra
 export type LoginEmailConfirmation = {
   ok: false
   error: string

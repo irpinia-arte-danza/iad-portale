@@ -18,7 +18,7 @@ import { TeacherAnagraficaDisplay } from "../_components/teacher-anagrafica-disp
 import { TeacherDetailHeader } from "../_components/teacher-detail-header"
 import { getTeacherById } from "../queries"
 import { AccessStatusCard } from "../../_components/access/access-status-card"
-import { getAccessStatus } from "@/lib/auth/access-status"
+import { getAccessStatus, getDifferentLoginEmail } from "@/lib/auth/access-status"
 
 import { fullName } from "@/lib/utils/person-name"
 interface PageProps {
@@ -33,7 +33,10 @@ export default async function TeacherDetailPage({ params }: PageProps) {
     notFound()
   }
 
-  const accessStatus = await getAccessStatus("TEACHER", teacher)
+  const [accessStatus, loginEmail] = await Promise.all([
+    getAccessStatus("TEACHER", teacher),
+    getDifferentLoginEmail(teacher),
+  ])
   // Nome Cognome: nel titolo di una scheda si sta guardando una persona,
   // non la si sta cercando in un elenco ordinato per cognome
   const nome = fullName(teacher)
@@ -72,6 +75,8 @@ export default async function TeacherDetailPage({ params }: PageProps) {
           kind="TEACHER"
           profileId={teacher.id}
           status={accessStatus}
+          loginEmail={loginEmail}
+          email={teacher.email}
         />
 
         <div className="grid gap-6 md:grid-cols-2">

@@ -1,12 +1,13 @@
 "use client"
 
+import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
-  teacherCreateSchema,
+  teacherFormSchema,
   type TeacherCreateValues,
 } from "@/lib/schemas/teacher"
 import { Button } from "@/components/ui/button"
@@ -23,12 +24,18 @@ import {
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 
+import {
+  LoginEmailDialog,
+  type PendingLoginEmail,
+} from "../../_components/access/login-email-dialog"
 import { createTeacher, updateTeacher } from "../actions"
 
 interface TeacherFormProps {
   mode: "create" | "edit"
   defaultValues?: Partial<TeacherCreateValues>
   teacherId?: string
+  // L'insegnante ha già un account: l'email non si può togliere
+  hasAccess?: boolean
   onSuccess?: () => void
 }
 
@@ -36,12 +43,13 @@ export function TeacherForm({
   mode,
   defaultValues,
   teacherId,
+  hasAccess = false,
   onSuccess,
 }: TeacherFormProps) {
   const [isPending, startTransition] = useActionPending()
 
   const form = useForm<TeacherCreateValues>({
-    resolver: zodResolver(teacherCreateSchema),
+    resolver: zodResolver(teacherFormSchema({ hasAccess })),
     defaultValues: {
       firstName: "",
       lastName: "",
@@ -52,6 +60,9 @@ export function TeacherForm({
       ...defaultValues,
     },
   })
+
+  const [loginEmail, setLoginEmail] =
+    useState<PendingLoginEmail<TeacherCreateValues> | null>(null)
 
   function onSubmit(values: TeacherCreateValues) {
     startTransition(async () => {
@@ -69,6 +80,10 @@ export function TeacherForm({
         }
       } else {
         const result = await callAction(() => updateTeacher(teacherId!, values))
+        if ("loginEmail" in result) {
+          setLoginEmail({ change: result.loginEmail, values })
+          return
+        }
         if (result.ok) {
           toast.success("Modifiche salvate")
           onSuccess?.()
@@ -79,12 +94,38 @@ export function TeacherForm({
     })
   }
 
+  // Secondo passaggio: l'admin ha letto con quale email entrerà
+  function confirmLoginEmail() {
+    if (!loginEmail) return
+    const { values } = loginEmail
+    startTransition(async () => {
+      const result = await callAction(() =>
+        updateTeacher(teacherId!, values, { loginEmailConfirmed: true }),
+      )
+      setLoginEmail(null)
+      if (result.ok) {
+        toast.success("Modifiche salvate", {
+          description: `Da ora entra con ${values.email}.`,
+        })
+        onSuccess?.()
+      } else {
+        toast.error(result.error)
+      }
+    })
+  }
+
   const submitLabel =
     mode === "create" ? "Aggiungi insegnante" : "Salva modifiche"
 
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <LoginEmailDialog
+          change={loginEmail?.change ?? null}
+          pending={isPending}
+          onConfirm={confirmLoginEmail}
+          onCancel={() => setLoginEmail(null)}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             control={form.control}
@@ -119,7 +160,7 @@ export function TeacherForm({
           name="email"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Email</FormLabel>
+              <FormLabel>{hasAccess ? "Email *" : "Email"}</FormLabel>
               <FormControl>
                 <Input
                   type="email"

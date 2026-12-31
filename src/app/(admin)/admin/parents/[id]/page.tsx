@@ -21,10 +21,9 @@ import { familyDefaults } from "@/lib/people/family-defaults"
 import { ParentAnagraficaDisplay } from "../_components/parent-anagrafica-display"
 import { ParentDetailHeader } from "../_components/parent-detail-header"
 import { ParentRelationEditButton } from "../_components/parent-relation-edit-button"
-import { AlignLoginEmailButton } from "../_components/login-email-dialog"
-import { getDifferentLoginEmail, getParentById } from "../queries"
+import { getParentById } from "../queries"
 import { AccessStatusCard } from "../../_components/access/access-status-card"
-import { getAccessStatus } from "@/lib/auth/access-status"
+import { getAccessStatus, getDifferentLoginEmail } from "@/lib/auth/access-status"
 
 import { fullName } from "@/lib/utils/person-name"
 const RELATIONSHIP_LABELS: Record<ParentRelationship, string> = {
@@ -103,16 +102,7 @@ export default async function ParentDetailPage({
           profileId={parent.id}
           status={accessStatus}
           loginEmail={loginEmail}
-          loginEmailAction={
-            loginEmail && parent.email ? (
-              <AlignLoginEmailButton
-                parentId={parent.id}
-                from={loginEmail}
-                to={parent.email}
-                active={accessStatus.kind === "ACTIVE"}
-              />
-            ) : null
-          }
+          email={parent.email}
         />
 
         <div className="grid gap-6 md:grid-cols-2">

@@ -139,12 +139,11 @@ export async function updateAssociation(
 // ============================================================================
 const SLOT_COLUMN: Record<
   BrandLogoSlot,
-  "logoUrl" | "logoDarkUrl" | "faviconUrl" | "logoSvgUrl"
+  "logoUrl" | "logoDarkUrl" | "faviconUrl"
 > = {
   "logo-light": "logoUrl",
   "logo-dark": "logoDarkUrl",
   favicon: "faviconUrl",
-  "logo-svg": "logoSvgUrl",
 }
 
 export async function uploadLogo(

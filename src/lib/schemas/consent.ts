@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { endOfToday } from "./common"
+import { isNotInFuture } from "./common"
 
 // ─────────────────────────────────────────────────────────────────────────
 // I consensi cartacei che la segreteria registra sulla scheda allieva.
@@ -49,7 +49,7 @@ export const consentSchema = z.object({
     .min(1, { message: "Scegli almeno un consenso" }),
   signedOn: z
     .date({ message: "Data non valida" })
-    .max(endOfToday(), { message: "La firma non può essere nel futuro" }),
+    .refine(isNotInFuture, { message: "La firma non può essere nel futuro" }),
   signedBy: z.string().trim().min(1, { message: "Indica chi ha firmato" }),
   // Sorelle (id allieva) a cui registrare lo stesso modulo
   alsoFor: z.array(z.string().uuid()).max(10),

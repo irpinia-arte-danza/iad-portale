@@ -1,6 +1,7 @@
 import "server-only"
 
 import { createAdminClient } from "./admin-client"
+import { LOGO_FORMATS, LOGO_MIME_TYPES } from "@/lib/brand/printable-logo"
 import { removeStorageFiles, type StorageRemoval } from "./remove-files"
 import { detectMimeFromSignature } from "@/lib/utils/file-signature"
 import { UserFacingError } from "@/lib/errors"
@@ -8,13 +9,12 @@ import { BRAND_LOGO_MAX_BYTES, tooLargeMessage } from "@/lib/uploads/upload-limi
 
 export const BRAND_BUCKET = "brand"
 
-export type BrandLogoSlot = "logo-light" | "logo-dark" | "favicon" | "logo-svg"
+export type BrandLogoSlot = "logo-light" | "logo-dark" | "favicon"
 
 const SLOT_CONTENT_TYPE: Record<BrandLogoSlot, readonly string[]> = {
-  "logo-light": ["image/png", "image/jpeg", "image/webp"],
-  "logo-dark": ["image/png", "image/jpeg", "image/webp"],
+  "logo-light": LOGO_MIME_TYPES,
+  "logo-dark": LOGO_MIME_TYPES,
   favicon: ["image/png", "image/x-icon", "image/vnd.microsoft.icon"],
-  "logo-svg": [],
 }
 
 const MAX_BYTES = BRAND_LOGO_MAX_BYTES
@@ -37,10 +37,8 @@ export async function ensureBrandBucket(): Promise<void> {
 }
 
 function extForMime(mime: string): string {
-  if (mime === "image/svg+xml") return "svg"
   if (mime === "image/png") return "png"
   if (mime === "image/jpeg") return "jpg"
-  if (mime === "image/webp") return "webp"
   if (mime === "image/x-icon" || mime === "image/vnd.microsoft.icon") return "ico"
   return "bin"
 }
@@ -50,12 +48,9 @@ export async function uploadBrandAsset(
   file: File,
 ): Promise<{ publicUrl: string; path: string }> {
   const allowed = SLOT_CONTENT_TYPE[slot]
-  if (slot === "logo-svg") {
-    throw new UserFacingError("Upload SVG disattivato per sicurezza. Usa PNG, JPEG o WebP.")
-  }
   if (!allowed.includes(file.type)) {
     throw new UserFacingError(
-      `Formato non supportato per ${slot}. Ammessi: ${allowed.join(", ")}`,
+      `Formato non ammesso: carica un ${slot === "favicon" ? "PNG o ICO" : LOGO_FORMATS}.`,
     )
   }
   if (file.size > MAX_BYTES) {

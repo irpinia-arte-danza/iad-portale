@@ -8,6 +8,7 @@ import {
   nonEmptyStringSchema,
   phoneSchema,
 } from "./common"
+import { emailWithAccessSchema } from "./email-with-access"
 
 export const genderOptions = [
   { value: Gender.F, label: "Femmina" },
@@ -63,6 +64,11 @@ export const athleteCreateSchema = z.object({
     .max(1000, "Note troppo lunghe (max 1000 caratteri)")
     .optional(),
 })
+
+export function athleteFormSchema({ hasAccess }: { hasAccess: boolean }) {
+  if (!hasAccess) return athleteCreateSchema
+  return athleteCreateSchema.extend({ email: emailWithAccessSchema("ATHLETE") })
+}
 
 export const athleteUpdateSchema = athleteCreateSchema.partial()
 

@@ -6,6 +6,7 @@ import {
   nonEmptyStringSchema,
   phoneSchema,
 } from "./common"
+import { emailWithAccessSchema } from "./email-with-access"
 
 // Relationship enum values per UI dropdown
 export const parentRelationshipOptions = [
@@ -56,16 +57,10 @@ export const parentCreateSchema = z.object({
     .or(z.literal("")),
 })
 
-// Chi ha già un accesso entra con quell'email: si cambia, non si toglie
-export const PARENT_EMAIL_WITH_ACCESS =
-  "Email obbligatoria: il genitore ha già un accesso all'area riservata"
-
 export function parentFormSchema({ hasAccess }: { hasAccess: boolean }) {
   if (!hasAccess) return parentCreateSchema
   return parentCreateSchema.extend({
-    email: emailOptionalSchema.refine((email) => Boolean(email), {
-      message: PARENT_EMAIL_WITH_ACCESS,
-    }),
+    email: emailWithAccessSchema("PARENT"),
   })
 }
 

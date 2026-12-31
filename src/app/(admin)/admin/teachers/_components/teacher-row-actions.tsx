@@ -43,6 +43,7 @@ interface TeacherRowActionsProps {
     firstName: string
     lastName: string
     email: string | null
+    userId: string | null
     phone: string | null
     fiscalCode: string | null
     qualifications: string | null
@@ -127,6 +128,7 @@ export function TeacherRowActions({ teacher, accessStatus }: TeacherRowActionsPr
           <TeacherForm
             mode="edit"
             teacherId={teacher.id}
+            hasAccess={teacher.userId !== null}
             defaultValues={{
               firstName: teacher.firstName,
               lastName: teacher.lastName,

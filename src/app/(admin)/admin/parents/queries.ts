@@ -2,8 +2,6 @@ import { Prisma } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
 import { nameSearchWhere } from "@/lib/search/person-search"
-import { normalizeEmail } from "@/lib/auth/access-status-types"
-import { currentLoginEmail } from "@/lib/auth/login-email"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import { listNeverInvitedIds } from "@/lib/auth/access-status"
 
@@ -60,7 +58,7 @@ export async function listParents(filters: ListFilters = {}) {
           },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
       take: limit,
       skip: offset,
     }),
@@ -118,15 +116,4 @@ export async function countParentsWithoutAccess(): Promise<number> {
 
   const neverInvited = await listNeverInvitedIds("PARENT", parents)
   return neverInvited.length
-}
-
-/** L'email con cui il genitore entra, se non è quella della scheda. */
-export async function getDifferentLoginEmail(parent: {
-  userId: string | null
-  email: string | null
-}): Promise<string | null> {
-  await requireAdmin()
-  if (!parent.userId) return null
-  const login = await currentLoginEmail(parent.userId)
-  return login && login.email !== normalizeEmail(parent.email) ? login.email : null
 }

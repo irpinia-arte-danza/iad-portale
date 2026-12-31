@@ -101,14 +101,12 @@ export default async function SettingsPage({ searchParams }: PageProps) {
     logos: {
       logoUrl: string | null
       logoDarkUrl: string | null
-      logoSvgUrl: string | null
       faviconUrl: string | null
     }
   } = {
     logos: {
       logoUrl: brand.logoUrl,
       logoDarkUrl: brand.logoDarkUrl,
-      logoSvgUrl: brand.logoSvgUrl,
       faviconUrl: brand.faviconUrl,
     },
   }

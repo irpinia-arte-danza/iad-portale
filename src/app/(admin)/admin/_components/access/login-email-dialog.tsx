@@ -18,17 +18,19 @@ import { Button } from "@/components/ui/button"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import type { LoginEmailChange } from "@/lib/auth/login-email-types"
-import type { ParentCreateValues } from "@/lib/schemas/parent"
+import type { AccessProfileKind } from "@/lib/auth/access-status-types"
 
-import { alignParentLoginEmail } from "../actions"
+import { alignAthleteLoginEmail } from "../../athletes/actions"
+import { alignParentLoginEmail } from "../../parents/actions"
+import { alignTeacherLoginEmail } from "../../teachers/actions"
 
-// Il cambio dell'email con cui il genitore entra: mai in silenzio. Le due
+// Il cambio dell'email con cui una persona entra: mai in silenzio. Le due
 // strade (modifica della scheda, e scheda in cui erano già diverse) usano la
 // stessa finestra.
 
-export type PendingLoginEmail = {
+export type PendingLoginEmail<Values> = {
   change: LoginEmailChange
-  values: ParentCreateValues
+  values: Values
 }
 
 type Props = {
@@ -77,18 +79,24 @@ export function LoginEmailDialog({ change, pending, onConfirm, onCancel }: Props
   )
 }
 
-export function AlignLoginEmailButton({
-  parentId,
+function AlignLoginEmailButton({
+  kind,
+  profileId,
   from,
   to,
   active,
-}: { parentId: string } & LoginEmailChange) {
+}: { kind: AccessProfileKind; profileId: string } & LoginEmailChange) {
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useActionPending()
 
   function confirm() {
     startTransition(async () => {
-      const result = await callAction(() => alignParentLoginEmail(parentId))
+      const result =
+        kind === "PARENT"
+          ? await callAction(() => alignParentLoginEmail(profileId))
+          : kind === "TEACHER"
+            ? await callAction(() => alignTeacherLoginEmail(profileId))
+            : await callAction(() => alignAthleteLoginEmail(profileId))
       if (result.ok) {
         toast.success(`Da ora entra con ${to}`)
         setOpen(false)
@@ -115,5 +123,43 @@ export function AlignLoginEmailButton({
         onCancel={() => setOpen(false)}
       />
     </>
+  )
+}
+
+// «Entra con: …», quando non è l'email della scheda, con il tasto che la
+// rimette uguale
+export function LoginEmailNotice({
+  kind,
+  profileId,
+  loginEmail,
+  email,
+  active,
+}: {
+  kind: AccessProfileKind
+  profileId: string
+  loginEmail: string | null
+  email: string | null
+  active: boolean
+}) {
+  if (!loginEmail) return null
+  return (
+    <div className="space-y-2 rounded-md border p-3 text-sm">
+      <p className="break-words">
+        <span className="font-medium">Entra con: {loginEmail}</span>
+        <span className="text-muted-foreground">
+          {" "}
+          · è diversa dall&apos;email della scheda
+        </span>
+      </p>
+      {email ? (
+        <AlignLoginEmailButton
+          kind={kind}
+          profileId={profileId}
+          from={loginEmail}
+          to={email}
+          active={active}
+        />
+      ) : null}
+    </div>
   )
 }

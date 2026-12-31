@@ -11,6 +11,7 @@ import {
   type AccessStatus,
 } from "./access-status-types"
 import { getAuthUsersByIds } from "./auth-users"
+import { currentLoginEmail } from "./login-email"
 import { requireAdmin } from "@/lib/auth/require-admin"
 
 type ProfileRef = {
@@ -141,4 +142,15 @@ export async function listNeverInvitedIds(
   return profiles
     .filter((p) => statuses[p.id]?.kind === "NEVER_INVITED")
     .map((p) => p.id)
+}
+
+/** L'email con cui la persona entra, se non è quella della scheda. */
+export async function getDifferentLoginEmail(profile: {
+  userId: string | null
+  email: string | null
+}): Promise<string | null> {
+  await requireAdmin()
+  if (!profile.userId) return null
+  const login = await currentLoginEmail(profile.userId)
+  return login && login.email !== normalizeEmail(profile.email) ? login.email : null
 }

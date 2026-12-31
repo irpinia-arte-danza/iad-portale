@@ -354,7 +354,7 @@ Sprint onboarding (settembre 2026). Regole stabili:
 - **Stato accesso a 4 valori**, ricavato senza campi duplicati (`auth.users` + `EmailLog`): Senza email · Mai invitato · Invitato (data) · Attivo (ultimo accesso). Logica in `src/lib/auth/access-status.ts`.
 - **Link personali** (invito e recupero) generati con `auth.admin.generateLink` e inviati con Resend, mai con l'SMTP di Supabase. Destinazione `/auth/confirm`. Dettagli e limiti in `docs/email-system.md`.
 - **Un account, un ruolo**: anche admin e referente si invitano con lo stesso motore (`sendStaffInviteCore`). Un'email già di un genitore, di un'insegnante, di un'allieva o del referente si rifiuta, mai un cambio di ruolo.
-- **Email di un genitore con accesso**: scheda, `users` e Supabase cambiano insieme, dopo una conferma (`src/lib/auth/login-email.ts`).
+- **Email di chi ha un accesso** (genitore, insegnante, allieva maggiorenne): scheda, `users` e Supabase cambiano insieme, dopo una conferma (`src/lib/auth/login-email.ts`).
 - **Tentativi**: 5 su email + IP, 20 sulla sola email, 30 sul solo IP (vedi `docs/gotchas.md` §17.68). «Esci» chiude solo quel dispositivo; il cambio password chiude gli altri.
 - **Impostazione password**: `/imposta-password`, unica per tutti i ruoli (primo accesso e recupero). Finché `app_metadata.password_set` non è `true` (lo scrive solo `setOwnPassword`, con la service role), una sessione nata da un link non apre nessuna area: proxy e `requireXxx()` mandano a `/imposta-password` (regola in `src/lib/auth/password-gate.ts`; chi è entrato con la password passa anche senza flag). `/parent/set-password` e `/teacher/set-password` restano solo come redirect per i link vecchi.
 - **Recupero password**: `/password-dimenticata`, risposta identica per email registrate e non.
@@ -485,7 +485,7 @@ Tutti generati con `@react-pdf/renderer`, formato A4, layout coerente con brand 
 ## 🎨 Brand Settings (logo caricabile)
 
 Sezione `Impostazioni > Logo` in area admin. Giuseppina può:
-- **Caricare il logo IAD** (upload in Supabase Storage, file `brand/logo-{version}.svg|png`)
+- **Caricare il logo IAD** (upload in Supabase Storage; solo PNG o JPEG, i formati che i PDF sanno stampare)
 - Sostituirlo in qualsiasi momento (versioning automatico)
 - Caricare una favicon (generata da logo o separata)
 - Configurare dati ASD mostrati in ricevute/email (nome, indirizzo, CF, IBAN bonifici, telefono, email, sito web)

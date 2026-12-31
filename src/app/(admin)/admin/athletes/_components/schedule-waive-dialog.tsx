@@ -75,7 +75,10 @@ export function ScheduleWaiveDialog({
     startTransition(async () => {
       const result = await callAction(() => waiveSchedule(schedule.id, values))
       if (result.ok) {
-        toast.success("Scadenza segnata come non dovuta")
+        toast.success("Scadenza segnata come non dovuta", {
+          description:
+            "Per annullare: Scheda allieva › Contributi › Rimetti come dovuta.",
+        })
         onOpenChange(false)
         form.reset()
         onSuccess?.()

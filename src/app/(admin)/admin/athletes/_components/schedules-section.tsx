@@ -13,6 +13,7 @@ import {
   reminderSummaryLabel,
   type ReminderSummary,
 } from "@/lib/scadenze/reminder-trace"
+import { statusTone, TONE_BADGE } from "@/lib/status/tone"
 import {
   computeScheduleDisplayStatus,
   type ScheduleDisplayStatus,
@@ -27,7 +28,10 @@ import { AmountOffReference } from "@/components/payments/amount-off-reference"
 
 import { ScheduleRowActions } from "./schedule-row-actions"
 
-import { formatEuro } from "@/lib/utils/format"
+import { receiptPdfHref } from "@/lib/receipts/types"
+import { PAYMENT_METHOD_LABELS } from "@/lib/schemas/payment"
+import { formatDateShort, formatEuro } from "@/lib/utils/format"
+
 type FlattenedSchedule = AthletePaymentSchedule & {
   courseName: string
   // null per la quota associativa, che non è legata a un corso
@@ -138,7 +142,12 @@ export function SchedulesSection({
           ) : (
             <>
               <div className="mb-4 flex flex-wrap gap-2">
-                <Badge variant="destructive">{overdue.length} In ritardo</Badge>
+                <Badge
+                  variant="outline"
+                  className={contributionsTone(overdue.length > 0)}
+                >
+                  {overdue.length} In ritardo
+                </Badge>
                 <Badge variant="outline">{due.length} In scadenza</Badge>
                 <Badge variant="outline">{future.length} Prossime</Badge>
                 <Badge variant="secondary">{paid.length} Pagate</Badge>
@@ -165,6 +174,35 @@ export function SchedulesSection({
           )}
       </CardContent>
     </Card>
+  )
+}
+
+// «il 05/10/2026 · Contanti · ricevuta 295»: per rispondere allo sportello
+// senza andare a cercare il pagamento
+function PaidDetails({
+  payment,
+}: {
+  payment: NonNullable<AthletePaymentSchedule["payment"]>
+}) {
+  const { receipt } = payment
+  return (
+    <span className="text-xs text-muted-foreground">
+      il {formatDateShort(payment.paymentDate)} ·{" "}
+      {PAYMENT_METHOD_LABELS[payment.method]} ·{" "}
+      {receipt ? (
+        <a
+          href={receiptPdfHref(receipt.id)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center underline underline-offset-4 pointer-coarse:min-h-11"
+        >
+          ricevuta {receipt.receiptNumber}
+          {receipt.status === "CANCELLED" ? " (annullata)" : null}
+        </a>
+      ) : (
+        "ricevuta non emessa"
+      )}
+    </span>
   )
 }
 
@@ -195,6 +233,9 @@ function ScheduleRow({
           isPaid={schedule.status === "PAID"}
         />
         <StatusBadge status={displayStatus} />
+        {schedule.status === "PAID" && schedule.payment ? (
+          <PaidDetails payment={schedule.payment} />
+        ) : null}
         {/* Sulle pagate e non dovute la storia dei solleciti non serve più */}
         {reminders?.last && schedule.status === "DUE" ? (
           <span className="text-xs text-muted-foreground">
@@ -221,19 +262,21 @@ function ScheduleRow({
   )
 }
 
+// Lo stesso colore di Scadenze: ambra il ritardo, il resto neutro
+function contributionsTone(overdue: boolean): string {
+  return TONE_BADGE[statusTone({ kind: "contributions", overdue })]
+}
+
 function StatusBadge({ status }: { status: ScheduleDisplayStatus }) {
   if (status === "OVERDUE") {
-    return <Badge variant="destructive">In ritardo</Badge>
-  }
-  if (status === "DUE") {
     return (
-      <Badge
-        variant="outline"
-        className="border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
-      >
-        In scadenza
+      <Badge variant="outline" className={contributionsTone(true)}>
+        In ritardo
       </Badge>
     )
+  }
+  if (status === "DUE") {
+    return <Badge variant="outline">In scadenza</Badge>
   }
   if (status === "FUTURE") {
     return <Badge variant="outline">Prossima</Badge>

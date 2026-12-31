@@ -59,4 +59,17 @@ describe("sostituire il logo", () => {
     expect(brand.logoUrl).toBe(OLD)
     expect([...storage.files.keys()]).toEqual(["brand/logo-light-1.png"])
   })
+
+  it.each([
+    ["image/webp", [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]],
+    ["image/svg+xml", [0x3c, 0x73, 0x76, 0x67]],
+  ])("%s non si stampa nei PDF: rifiutato", async (type, bytes) => {
+    const fd = new FormData()
+    fd.set("file", new File([new Uint8Array(bytes)], "logo", { type }))
+    expect(await uploadLogo("logo-light", fd)).toMatchObject({
+      ok: false,
+      error: "Formato non ammesso: carica un PNG o JPEG.",
+    })
+    expect(brand.logoUrl).toBe(OLD)
+  })
 })

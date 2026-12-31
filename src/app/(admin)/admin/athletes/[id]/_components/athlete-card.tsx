@@ -4,7 +4,7 @@ import { ScrollTarget } from "@/components/scroll-target"
 import { athleteStatusStrip } from "@/lib/athletes/athlete-status"
 import { parseAthleteTab, type AthleteTabId } from "@/lib/athletes/athlete-tabs"
 import { athleteSetupChecklist } from "@/lib/athletes/setup-checklist"
-import { getAccessStatus } from "@/lib/auth/access-status"
+import { getAccessStatus, getDifferentLoginEmail } from "@/lib/auth/access-status"
 import { athleteAccessEligibility } from "@/lib/auth/athlete-access"
 import { paidMonths } from "@/lib/fees/already-paid-months"
 import { getCertRequestSummaries } from "@/lib/medical-certificates/request-status"
@@ -291,6 +291,9 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
         userId: athlete.userId,
       })
     : null
+  const loginEmail = canHaveOwnAccess
+    ? await getDifferentLoginEmail(athlete)
+    : null
 
   return (
     // Il dialog di incasso sta qui, fuori da tutto: lo aprono l'intestazione
@@ -408,6 +411,8 @@ export async function AthleteCard({ athleteId, tab: rawTab, variant }: AthleteCa
                     <AthleteAccessSection
                       athleteId={athlete.id}
                       status={accessStatus}
+                      loginEmail={loginEmail}
+                      email={athlete.email}
                     />
                   ) : null}
                 </div>

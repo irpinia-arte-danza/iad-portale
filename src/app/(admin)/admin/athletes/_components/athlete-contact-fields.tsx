@@ -28,6 +28,8 @@ type Props = {
   // Genitori collegati e non nel cestino. In creazione è sempre 0: i genitori
   // si collegano dopo, dalla scheda dell'allieva.
   linkedParents: number
+  // Ha già un account suo: l'email si cambia, non si toglie
+  hasAccess: boolean
 }
 
 // Email e telefono dell'allieva.
@@ -40,7 +42,7 @@ type Props = {
 // Da qui i due modi di mostrarli, decisi dalla stessa regola che decide se
 // un'allieva può avere un accesso proprio (athleteAccessEligibility): chiusi
 // e defilati nel caso normale, aperti e con l'avviso quando sono l'unica via.
-export function AthleteContactFields({ linkedParents }: Props) {
+export function AthleteContactFields({ linkedParents, hasAccess }: Props) {
   const form = useFormContext<AthleteCreateValues>()
   const [open, setOpen] = useSectionWithErrors(form.control, CONTACT_FIELDS)
 
@@ -63,7 +65,7 @@ export function AthleteContactFields({ linkedParents }: Props) {
         name="email"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>Email</FormLabel>
+            <FormLabel>{hasAccess ? "Email *" : "Email"}</FormLabel>
             <FormControl>
               <Input
                 type="email"
@@ -142,13 +144,12 @@ export function AthleteContactFields({ linkedParents }: Props) {
             non puoi darle l&apos;accesso all&apos;area riservata.
           </span>
         </p>
-      ) : (
+      ) : hasAccess ? (
         <FormDescription>
-          Se l&apos;accesso all&apos;area riservata le è già stato mandato,
-          cambiare qui l&apos;email non basta: va rimandato con
-          &laquo;Reinvia accesso&raquo;, che allinea anche l&apos;account.
+          È anche l&apos;email con cui entra nell&apos;area riservata: se la
+          cambi qui, cambiano insieme.
         </FormDescription>
-      )}
+      ) : null}
     </div>
   )
 }

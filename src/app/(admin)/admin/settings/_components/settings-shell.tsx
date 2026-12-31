@@ -40,7 +40,6 @@ interface SettingsShellProps {
     logos: {
       logoUrl: string | null
       logoDarkUrl: string | null
-      logoSvgUrl: string | null
       faviconUrl: string | null
     }
   }
