@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import type { EmailTemplate } from "@prisma/client"
 import { ArrowLeft, RotateCcw } from "lucide-react"
 import { toast } from "sonner"

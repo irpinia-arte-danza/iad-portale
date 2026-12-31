@@ -152,6 +152,11 @@ export function PaymentForm({
     defaultValues: { ...initial, method: undefined, paymentDate: now },
   })
 
+  // Resta form.watch: qui serve il modulo intero, sempre completo. useWatch
+  // senza nome dà valori parziali (DeepPartial) e si aggiorna in un effetto:
+  // per il modulo degli incassi un comportamento in più da dimostrare, senza
+  // guadagno (il compilatore di React non è attivo).
+  // eslint-disable-next-line react-hooks/incompatible-library
   const values = form.watch()
   const method: PaymentMethod | undefined = values.method
   const selectedIds = values.paymentScheduleIds

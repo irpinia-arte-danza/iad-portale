@@ -18,20 +18,17 @@ Sostituisce il workflow cartaceo + gestione contabilità su Drive.
 
 ## 🏗️ Stack
 
-- **Next.js 15** (App Router, Server Components, React 19)
+- **Next.js 16** (App Router, Server Components, React 19)
 - **TypeScript** strict
-- **shadcn/ui + Tailwind CSS + Radix UI**
-- **Lucide React** (icone)
+- **shadcn/ui + Tailwind CSS v4 + Radix UI**, icone **Lucide React**
 - **Geist Sans + Geist Mono** (font)
-- **Dark + Light** mode (toggle utente)
-- **Prisma** ORM + **Supabase Postgres** (Ireland, eu-west-1)
-- **Supabase Auth** + **Resend** SMTP custom
+- Tema **scuro** di partenza, chiaro a scelta dal menu utente
+- **Prisma 6** + **Supabase Postgres** (Ireland, eu-west-1)
+- **Supabase Auth**; tutte le email partono da **Resend**, mai dall'SMTP di Supabase
 - **React Hook Form** + **Zod** (validation)
-- **TanStack Table** (DataTable)
-- **Sonner** (toast)
-- **react-dropzone** (upload file)
-- **@react-pdf/renderer** (ricevute, moduli)
-- **date-fns** + **date-fns-tz** (timezone Europe/Rome)
+- **Sonner** (toast), **Recharts** (grafici)
+- **@react-pdf/renderer** (ricevute, bilancio, schede)
+- Date con `Date` e `Intl` (nessuna libreria)
 
 Hosting su **Vercel**, versioning su **GitHub**, secrets in **1Password**.
 
@@ -43,33 +40,32 @@ Hosting su **Vercel**, versioning su **GitHub**, secrets in **1Password**.
 iad-portale/
 ├── CLAUDE.md              ← contesto per Claude Code (leggi SEMPRE prima)
 ├── README.md              ← questo file
-├── components.json        ← config shadcn
+├── .github/workflows/     ← controlli automatici a ogni PR
+├── content/privacy.md     ← informativa mostrata a /privacy
 ├── docs/
-│   ├── PRD.md             ← requisiti funzionali completi
+│   ├── PRD.md             ← requisiti funzionali
 │   ├── architecture.md    ← ADR (decisioni architetturali)
-│   ├── runbook.md         ← procedure operative
-│   └── legal/             ← PDF moduli cartacei IAD ufficiali
+│   ├── email-system.md    ← email: modelli, invii, webhook
+│   ├── gotchas.md         ← trappole tecniche già incontrate (§17.x)
+│   └── runbook.md         ← procedure operative
 ├── prisma/
 │   ├── schema.prisma
 │   ├── migrations/
 │   └── seed.ts
-├── public/
-│   └── placeholder-logo.svg  ← fallback se admin non carica logo
+├── scripts/               ← guardia sul database, prova di invio email
 └── src/
+    ├── proxy.ts           ← sessione e ruolo su ogni pagina (ex middleware)
     ├── app/
-    │   ├── (public)/      ← landing, login, iscrizione online
-    │   ├── (admin)/       ← dashboard Giuseppina
-    │   ├── (teacher)/     ← area insegnante (presenze, calendario)
+    │   ├── (public)/      ← login, password dimenticata, privacy
+    │   ├── (account)/     ← scelta password, secondo fattore
+    │   ├── (admin)/       ← gestione completa
+    │   ├── (card-manager)/← referente tessere
+    │   ├── (teacher)/     ← area insegnante (presenze)
     │   ├── (parent)/      ← area genitori
-    │   └── api/
-    ├── components/
-    │   ├── ui/            ← shadcn (generati con CLI)
-    │   ├── forms/
-    │   ├── features/      ← componenti di dominio
-    │   └── pdf/           ← template @react-pdf/renderer
-    ├── lib/
-    ├── server/
-    └── types/
+    │   └── api/           ← cron, webhook, download
+    ├── components/        ← ui/ sono i componenti shadcn
+    ├── lib/               ← regole, query condivise, PDF, email
+    └── test/              ← controlli sul sorgente, comuni a tutto il progetto
 ```
 
 ---
@@ -90,7 +86,8 @@ npm install
 cp .env.example .env.local
 # Compila con i valori reali da 1Password:
 # - SUPABASE_*, DATABASE_URL, DIRECT_URL
-# - RESEND_API_KEY (quando sarà pronto)
+# - RESEND_API_KEY (senza, la build si ferma)
+# - CRON_SECRET (senza, i cron rispondono 500 e non fanno niente)
 ```
 
 ### 3. Applica migrations e seed
@@ -122,12 +119,11 @@ npm run dev
 
 ## 🎨 Theming con shadcn
 
-Il progetto usa shadcn/ui con CSS variables per tema dark/light. Il tema è controllato da:
-- `prefers-color-scheme` all'avvio (primo accesso)
-- Toggle utente in header (persistito in DB + cookie)
-- `next-themes` per gestione client-side
+Il progetto usa shadcn/ui con CSS variables (`src/app/globals.css`). Il tema è
+scuro per tutti; chi vuole il chiaro lo sceglie dal menu utente, e la scelta
+resta sul dispositivo (`next-themes`, localStorage).
 
-Colori primari da `BrandSettings` (caricabili da admin).
+Logo e dati dell'associazione vengono da `BrandSettings` (Impostazioni).
 
 ---
 
@@ -135,16 +131,16 @@ Colori primari da `BrandSettings` (caricabili da admin).
 
 In Supabase Dashboard:
 
-1. **Auth → Email Templates**: versioni italiane
-2. **Auth → SMTP**: configura Resend custom SMTP
-3. **Storage → Buckets**:
-   - `brand` (privato, per logo)
-   - `documents` (privato, moduli scansionati)
-   - `certificates` (privato, medici)
-   - `receipts` (privato, PDF ricevute)
-   - `expenses` (privato, fatture uscite)
-4. **Database → Policies (RLS)**: abilita su tutte le tabelle
-5. **Database → Extensions**: `uuid-ossp`
+1. **Auth**: nessun modello e nessun SMTP da configurare, le email le manda il
+   portale con Resend. «Email OTP Expiration» a 86400 (`docs/gotchas.md` §17.35)
+2. **Storage → Buckets**:
+   - `brand` (**pubblico**, solo i loghi)
+   - `medical-certificates`, `receipts`, `consents`, `affiliation-cards`
+     (**privati**: i file passano dal portale, mai da un link diretto)
+3. **Tabelle: RLS spenta di proposito.** Il portale parla col database solo da
+   Prisma, lato server. La Data API di Supabase è chiusa dai `REVOKE` della
+   migration `20261010090000_revoke_data_api_grants`: nessun `GRANT` a `anon` o
+   `authenticated` (`docs/gotchas.md` §17.46)
 
 Dettagli in `docs/runbook.md`.
 
@@ -155,15 +151,14 @@ Dettagli in `docs/runbook.md`.
 ```bash
 npm run dev               # avvia dev server
 npm run build             # build produzione
-npm run lint              # linting
-npm run type-check        # check TypeScript
+npm run lint              # ESLint: zero errori e zero avvisi
+npm run type-check        # controllo dei tipi
 npm run test              # Vitest
-npm run test:e2e          # Playwright
 
 npm run db:migrate -- --name x  # crea migration da modifica schema (solo DB locale)
-npm run db:deploy         # applica migrations pendenti (prod)
+npm run db:deploy         # applica le migration pendenti (PRODUZIONE)
 npm run db:generate       # rigenera client Prisma
-npm run db:studio         # GUI ispezione DB
+npm run db:studio         # GUI sui dati (con .env.local può essere la PRODUZIONE)
 npm run db:seed           # esegui seed (solo DB locale)
 
 npx shadcn@latest add [component]  # aggiungi componente shadcn
@@ -174,7 +169,11 @@ npx shadcn@latest add [component]  # aggiungi componente shadcn
 ## 📦 Deploy
 
 - **Branch `main`** → deploy automatico Vercel su https://area.irpiniaartedanza.it
-- **Preview** → ogni PR ha preview URL
+- **PR** → controlli automatici su GitHub (`.github/workflows/controlli.yml`):
+  tipi e lint, test in UTC e in Europe/Rome, confronto fra schema e migration,
+  build. Nessun segreto nel workflow: il repo è pubblico
+- **Anteprime Vercel** delle PR: oggi saltate (Ignored Build Step)
+- **Migration** → `npm run db:deploy` a mano: il deploy non le applica
 - **Rollback** → Vercel Dashboard → Deployments → Promote precedente
 
 ---
@@ -183,8 +182,11 @@ npx shadcn@latest add [component]  # aggiungi componente shadcn
 
 1. **Mai committare** `.env*` (eccetto `.env.example`)
 2. **Mai loggare** CF, indirizzi, telefoni
-3. **RLS sempre attiva** su ogni tabella con PII
-4. **2FA** consigliato per account admin
+3. **Chi vede cosa lo decide il server**: ogni pagina e ogni server action
+   comincia con la guardia del suo ruolo (`requireAdmin()`, `requireTeacher()`,
+   `requirePortalAccess()`…), e due test lo controllano. RLS spenta di
+   proposito, vedi sopra
+4. **Secondo fattore obbligatorio** per gli admin
 5. **Audit log** su azioni critiche
 6. **Accessi condivisi** via 1Password vault IAD
 
@@ -204,8 +206,8 @@ Prima di modificare qualsiasi cosa:
 
 1. **`CLAUDE.md`** — contesto + convenzioni + regole non negoziabili
 2. **`docs/PRD.md`** — requisiti funzionali e roadmap sprint
-3. **`docs/architecture.md`** — ADR (17 decisioni architetturali)
+3. **`docs/architecture.md`** — ADR (decisioni architetturali)
 
 ---
 
-_Last updated: 2026-04-19 · v2.0_
+_Ultimo aggiornamento: 2026-12-31_

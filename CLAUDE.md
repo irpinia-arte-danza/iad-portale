@@ -149,9 +149,9 @@ Vedi `prisma/schema.prisma` per lo schema completo. In sintesi:
 | Font | **Geist Sans** (UI) + **Geist Mono** (numeri monetari) | Moderno, leggibile, ottimo per tabelle |
 | Tema | **Scuro di default**, chiaro a scelta | next-themes senza tema di sistema; scelta in localStorage, cambio dal menu utente (vedi `src/lib/theme/theme-config.ts`) |
 | Form | **React Hook Form + Zod** | Validation condivisa client/server |
-| Tabelle | **TanStack Table** (DataTable shadcn) | Sort, filter, pagination, row selection |
+| Tabelle | **Table** di shadcn, `ResponsiveList` | Sotto `md` ogni riga diventa una scheda (`src/components/lists/`) |
 | Toast | **Sonner** | Integrato con shadcn |
-| Upload | **react-dropzone** | Logo admin, certificati, scansioni moduli |
+| Upload | `<input type="file">` + riduzione delle foto nel browser | Logo, certificati, moduli, tessere (`src/lib/uploads/`) |
 | ORM | **Prisma 6.x** (pin — NON 7.x, vedi 17.2) | Schema-first, type-safe, eccellente DX |
 | Env loading (Prisma CLI) | **dotenv-cli** (wrap script `db:*`, vedi 17.3) | Prisma CLI legge solo `.env`, non `.env.local` |
 | DB | **Supabase Postgres** (Ireland eu-west-1) | Piano Free, GDPR-compliant |
@@ -161,7 +161,7 @@ Vedi `prisma/schema.prisma` per lo schema completo. In sintesi:
 | PDF | **@react-pdf/renderer** | Ricevute, moduli precompilati, export tesseramento |
 | Date | **Date nativo + `Intl.DateTimeFormat("it-IT")`** | `date-fns` NON installata. Installare se servono operations complesse (parsing ISO, timezone conversion non banale) in sprint futuri (es. Sprint 5 calendario presenze) |
 | Hosting | **Vercel** (team IAD) | Deploy da GitHub main |
-| Monitoring | **Vercel Analytics + Sentry** | Errori in produzione |
+| Errori in produzione | **Log di Vercel** (`logError`, `src/instrumentation.ts`) | Nessun servizio esterno: niente Sentry, niente analytics. I log si guardano a mano |
 
 ---
 
@@ -186,7 +186,7 @@ Vedi `prisma/schema.prisma` per lo schema completo. In sintesi:
 ### Componenti chiave (shadcn)
 - `Button`, `Input`, `Label`, `Textarea`, `Select`, `Checkbox`, `Switch`, `RadioGroup`
 - `Form` (con React Hook Form + Zod)
-- `Table` / `DataTable` (con TanStack Table)
+- `Table`, con `ResponsiveList` per la variante a schede (`src/components/lists/`)
 - `Dialog`, `Sheet`, `AlertDialog`, `Popover`
 - `Calendar`, `DatePicker` (locale italiano)
 - `Tabs`, `Card`, `Badge`
@@ -216,7 +216,7 @@ Il target principale di queste due aree è lo **smartphone** (iPhone Safari + An
 - **Touch target minimo 44×44px** ovunque (Apple HIG + Material Design standard per mobile a11y)
 - **Navigazione area /parent e /teacher**: tab-bar inferiore fissa (4-5 voci max) invece di sidebar, stile app nativa
 - **Navigazione area /admin**: sidebar su `lg+`, collapsed drawer (Sheet) su `<lg`
-- **DataTable → Card list**: tutte le tabelle shadcn/TanStack Table devono avere una variante card/list su `<md`, dove ogni riga diventa una card verticale con azioni primarie visibili e secondarie in dropdown
+- **Tabella → schede**: tutte le tabelle devono avere una variante card/list su `<md`, dove ogni riga diventa una card verticale con azioni primarie visibili e secondarie in dropdown
 - **Dialog → Sheet bottom**: su `<md` i Dialog modali diventano Sheet bottom-drawer (pattern mobile nativo)
 - **Form lunghi (≥10 campi)**: multi-step wizard con progress bar, mai scroll infinito. Un campo per step su `<md` se critico (es. dati anagrafici atleta)
 - **Tastiera ottimizzata** via attributo `inputMode`:
@@ -258,7 +258,7 @@ Il target principale di queste due aree è lo **smartphone** (iPhone Safari + An
 ### Lingua nel codice
 - **Codice + commenti + identificatori**: sempre in **inglese** (`Athlete`, non `Atleta`)
 - **Stringhe visibili all'utente**: sempre in **italiano** (UI, email, PDF)
-- Useremo `next-intl` da subito per preparare i18n (anche se solo `it-IT` per ora)
+- Testi scritti direttamente in italiano nei componenti: nessuna libreria di traduzione
 
 ### TypeScript
 - **`strict: true`** sempre
@@ -290,7 +290,7 @@ Il target principale di queste due aree è lo **smartphone** (iPhone Safari + An
 ### Errori
 - Mai `alert()` o `console.log()` per l'utente
 - Toast Sonner per feedback (`toast.success()`, `toast.error()`)
-- Errori server → Sentry + log strutturato
+- Errori server → `logError` (`src/lib/logging/log-error.ts`): codice e campi, mai i valori. Finiscono nei log di Vercel
 - Errori validation → mostrati inline nel form (Zod + React Hook Form). Nei form con sezioni richiudibili: `useFormErrorGuide` + `useSectionWithErrors` (`src/lib/forms/`), e un campo che sparisce si azzera
 - Server action dal browser: **sempre dentro `callAction`**, con `useActionPending` al posto di `useTransition` (un test lo controlla, vedi `docs/gotchas.md` §17.53)
 
@@ -300,7 +300,7 @@ Il target principale di queste due aree è lo **smartphone** (iPhone Safari + An
 
 ### Principi non negoziabili
 1. **Dati minori**: trattati con cura estrema. Niente analytics invasivi. Niente export non necessari.
-2. **RLS (Row Level Security) su Supabase**: un genitore **NON DEVE MAI** vedere dati di altri genitori. Un'insegnante **NON DEVE MAI** vedere dati di corsi non suoi. Policy RLS su **ogni** tabella che contiene dati personali.
+2. **I permessi li applica il server**: un genitore **NON DEVE MAI** vedere dati di altri genitori. Un'insegnante **NON DEVE MAI** vedere dati di corsi non suoi. Ogni query e ogni server action comincia con la guardia del suo ruolo e filtra per ambito (`athleteScopeWhere`, corsi assegnati). La **RLS è spenta di proposito**: il portale usa solo Prisma lato server, che la salterebbe; la Data API di Supabase è chiusa dai `REVOKE` in migration (`docs/gotchas.md` §17.46). Mai un `GRANT` a `anon` o `authenticated`.
 3. **Secrets mai nel codice**: tutte le API keys in `.env.local` (dev) e Vercel env vars (prod). Mai committare.
 4. **Audit log**: azioni critiche (cancellazioni, modifiche pagamenti, export dati, invio email massive) sono loggate in `AuditLog`.
 5. **Export GDPR**: ogni genitore deve poter esportare i propri dati e richiedere cancellazione.
@@ -313,11 +313,11 @@ Il target principale di queste due aree è lo **smartphone** (iPhone Safari + An
 - ❌ Mandare email con dati sensibili in chiaro (solo link a pagine protette)
 - ❌ Generare URL che contengano CF o ID atleta esposti (usare UUID opachi)
 - ❌ Upload file senza validazione MIME + size check
-- ❌ Query senza RLS check
+- ❌ Query o server action senza la guardia del ruolo in prima riga (due test lo controllano)
 - ❌ Mostrare a un'insegnante dati contatto/finanza
 
 ### Cosa fare SEMPRE
-- ✅ RLS policy testata prima del deploy
+- ✅ Per ogni dato nuovo nelle aree genitori e insegnanti, un test che chi non c'entra non lo vede
 - ✅ Rate limiting sui form pubblici (iscrizione, login)
 - ✅ Validazione Zod su ogni input, client E server
 - ✅ Sanitizzazione HTML se renderizzi contenuto utente
@@ -511,11 +511,11 @@ Sprint più recente: **Sprint 3 Email** chiuso 22 aprile 2026 (vedi `docs/email-
 ## 🧪 Testing
 
 - **Unit**: Vitest per funzioni pure (validators, formatters, business logic, calcolo quote, numerazione ricevute)
-- **Integration**: Playwright per flussi critici (iscrizione, pagamento, login, generazione ricevuta)
-- **RLS**: test specifici che verifichino che un genitore NON vede dati altrui, un'insegnante non vede dati finanziari
-- **Coverage target**: 60% nel MVP, 80% in V1
+- **Permessi**: ogni query e ogni server action comincia con la guardia del suo ruolo (`admin-queries-guard.test.ts`, `server-actions-guard.test.ts`); test sull'ambito dei dati dei genitori
+- **Flussi interi**: nessun test automatico nel browser; si provano a mano con dati finti e database locale
+- **Lint**: la base è **zero**, avvisi compresi. Una regola si spegne solo riga per riga, con il perché
 
-Mai pushare su `main` senza test verde. CI via GitHub Actions.
+A ogni PR girano i controlli di `.github/workflows/controlli.yml`: tipi e lint, test in UTC e in Europe/Rome, confronto fra schema e migration su un Postgres 17 vuoto, build con variabili finte. Il repo è pubblico: nessun segreto nel workflow. Se un nome di job cambia, va cambiato anche nel ruleset di `main`.
 
 ---
 

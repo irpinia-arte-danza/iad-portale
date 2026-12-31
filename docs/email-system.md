@@ -10,7 +10,7 @@ Chiuso 22 aprile 2026, 9 fasi, commit range `fd17f49..b2aabd6`.
 ### Provider e mittente
 - **Resend API** con dominio `irpiniaartedanza.it` verified (SPF / DKIM / DMARC)
 - Mittente virtuale `notifiche@irpiniaartedanza.it`, Reply-To `info@irpiniaartedanza.it`
-- Client lazy init in `src/lib/resend/client.ts` (throw solo al primo call, non al module load — vedi §17.27)
+- Client in `src/lib/resend/client.ts`: si ferma **al caricamento** del modulo se manca `RESEND_API_KEY`, quindi la variabile serve anche alla build (in CI basta un valore finto). Non è il lazy init descritto in §17.27
 
 ### Template editor (runtime, senza deploy)
 - UI `/admin/email-templates` — Giuseppina edita `subject`, `bodyHtml`, `bodyText`, `isActive`
@@ -34,7 +34,7 @@ Chiuso 22 aprile 2026, 9 fasi, commit range `fd17f49..b2aabd6`.
 - Dedup via `EmailLog.findFirst({ paymentScheduleId, milestoneKey, status != FAILED })` — vedi §17.25
 - Sender fallback chain: `ReminderConfig.updatedBy` → primo admin by `createdAt asc`
 - Skip weekend opzionale (config runtime `excludeWeekends`)
-- Auth double: header `x-vercel-cron` (automatic Vercel) OR `Bearer ${CRON_SECRET}`
+- Autorizzazione: solo `Authorization: Bearer ${CRON_SECRET}` (`src/lib/auth/cron-auth.ts`), che Vercel manda da solo ai cron registrati. L'header `x-vercel-cron` non vale niente: può scriverlo chiunque
 - Kill switch globale (`ReminderConfig.enabled = false`) → cron gira ma non invia
 
 ### Configurazione runtime
@@ -165,7 +165,7 @@ Applicato a `src/lib/resend/client.ts`. Stesso pattern preventivo per ogni SDK n
 
 ## File principali
 
-- `src/lib/resend/client.ts` — client lazy-init
+- `src/lib/resend/client.ts` — client e mittente
 - `src/lib/resend/send-email.ts` — invio singolo
 - `src/lib/resend/send-batch.ts` — invio bulk Resend batch API
 - `src/lib/resend/render-template.ts` — rendering con `substituteVariables`
@@ -187,6 +187,6 @@ Applicato a `src/lib/resend/client.ts`. Stesso pattern preventivo per ogni SDK n
 
 - `RESEND_API_KEY` — API key Resend
 - `RESEND_WEBHOOK_SECRET` — signing secret svix (`whsec_...`)
-- `CRON_SECRET` — auth curl manuale cron (Vercel Cron usa header `x-vercel-cron` automatico)
+- `CRON_SECRET` — **obbligatoria** per tutti i cron, anche quelli lanciati da Vercel. Senza, le route rispondono 500: si fermano l'archivio notturno dei PDF delle ricevute e il cambio dell'anno
 - `NEXT_PUBLIC_APP_URL` — base dei link personali di accesso/recupero. In locale va sovrascritta (es. `.env.development.local` con `http://localhost:3000`), altrimenti i link dei test puntano alla produzione
 - `SUPABASE_SERVICE_ROLE_KEY` — necessaria per `auth.admin.generateLink`
