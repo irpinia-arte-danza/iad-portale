@@ -18,6 +18,29 @@ export const STAGE_ATTENDANCE_LABELS: Record<StageAttendanceStatus, string> = {
 const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
 const HHMM_MESSAGE = "Orario non valido (formato HH:mm)"
 
+type StageDates = {
+  date: Date
+  startTime: string
+  endTime: string
+  registrationDeadline?: Date | null
+}
+
+function withStageChecks<T extends z.ZodType<StageDates>>(schema: T) {
+  return schema
+    .refine((data) => data.startTime < data.endTime, {
+      message: "L'ora di fine deve essere successiva all'inizio",
+      path: ["endTime"],
+    })
+    .refine(
+      (data) =>
+        !data.registrationDeadline || data.registrationDeadline <= data.date,
+      {
+        message: "La scadenza iscrizioni non può essere dopo la data dello stage",
+        path: ["registrationDeadline"],
+      },
+    )
+}
+
 // Stage create / update
 const baseStageObject = {
   title: z
@@ -46,26 +69,16 @@ const baseStageObject = {
     .number({ message: "Contributo obbligatorio" })
     .min(0, "Il contributo non può essere negativo")
     .max(2000, "Contributo troppo alto"),
-  registrationOpen: z.boolean(),
   registrationDeadline: z.date().nullable().optional(),
 } as const
 
-export const stageCreateSchema = z
-  .object(baseStageObject)
-  .refine((data) => data.startTime < data.endTime, {
-    message: "L'ora di fine deve essere successiva all'inizio",
-    path: ["endTime"],
-  })
-  .refine(
-    (data) =>
-      !data.registrationDeadline || data.registrationDeadline <= data.date,
-    {
-      message: "La scadenza iscrizioni non può essere dopo la data dello stage",
-      path: ["registrationDeadline"],
-    },
-  )
+export const stageCreateSchema = withStageChecks(
+  z.object({ ...baseStageObject, registrationOpen: z.boolean() }),
+)
 
-export const stageUpdateSchema = stageCreateSchema
+// Senza registrationOpen: le iscrizioni si aprono e si chiudono solo con il
+// loro interruttore, mai salvando il modulo
+export const stageUpdateSchema = withStageChecks(z.object(baseStageObject))
 
 export const stageEnrollmentCreateSchema = z.object({
   stageId: uuidSchema,

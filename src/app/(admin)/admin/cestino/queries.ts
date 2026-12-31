@@ -1,5 +1,6 @@
 import "server-only"
 
+import { ACTIVE_PARTICIPANT } from "@/lib/events/active-participant"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
 
@@ -144,6 +145,22 @@ export async function getDeletedAffiliationCards() {
   })
 }
 
+export async function getDeletedStages() {
+  await requireAdmin()
+  return prisma.stage.findMany({
+    where: { deletedAt: { not: null } },
+    select: {
+      id: true,
+      title: true,
+      date: true,
+      deletedAt: true,
+      _count: { select: { enrollments: { where: ACTIVE_PARTICIPANT } } },
+    },
+    orderBy: { deletedAt: "desc" },
+    take: TAKE,
+  })
+}
+
 export async function getDeletedShowcases() {
   await requireAdmin()
   return prisma.showcase.findMany({
@@ -189,6 +206,7 @@ export async function getCestinoCounts() {
     certs,
     cards,
     enrollments,
+    stages,
     showcases,
     costumes,
   ] = await Promise.all([
@@ -202,6 +220,7 @@ export async function getCestinoCounts() {
     }),
     prisma.affiliation.count({ where: { deletedAt: { not: null } } }),
     prisma.courseEnrollment.count({ where: { deletedAt: { not: null } } }),
+    prisma.stage.count({ where: { deletedAt: { not: null } } }),
     prisma.showcase.count({ where: { deletedAt: { not: null } } }),
     prisma.costume.count({ where: { deletedAt: { not: null } } }),
   ])
@@ -214,6 +233,7 @@ export async function getCestinoCounts() {
     certs,
     cards,
     enrollments,
+    stages,
     showcases,
     costumes,
   }

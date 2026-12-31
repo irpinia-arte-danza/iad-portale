@@ -75,6 +75,12 @@ import { formatEuro } from "@/lib/utils/format"
 import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 import { EuroInput } from "@/components/forms/euro-input"
+import { UnpaidRatesDialog } from "@/components/forms/unpaid-rates-dialog"
+import { updatedRatesText } from "@/lib/events/event-texts"
+import type {
+  UnpaidRatesChoice,
+  UnpaidRatesQuestion,
+} from "@/lib/fees/unpaid-rates"
 import {
   UnsavedChanges,
   useUnsavedChanges,
@@ -583,26 +589,51 @@ function CostumeForm({
     ),
   )
 
-  function onSubmit(e: React.FormEvent) {
-    e.preventDefault()
+  const [question, setQuestion] = useState<UnpaidRatesQuestion | null>(null)
+
+  function save(ratesChoice?: UnpaidRatesChoice) {
     startTransition(async () => {
-      const res =
-        mode === "create" && showcaseId
-          ? await callAction(() => createCostume({ showcaseId, name, description, costEur }))
-          : costumeId
-            ? await callAction(() => updateCostume(costumeId, { name, description, costEur }))
-            : { ok: false as const, error: "Modalità non valida" }
+      if (mode === "edit" && costumeId) {
+        const res = await callAction(() =>
+          updateCostume(costumeId, { name, description, costEur }, ratesChoice),
+        )
+        if ("unpaidRates" in res) {
+          setQuestion(res.unpaidRates)
+          return
+        }
+        setQuestion(null)
+        if (!res.ok) {
+          toast.error(res.error)
+          return
+        }
+        toast.success("Costume aggiornato", {
+          description: updatedRatesText(res.data?.updatedRates),
+        })
+        onDone()
+        return
+      }
+
+      if (!showcaseId) return
+      const res = await callAction(() =>
+        createCostume({ showcaseId, name, description, costEur }),
+      )
       if (!res.ok) {
         toast.error(res.error)
-      } else {
-        toast.success(mode === "create" ? "Costume creato" : "Costume aggiornato")
-        onDone()
+        return
       }
+      toast.success("Costume creato")
+      onDone()
     })
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        save()
+      }}
+      className="space-y-4"
+    >
       <div className="space-y-2">
         <Label>Nome</Label>
         <Input
@@ -652,6 +683,12 @@ function CostumeForm({
           )}
         </Button>
       </DialogFooter>
+      <UnpaidRatesDialog
+        question={question}
+        onClose={() => setQuestion(null)}
+        onConfirm={save}
+        pending={isPending}
+      />
     </form>
   )
 }

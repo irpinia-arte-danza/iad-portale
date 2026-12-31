@@ -6,6 +6,18 @@ import { FeeType, Prisma, ScheduleStatus } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
+import {
+  applyRateUpdates,
+  costumeDetails,
+  costumeRateUpdates,
+  rateChangeQuestion,
+} from "@/lib/events/rate-changes"
+import {
+  askAboutUnpaidRates,
+  unpaidRatesChoiceSchema,
+  type UnpaidRatesChoice,
+  type UnpaidRatesPending,
+} from "@/lib/fees/unpaid-rates"
 import type { ActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
 import {
@@ -103,7 +115,9 @@ export async function createCostume(
 export async function updateCostume(
   costumeId: string,
   values: CostumeUpdateValues,
-): Promise<ActionResult> {
+  // Che cosa fare delle rate con il prezzo vecchio; senza, si ferma a chiedere
+  ratesChoice?: UnpaidRatesChoice,
+): Promise<ActionResult<{ updatedRates: number }> | UnpaidRatesPending> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(costumeId)
@@ -118,40 +132,63 @@ export async function updateCostume(
     }
   }
 
+  const choice = unpaidRatesChoiceSchema.optional().safeParse(ratesChoice)
+  if (!choice.success) return { ok: false, error: "Dati non validi" }
+
   const costume = await prisma.costume.findUnique({
     where: { id: idParsed.data },
-    select: { id: true, showcaseId: true, deletedAt: true },
+    select: { id: true, showcaseId: true, deletedAt: true, costCents: true },
   })
   if (!costume) return { ok: false, error: "Costume non trovato" }
   if (costume.deletedAt) {
     return { ok: false, error: "Costume nel cestino: ripristinalo per modificarlo" }
   }
 
-  try {
-    await prisma.costume.update({
-      where: { id: costume.id },
-      data: {
-        name: parsed.data.name,
-        description: emptyToNull(parsed.data.description),
-        costCents: Math.round(parsed.data.costEur * 100),
-      },
-    })
+  const costCents = Math.round(parsed.data.costEur * 100)
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: "COSTUME_UPDATE",
-        entityType: "Costume",
-        entityId: costume.id,
-        changes: {
+  try {
+    const oldRates = await costumeRateUpdates(
+      costume.id,
+      costume.costCents,
+      costCents,
+    )
+    const question = rateChangeQuestion(
+      oldRates,
+      costumeDetails(costume.costCents, costCents),
+    )
+    if (question && !choice.data) return askAboutUnpaidRates(question)
+
+    const updatedRates = await prisma.$transaction(async (tx) => {
+      await tx.costume.update({
+        where: { id: costume.id },
+        data: {
           name: parsed.data.name,
-          costCents: Math.round(parsed.data.costEur * 100),
-        } satisfies Prisma.InputJsonValue,
-      },
+          description: emptyToNull(parsed.data.description),
+          costCents,
+        },
+      })
+      const ratesUpdated = await applyRateUpdates(tx, oldRates, choice.data)
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: "COSTUME_UPDATE",
+          entityType: "Costume",
+          entityId: costume.id,
+          changes: {
+            name: parsed.data.name,
+            costCents,
+            ratesUpdated,
+            ratesLeft: oldRates.length - ratesUpdated,
+          } satisfies Prisma.InputJsonValue,
+        },
+      })
+      return ratesUpdated
     })
 
     revalidatePath(`${SHOWCASE_PATH}/${costume.showcaseId}`)
-    return { ok: true }
+    revalidatePath(SCADENZE_PATH)
+    return { ok: true, data: { updatedRates } }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
   }
@@ -173,7 +210,11 @@ export async function softDeleteCostume(
       id: true,
       showcaseId: true,
       deletedAt: true,
-      assignments: { select: { id: true } },
+      assignments: {
+        select: {
+          participation: { select: { athlete: { select: { deletedAt: true } } } },
+        },
+      },
     },
   })
   if (!costume) return { ok: false, error: "Costume non trovato" }
@@ -181,8 +222,10 @@ export async function softDeleteCostume(
   if (costume.assignments.length > 0) {
     return {
       ok: false,
-      error:
-        "Rimuovi prima le assegnazioni per poter cestinare il costume",
+      // Quelle delle allieve nel Cestino non si vedono nell'elenco
+      error: costume.assignments.every((a) => a.participation.athlete.deletedAt)
+        ? "Il costume è assegnato a un'allieva che sta nel Cestino: ripristinala e togli l'assegnazione, poi cestina il costume"
+        : "Rimuovi prima le assegnazioni per poter cestinare il costume",
     }
   }
 

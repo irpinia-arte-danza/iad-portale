@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
+import { countStagePayments } from "@/lib/events/paid-count"
 
 import { ResourceContent } from "../../_components/resource-content"
 import { ResourceHeader } from "../../_components/resource-header"
@@ -65,9 +66,10 @@ export default async function StageDetailPage({
       : "info"
   ) as TabKey
 
-  const [enrollableAthletes, emailLogs] = await Promise.all([
+  const [enrollableAthletes, emailLogs, paidCount] = await Promise.all([
     listStageEnrollableAthletes(id),
     getStageEmailLogs(id),
+    countStagePayments(id),
   ])
 
   // Reason perché non si può iscrivere
@@ -134,7 +136,9 @@ export default async function StageDetailPage({
             ]}
           />
 
-          {activeTab === "info" && <StageInfoTab stage={stage} />}
+          {activeTab === "info" && (
+            <StageInfoTab stage={stage} paidCount={paidCount} />
+          )}
           {activeTab === "roster" && (
             <StageRosterTab
               stage={stage}

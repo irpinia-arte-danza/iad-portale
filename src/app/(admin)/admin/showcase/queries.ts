@@ -2,6 +2,7 @@ import "server-only"
 
 import { Prisma } from "@prisma/client"
 
+import { ACTIVE_PARTICIPANT } from "@/lib/events/active-participant"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
 
@@ -45,6 +46,7 @@ const showcaseDetailArgs = Prisma.validator<Prisma.ShowcaseDefaultArgs>()({
     deletedAt: true,
     academicYear: { select: { id: true, label: true } },
     participations: {
+      where: ACTIVE_PARTICIPANT,
       select: {
         id: true,
         confirmed: true,
@@ -118,6 +120,7 @@ const costumesArgs = Prisma.validator<Prisma.CostumeDefaultArgs>()({
     deletedAt: true,
     createdAt: true,
     assignments: {
+      where: { participation: ACTIVE_PARTICIPANT },
       select: {
         id: true,
         size: true,

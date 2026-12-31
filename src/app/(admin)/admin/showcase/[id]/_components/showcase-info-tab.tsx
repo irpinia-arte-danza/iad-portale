@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { PaidEventWarning } from "@/components/paid-event-warning"
 
 import { softDeleteShowcase } from "../../actions"
 import { ShowcaseForm } from "../../_components/showcase-form"
@@ -27,6 +28,8 @@ import { callAction } from "@/lib/actions/call-action"
 import { useActionPending } from "@/lib/actions/use-action-pending"
 type Props = {
   showcase: ShowcaseWithDetails
+  // Pagamenti già registrati: caparre, saldi e costumi
+  paidCount: number
 }
 
 
@@ -36,17 +39,18 @@ const DATE_IT = new Intl.DateTimeFormat("it-IT", {
   year: "numeric",
 })
 
-export function ShowcaseInfoTab({ showcase }: Props) {
+export function ShowcaseInfoTab({ showcase, paidCount }: Props) {
   const router = useRouter()
   const [pendingDelete, startDeleteTransition] = useActionPending()
 
   function onDelete() {
     startDeleteTransition(async () => {
-      const res = await callAction(() => softDeleteShowcase(showcase.id))
+      const res = await callAction(() => softDeleteShowcase(showcase.id, paidCount))
       if (!res.ok) {
         toast.error(res.error)
+        router.refresh()
       } else {
-        toast.success("Saggio cancellato")
+        toast.success("Saggio spostato nel Cestino")
         router.push("/admin/showcase")
         return "leaving"
       }
@@ -156,13 +160,14 @@ export function ShowcaseInfoTab({ showcase }: Props) {
                       Cancellare il saggio?
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                      Il saggio va nel Cestino, da dove si può ripristinare. Le partecipazioni restano salvate. Se ci sono pagamenti già registrati non si può cancellare.
+                      Il saggio va nel Cestino, da dove si può ripristinare con partecipanti e costumi. Finché è lì, le famiglie non vedono le rate da pagare.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
+                  <PaidEventWarning count={paidCount} />
                   <AlertDialogFooter>
                     <AlertDialogCancel>Annulla</AlertDialogCancel>
                     <AlertDialogAction onClick={onDelete}>
-                      Cancella
+                      {paidCount > 0 ? "Cancella lo stesso" : "Cancella"}
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>

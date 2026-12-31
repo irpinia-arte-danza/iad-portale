@@ -13,6 +13,7 @@ import {
   getDeletedMedicalCertificates,
   getDeletedParents,
   getDeletedShowcases,
+  getDeletedStages,
   getDeletedTeachers,
 } from "./queries"
 
@@ -32,6 +33,7 @@ export default async function CestinoPage({
     certs,
     cards,
     enrollments,
+    stages,
     showcases,
     costumes,
   ] = await Promise.all([
@@ -44,6 +46,7 @@ export default async function CestinoPage({
     getDeletedMedicalCertificates(),
     getDeletedAffiliationCards(),
     getDeletedEnrollments(),
+    getDeletedStages(),
     getDeletedShowcases(),
     getDeletedCostumes(),
   ])
@@ -67,6 +70,7 @@ export default async function CestinoPage({
           certs={certs}
           cards={cards}
           enrollments={enrollments}
+          stages={stages}
           showcases={showcases}
           costumes={costumes}
         />

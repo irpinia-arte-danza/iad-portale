@@ -1,6 +1,7 @@
 import { AffiliationEntity, AthleteStatus } from "@prisma/client"
 
 import { prisma } from "@/lib/prisma"
+import { ACTIVE_PARTICIPANT } from "@/lib/events/active-participant"
 import { requireAdmin } from "@/lib/auth/require-admin"
 import {
   navCounters,
@@ -125,7 +126,7 @@ export async function getUpcomingStages(limit = 3) {
     orderBy: { date: "asc" },
     take: limit,
     include: {
-      _count: { select: { enrollments: true } },
+      _count: { select: { enrollments: { where: ACTIVE_PARTICIPANT } } },
     },
   })
 }
@@ -155,6 +156,7 @@ export async function getCurrentShowcaseStats() {
       date: true,
       deletedAt: true,
       participations: {
+        where: ACTIVE_PARTICIPANT,
         select: {
           id: true,
           confirmed: true,

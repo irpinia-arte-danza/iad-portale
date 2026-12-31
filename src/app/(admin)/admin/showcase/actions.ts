@@ -11,6 +11,20 @@ import {
 
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/auth/require-admin"
+import { countShowcasePayments } from "@/lib/events/paid-count"
+import { deleteNeedsConfirm } from "@/lib/events/event-texts"
+import {
+  applyRateUpdates,
+  rateChangeQuestion,
+  showcaseDetails,
+  showcaseRateUpdates,
+} from "@/lib/events/rate-changes"
+import {
+  askAboutUnpaidRates,
+  unpaidRatesChoiceSchema,
+  type UnpaidRatesChoice,
+  type UnpaidRatesPending,
+} from "@/lib/fees/unpaid-rates"
 import type { ActionResult } from "@/lib/schemas/common"
 import { uuidSchema } from "@/lib/schemas/common"
 import {
@@ -133,7 +147,9 @@ export async function createShowcase(
 export async function updateShowcase(
   id: string,
   values: ShowcaseUpdateValues,
-): Promise<ActionResult> {
+  // Che cosa fare delle rate con i valori vecchi; senza, si ferma a chiedere
+  ratesChoice?: UnpaidRatesChoice,
+): Promise<ActionResult<{ updatedRates: number }> | UnpaidRatesPending> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -149,53 +165,87 @@ export async function updateShowcase(
     }
   }
 
+  const choice = unpaidRatesChoiceSchema.optional().safeParse(ratesChoice)
+  if (!choice.success) return { ok: false, error: "Dati non validi" }
+
   const existing = await prisma.showcase.findFirst({
     where: { id: idParsed.data, deletedAt: null },
-    select: { id: true },
+    select: {
+      id: true,
+      firstInstallmentCents: true,
+      secondInstallmentCents: true,
+      firstDeadline: true,
+      secondDeadline: true,
+    },
   })
   if (!existing) return { ok: false, error: "Saggio non trovato" }
 
-  try {
-    await prisma.showcase.update({
-      where: { id: idParsed.data },
-      data: {
-        title: parsed.data.title,
-        description: emptyToNull(parsed.data.description),
-        date: toDateOnly(parsed.data.date),
-        location: emptyToNull(parsed.data.location),
-        rehearsalDate: toDateOnlyOrNull(parsed.data.rehearsalDate),
-        firstInstallmentCents: Math.round(parsed.data.firstInstallmentEur * 100),
-        secondInstallmentCents: Math.round(
-          parsed.data.secondInstallmentEur * 100,
-        ),
-        firstDeadline: toDateOnly(parsed.data.firstDeadline),
-        secondDeadline: toDateOnly(parsed.data.secondDeadline),
-      },
-    })
+  const terms = {
+    firstInstallmentCents: Math.round(parsed.data.firstInstallmentEur * 100),
+    secondInstallmentCents: Math.round(parsed.data.secondInstallmentEur * 100),
+    firstDeadline: toDateOnly(parsed.data.firstDeadline),
+    secondDeadline: toDateOnly(parsed.data.secondDeadline),
+  }
 
-    await prisma.auditLog.create({
-      data: {
-        userId,
-        action: "SHOWCASE_UPDATE",
-        entityType: "Showcase",
-        entityId: idParsed.data,
-        changes: {
+  try {
+    const oldRates = await showcaseRateUpdates(existing.id, existing, terms)
+    const question = rateChangeQuestion(oldRates, showcaseDetails(existing, terms))
+    if (question && !choice.data) return askAboutUnpaidRates(question)
+
+    const updatedRates = await prisma.$transaction(async (tx) => {
+      await tx.showcase.update({
+        where: { id: existing.id },
+        data: {
           title: parsed.data.title,
-          date: parsed.data.date.toISOString(),
-        } satisfies Prisma.InputJsonValue,
-      },
+          description: emptyToNull(parsed.data.description),
+          date: toDateOnly(parsed.data.date),
+          location: emptyToNull(parsed.data.location),
+          rehearsalDate: toDateOnlyOrNull(parsed.data.rehearsalDate),
+          ...terms,
+        },
+      })
+      const ratesUpdated = await applyRateUpdates(tx, oldRates, choice.data)
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: "SHOWCASE_UPDATE",
+          entityType: "Showcase",
+          entityId: existing.id,
+          changes: {
+            title: parsed.data.title,
+            date: parsed.data.date.toISOString(),
+            firstInstallmentCents: {
+              from: existing.firstInstallmentCents,
+              to: terms.firstInstallmentCents,
+            },
+            secondInstallmentCents: {
+              from: existing.secondInstallmentCents,
+              to: terms.secondInstallmentCents,
+            },
+            ratesUpdated,
+            ratesLeft: oldRates.length - ratesUpdated,
+          } satisfies Prisma.InputJsonValue,
+        },
+      })
+      return ratesUpdated
     })
 
     revalidatePath(SHOWCASE_PATH)
     revalidatePath(`${SHOWCASE_PATH}/${idParsed.data}`)
+    revalidatePath(SCADENZE_PATH)
     revalidatePath(DASHBOARD_PATH)
-    return { ok: true }
+    return { ok: true, data: { updatedRates } }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
   }
 }
 
-export async function softDeleteShowcase(id: string): Promise<ActionResult> {
+export async function softDeleteShowcase(
+  id: string,
+  // Quanti pagamenti diceva l'avviso confermato
+  confirmedPaid?: number,
+): Promise<ActionResult> {
   const { userId } = await requireAdmin()
 
   const idParsed = uuidSchema.safeParse(id)
@@ -205,33 +255,13 @@ export async function softDeleteShowcase(id: string): Promise<ActionResult> {
 
   const existing = await prisma.showcase.findFirst({
     where: { id: idParsed.data, deletedAt: null },
-    select: {
-      id: true,
-      title: true,
-      participations: {
-        select: {
-          id: true,
-          paymentSchedules: {
-            where: { status: ScheduleStatus.PAID },
-            select: { id: true },
-            take: 1,
-          },
-        },
-      },
-    },
+    select: { id: true, title: true },
   })
   if (!existing) return { ok: false, error: "Saggio non trovato" }
 
-  const hasPaidParticipation = existing.participations.some(
-    (p) => p.paymentSchedules.length > 0,
-  )
-  if (hasPaidParticipation) {
-    return {
-      ok: false,
-      error:
-        "Esistono partecipazioni con pagamenti registrati: rimuovi o storna i pagamenti prima",
-    }
-  }
+  const paid = await countShowcasePayments(existing.id)
+  const refusal = deleteNeedsConfirm(paid, confirmedPaid)
+  if (refusal) return { ok: false, error: refusal }
 
   try {
     await prisma.showcase.update({
@@ -245,12 +275,13 @@ export async function softDeleteShowcase(id: string): Promise<ActionResult> {
         action: "SHOWCASE_DELETE",
         entityType: "Showcase",
         entityId: idParsed.data,
-        changes: { title: existing.title } satisfies Prisma.InputJsonValue,
+        changes: { title: existing.title, payments: paid } satisfies Prisma.InputJsonValue,
       },
     })
 
     revalidatePath(SHOWCASE_PATH)
     revalidatePath(DASHBOARD_PATH)
+    revalidatePath("/admin/cestino")
     return { ok: true }
   } catch (error) {
     return { ok: false, error: mapPrismaError(error) }
@@ -402,6 +433,19 @@ async function createParticipationCore(
   }
 }
 
+// Già confermata: con lo stesso piano va bene così, con un altro si dice
+function alreadyConfirmed(
+  current: PaymentMode | null,
+  requested: PaymentMode,
+): ActionResult {
+  if (current === requested) return { ok: true }
+  return {
+    ok: false,
+    error:
+      "Partecipazione già confermata con modalità diversa: annulla e riconferma",
+  }
+}
+
 export async function confirmParticipation(
   values: ConfirmParticipationValues,
 ): Promise<ActionResult> {
@@ -439,22 +483,6 @@ export async function confirmParticipation(
   if (participation.showcase.deletedAt) {
     return { ok: false, error: "Saggio nel cestino" }
   }
-  // Idempotente: se già confermata con stessa modalità no-op
-  if (participation.confirmed && participation.paymentMode === parsed.data.paymentMode) {
-    return { ok: true }
-  }
-  if (participation.confirmed) {
-    return {
-      ok: false,
-      error:
-        "Partecipazione già confermata con modalità diversa: annulla e riconferma",
-    }
-  }
-
-  const total =
-    participation.showcase.firstInstallmentCents +
-    participation.showcase.secondInstallmentCents
-
   // Edge: secondInstallment = 0 → SPLIT non ha senso, forziamo SINGLE
   const mode: PaymentMode =
     parsed.data.paymentMode === "SPLIT" &&
@@ -462,16 +490,27 @@ export async function confirmParticipation(
       ? "SINGLE"
       : parsed.data.paymentMode
 
+  if (participation.confirmed) {
+    return alreadyConfirmed(participation.paymentMode, mode)
+  }
+
+  const total =
+    participation.showcase.firstInstallmentCents +
+    participation.showcase.secondInstallmentCents
+
   try {
-    await prisma.$transaction(async (tx) => {
-      await tx.showcaseParticipation.update({
-        where: { id: participation.id },
+    const won = await prisma.$transaction(async (tx) => {
+      // La conferma si decide qui: di due insieme la seconda aspetta la riga,
+      // la trova già confermata e non crea altre rate
+      const { count } = await tx.showcaseParticipation.updateMany({
+        where: { id: participation.id, confirmed: false },
         data: {
           confirmed: true,
           confirmedAt: new Date(),
           paymentMode: mode,
         },
       })
+      if (count === 0) return false
 
       if (mode === "SINGLE") {
         await tx.paymentSchedule.create({
@@ -525,7 +564,15 @@ export async function confirmParticipation(
           } satisfies Prisma.InputJsonValue,
         },
       })
+      return true
     })
+    if (!won) {
+      const now = await prisma.showcaseParticipation.findUnique({
+        where: { id: participation.id },
+        select: { paymentMode: true },
+      })
+      return alreadyConfirmed(now?.paymentMode ?? null, mode)
+    }
 
     revalidatePath(`${SHOWCASE_PATH}/${participation.showcase.id}`)
     revalidatePath(SCADENZE_PATH)
