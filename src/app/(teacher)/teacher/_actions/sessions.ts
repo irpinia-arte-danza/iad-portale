@@ -85,13 +85,15 @@ export async function createOrFindTodayLesson(
   }
 
   // Idempotente: cerca Lesson esistente per (scheduleId, date=today)
-  const existing = await prisma.lesson.findFirst({
-    where: {
-      scheduleId: schedule.id,
-      date: today,
-    },
-    select: { id: true },
-  })
+  const findToday = () =>
+    prisma.lesson.findFirst({
+      where: {
+        scheduleId: schedule.id,
+        date: today,
+      },
+      select: { id: true },
+    })
+  const existing = await findToday()
   if (existing) {
     return { ok: true, data: { lessonId: existing.id } }
   }
@@ -114,6 +116,15 @@ export async function createOrFindTodayLesson(
     // è dinamica e rilegge le lezioni a ogni apertura.
     return { ok: true, data: { lessonId: lesson.id } }
   } catch (error) {
+    // Un'altra insegnante l'ha aperta nello stesso momento: il vincolo unico
+    // rifiuta la seconda riga, e si lavora tutte su quella che c'è
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const winner = await findToday()
+      if (winner) return { ok: true, data: { lessonId: winner.id } }
+    }
     logError("[teacher session] create lesson failed", error)
     return { ok: false, error: "Errore creazione lezione" }
   }
