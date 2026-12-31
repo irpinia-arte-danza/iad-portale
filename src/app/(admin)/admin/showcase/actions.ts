@@ -579,6 +579,18 @@ export async function confirmParticipation(
     revalidatePath(DASHBOARD_PATH)
     return { ok: true }
   } catch (error) {
+    // Rate rimaste da prima su una partecipazione non confermata: l'indice
+    // unico ferma il doppione, e «Duplicato» da solo non direbbe che fare
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return {
+        ok: false,
+        error:
+          "Questa allieva ha già le rate del saggio: ricarica la pagina e controlla in Scadenze",
+      }
+    }
     return { ok: false, error: mapPrismaError(error) }
   }
 }

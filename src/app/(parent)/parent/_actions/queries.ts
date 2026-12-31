@@ -25,8 +25,8 @@ import { todayDateOnly } from "@/lib/utils/date-only"
 import { withActiveCourseOrStageScheduleFilter } from "@/lib/queries/active-schedule-filter"
 
 // ─────────────────────────────────────────────────────────────────────────
-// Tutte le query sono filtrate per ambito (athleteScopeWhere) per RLS
-// applicativo (defense in depth oltre alle policy DB Supabase). I caller
+// Tutte le query sono filtrate per ambito (athleteScopeWhere). È l'unica
+// protezione: la RLS del database è spenta di proposito (§17.46). I caller
 // passano lo scope ottenuto da requirePortalAccess(): le figlie collegate
 // per un genitore, sé stessa per un'allieva maggiorenne.
 //

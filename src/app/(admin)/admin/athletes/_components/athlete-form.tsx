@@ -390,7 +390,6 @@ export function AthleteForm({
         <Separator />
 
         <AnagraficaCompletaSection
-          personLabel="allieva"
           defaultOpen={anagraficaOpen}
         />
 

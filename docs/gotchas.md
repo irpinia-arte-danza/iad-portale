@@ -83,6 +83,7 @@ Estratto da CLAUDE.md v3.2 il 22 aprile 2026. Aggiornato ad ogni nuova lezione i
 - [Domain specifico](#domain-specifico)
   - §17.19 `AcademicYear.endDate` ≠ course season end
   - §17.71 Stage e saggio: rate con i valori vecchi, posti e Cestino, ordine della cancellazione
+  - §17.72 Vincoli contro i doppioni: lezioni e rate del saggio
 
 > NOTA: §17.25-26 sono in `docs/email-system.md` (gotcha specifici sistema email).
 > §17.27 è duplicato qui e in email-system.md perché è regola general-purpose Next.js.
@@ -593,3 +594,8 @@ Aggiornamento 14 settembre 2026: gli anni accademici finiscono il **30 giugno** 
 4. La conferma del saggio passa da `updateMany where confirmed: false`: se scrive zero righe un'altra è arrivata prima, e le rate non si creano.
 5. Le chiavi esterne delle rate sono `ON DELETE SET NULL` con un CHECK che vuole un collegamento: **prima le rate, poi quello a cui sono legate**. Vale per ogni cancellazione vera.
 6. L'enum `AuditAction` non ha `RESTORE_STAGE`: il ripristino di uno stage è `RESTORE` con `entityType = Stage`.
+
+**§17.72 Vincoli contro i doppioni: lezioni e rate del saggio** (dicembre 2026, audit tecnico M39, B22):
+1. `lessons` ha un vincolo unico su orario e data. `createOrFindTodayLesson` prova a creare e, su `P2002`, rilegge la riga dell'altra insegnante. Niente `upsert`: Prisma lo traduce in `ON CONFLICT`, che dà errore se il codice va online prima della migration.
+2. `payment_schedules_active_showcase_rate_key` è un indice unico **parziale** (rate non annullate): sta solo nella migration, e `prisma migrate diff` non lo vede né lo segnala. Le rate già annullate non contano.
+3. Schema e migration combaciano: `npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url <Postgres locale vuoto> --exit-code` deve uscire con 0.

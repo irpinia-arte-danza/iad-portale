@@ -279,14 +279,14 @@ Ruolo `TEACHER` attivo dall'MVP con interfaccia minimale:
 - Login dedicato
 - Vede solo calendario e presenze del proprio corso
 - Niente accesso a pagamenti, contabilità, altri corsi
-- RLS specifiche su ogni tabella rilevante
+- Permessi nel codice: `requireTeacher()` e filtro sui corsi assegnati (RLS spenta di proposito, `docs/gotchas.md` §17.46)
 
 L'admin decide quando attivare gli account insegnanti.
 
 ### Motivazione
 - Featurizzare dopo sarebbe più costoso
 - Permette scalabilità naturale (1 insegnante oggi, N domani)
-- RLS e UI vanno pensate da subito correttamente
+- Permessi e UI vanno pensati da subito correttamente
 
 ---
 

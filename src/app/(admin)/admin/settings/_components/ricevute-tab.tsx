@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "sonner"
 
@@ -106,11 +106,11 @@ export function RicevuteTab({
     onDirtyChange(isDirty)
   }, [isDirty, onDirtyChange])
 
-  const prefix = form.watch("receiptPrefix")
-  const counter = form.watch("receiptNumber")
-  const yearMode = form.watch("receiptYearMode")
-  const resetMode = form.watch("receiptResetMode")
-  const digits = form.watch("receiptDigits")
+  const prefix = useWatch({ control: form.control, name: "receiptPrefix" })
+  const counter = useWatch({ control: form.control, name: "receiptNumber" })
+  const yearMode = useWatch({ control: form.control, name: "receiptYearMode" })
+  const resetMode = useWatch({ control: form.control, name: "receiptResetMode" })
+  const digits = useWatch({ control: form.control, name: "receiptDigits" })
 
   // Anteprima dal vivo: stesse funzioni dell'emissione, quindi quello che si
   // legge qui è quello che uscirà davvero. È la cosa che impedisce di

@@ -228,16 +228,21 @@ function ExistingParentForm({
     defaultValues: { parentId: "", ...defaultRelation },
   })
 
-  const selectedParentId = form.watch("parentId")
+  const selectedParentId = useWatch({ control: form.control, name: "parentId" })
+
+  // Appena cambia il testo: «Ricerca in corso», o elenco vuoto se è troppo
+  // corto. Durante il render e non nell'effetto, che pensa solo alla ricerca
+  const [lastSearch, setLastSearch] = useState(search)
+  if (search !== lastSearch) {
+    setLastSearch(search)
+    const searchable = isSearchable(search.trim())
+    setIsSearching(searchable)
+    if (!searchable) setResults([])
+  }
 
   useEffect(() => {
     const trimmed = search.trim()
-    if (!isSearchable(trimmed)) {
-      setResults([])
-      setIsSearching(false)
-      return
-    }
-    setIsSearching(true)
+    if (!isSearchable(trimmed)) return
     let superseded = false
     const timer = setTimeout(async () => {
       const found = await callAction(async () => ({

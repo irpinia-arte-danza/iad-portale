@@ -235,7 +235,6 @@ export function ParentForm({
         <Separator />
 
         <AnagraficaCompletaSection
-          personLabel="genitore"
           showDateOfBirth
           defaultOpen={anagraficaOpen}
         />
